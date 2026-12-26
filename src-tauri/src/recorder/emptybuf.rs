@@ -56,7 +56,7 @@ fn why(n: Now) -> String {
     match n.records {
         _ if n.asking && n.portal => SHARE.into(),
         _ if n.asking => "Nothing to save yet - your desktop asks for permission to record the screen. Answer that first.".into(),
-        Some(s) if s >= YOUNG => format!("Buffer is empty - the recorder runs but wrote nothing that can be saved ({} KB in {s} s). Restart it: Settings → App → Restart recorder", n.bytes / 1000),
+        Some(s) if s >= YOUNG => format!("Buffer is empty - the recorder runs but wrote nothing that can be saved ({} KB in {s} s). Restart it: Settings → Help → Restart recorder", n.bytes / 1000),
         None if !n.busy && n.portal => SHARE.into(),
         None if !n.busy => "Buffer is empty - recording isn't running. Check the ffmpeg log.".into(),
         _ => "Nothing to save yet - recording started a moment ago. Try again in a few seconds.".into(),

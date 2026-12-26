@@ -21,6 +21,10 @@ mod icons;
 mod mousekeys; // 10 Dec 2026: mouse buttons as hotkeys (Settings side)
 mod i18n; // 29 Nov 2026: app languages (Tr.t in the .slint files, tr() in Rust)
 mod import;
+mod importmedal;
+mod importplaces;
+mod importrun;
+mod importsounds;
 mod scroll_bench;
 mod edrender;
 mod edseek; // where an export starts reading the clip
@@ -101,7 +105,7 @@ mod cloud_bin;
 mod cloud_live; // cloud player overlay, background upload progress, space warnings
 mod setup;
 mod tour; // "Show me around"
-mod voicetest; // Settings > Capture Hotkeys > Voice: the Test voice button
+mod voicetest; // Settings > Hotkeys > Echo Clip It: the Test button
 mod lib_color;
 mod lib_fx; // Settings > Appearance > Background effect
 mod file_name; // a clip's new name as a file name (quotes become curly ones)
@@ -174,7 +178,7 @@ mod ownkeys; // 13 Nov 2026: hotkeys pressed inside Echo's own window (the keybo
 mod errsend; // a serious error, told to echoclip.link in one short line
 mod titlebar;
 mod windrop; // files dropped on Echo while it runs as administrator
-mod adminrun; // Windows: Settings > App > Run as administrator (keys reach games that run as admin)
+mod adminrun; // Windows: Settings > App Settings > Run as administrator (keys reach games that run as admin)
 mod pl_zoom;
 mod popup;
 mod notice; // what the popup says when things come close together: one card, counted
@@ -1498,7 +1502,7 @@ fn main() {
                     }
                 });
             }
-            if id == "community" || id == "cloud" {
+            if id == "community" || id == "sharing" {
                 UI.with(|u| u.borrow().as_ref().and_then(|w| w.upgrade()).iter().for_each(copy::privacy::load));
             }
         });
@@ -1522,8 +1526,8 @@ fn main() {
             if w.upgrade().is_some_and(|a| hk_len::custom(&a, &k, &v)) {
                 return; // the length list's "Custom…" asks first, then sets it
             }
-            if w.upgrade().is_some_and(|a| cloud::own_pick(&a, &k, &v) || lib_set::cloud_limit(&a, &store, &k, &v) || copy::privacy::set(&a, &k, &v)) {
-                return; // the "Own server…" menu pick / Settings > Community's choices, not a setting
+            if w.upgrade().is_some_and(|a| cloud::own_pick(&a, &k, &v) || lib_set::cloud_limit(&a, &store, &k, &v) || lib_set::sound_row(&a, &store, &*r, &k, &v) || copy::privacy::set(&a, &k, &v)) {
+                return; // the "Own server…" menu pick / a sound's list / Settings > Community's choices, not a setting
             }
             let msg = store.borrow_mut().set(&k, &v);
             if k.as_str() == "language" {
@@ -1589,19 +1593,10 @@ fn main() {
                 }
             }
             // Import is real (lib_import.rs)
-            if act == "import" || act.starts_with("import:") {
+            if act.starts_with("import:") {
                 let clips = std::path::PathBuf::from(store.borrow().s("clips_dir"));
-                if let Some(k) = act.strip_prefix("import:").and_then(|k| k.parse::<usize>().ok()) {
-                    if let Some(src) = import::sources(&clips).get(k) {
-                        lib_import::start(&a, src.path.clone(), clips);
-                    }
-                } else {
-                    ask(&a, "Import old clips", "Paste the folder of the other app (Medal, SteelSeries Moments, Outplayed…) or any folder with videos. Sub-folders become game folders.", &[("Cancel", "", ""), ("Import", "ok", "primary")], Some("D:\\Medal\\Clips"), "ok", move |a, v, text| {
-                        let t = text.trim().trim_matches('"').to_string();
-                        if v == "ok" && !t.is_empty() {
-                            lib_import::start(a, std::path::PathBuf::from(t), clips);
-                        }
-                    });
+                if let Some(src) = import::picked(&clips, act) {
+                    lib_import::start(&a, src.path, src.only, clips);
                 }
                 return;
             }
@@ -1703,7 +1698,7 @@ fn main() {
         clip_thumbs::start(); // clip-thumbs: card pictures of clips in Echo Cloud
     }
     lib_set::wire(&app, store.clone());
-    // Settings > Clips & Storage open: other apps' clip counts follow their folders
+    // Settings > Storage open: other apps' clip counts follow their folders
     let import_timer = slint::Timer::default();
     import::set_refresh(srefresh.clone()); // the scan runs on a worker, the page follows
     {

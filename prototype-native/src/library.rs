@@ -2309,10 +2309,10 @@ impl LibModel {
         out.sort_by_key(|g| g.to_lowercase());
         out
     }
-    /// a game's icon file: this PC's own (also of games whose clips go to that folder), else the account's (game_sync)
+    /// a game's icon file: this PC's own (also of games whose clips go to that folder), else the account's (game_sync), else the website's (gamepic)
     pub fn game_icon_path(folder: &str) -> Option<PathBuf> {
         let alias = folder_alias();
-        Self::local_icon_file(folder, &alias).or_else(|| Some(crate::game_sync::icon_file(folder)).filter(|p| p.is_file()))
+        Self::local_icon_file(folder, &alias).or_else(|| [crate::game_sync::icon_file(folder), crate::gamepic::icon_file(folder)].into_iter().find(|p| p.is_file()))
     }
     /// cloud-games: the first of local_icon_files that exists (the one Echo sends to the account)
     pub fn local_icon_file(folder: &str, alias: &BTreeMap<String, String>) -> Option<PathBuf> {
@@ -2323,7 +2323,7 @@ impl LibModel {
     /// Echo Cloud account's icon of that game (cloud-games, 12 Nov 2026: a game played on another PC - game_sync.rs)
     fn game_icon(&self, folder: &str, alias: &BTreeMap<String, String>) -> Option<Image> {
         let mut paths = Self::local_icon_files(folder, alias);
-        paths.push(crate::game_sync::icon_file(folder));
+        paths.extend([crate::game_sync::icon_file(folder), crate::gamepic::icon_file(folder)]);
         for p in paths {
             let Ok(t) = std::fs::metadata(&p).and_then(|m| m.modified()) else { continue };
             let mut cache = self.icon_cache.borrow_mut();
@@ -2342,6 +2342,7 @@ impl LibModel {
                 return img;
             }
         }
+        crate::gamepic::missing(folder);
         None
     }
 

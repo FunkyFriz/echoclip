@@ -277,7 +277,7 @@ pub fn wm_hint(a: &AppWindow, kind: &str) {
     let w = a.as_weak();
     slint::Timer::single_shot(Duration::from_millis(3200), move || {
         if let Some(a) = w.upgrade() {
-            crate::toast(&a, "The small Echo logo in the corner helps other players find Echo. Don't want it? Settings → Clips & Storage → Watermark.");
+            crate::toast(&a, "The small Echo logo in the corner helps other players find Echo. Don't want it? Settings → Sharing → Watermark.");
         }
     });
 }

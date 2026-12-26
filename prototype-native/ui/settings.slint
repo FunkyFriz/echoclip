@@ -20,7 +20,7 @@ export struct SOpt {
 }
 
 export struct SRow {
-    kind: string,   // switch, slider, slider-dimsw, select, seg, button, buttons, hotkey, presets, themes, colors, usage, game, path, numbers, info
+    kind: string,   // switch, slider, slider-dimsw, select, seg, button, buttons, hotkey, sound, presets, themes, colors, usage, game, path, numbers, info
     key: string,
     key2: string,   // second control: switch next to a slider / select, or the seconds select of a hotkey
     label: string,
@@ -45,6 +45,9 @@ export struct SRow {
     col: bool,
     icon: image,    // a game's icon (Settings > Games)
     tint: color,
+    opts2: [SOpt],  // a second list next to the first, saved under key2
+    value2: string,
+    vtext2: string,
 }
 
 export struct SBox {
@@ -374,6 +377,7 @@ component HkBtn inherits Rectangle {
     in property <[string]> keys;
     in property <bool> listen;
     in property <string> off-text; // no key set: "" = "Set key"; 10 Nov: KDE has no key = "No key in KDE"
+    in property <bool> pad;        // the controller: off-text is what to do
     callback clicked;
     property <bool> empty: !root.listen && root.keys.length == 0;
     width: hl.preferred-width + 16px;
@@ -390,12 +394,12 @@ component HkBtn inherits Rectangle {
         alignment: center;
         spacing: 6px;
         if root.listen: Text {
-            text: Tr.t("Press keys…");
+            text: root.pad ? root.off-text : Tr.t("Press keys…");
             font-size: T.fs-s;
             color: T.accent-text;
             vertical-alignment: center;
         }
-        if root.empty && root.off-text == "": Path {
+        if root.empty && (root.pad || root.off-text == ""): Path {
             y: (parent.height - 12px) / 2;
             width: 12px;
             height: 12px;
@@ -471,7 +475,40 @@ component SField inherits Rectangle {
     }
 }
 
-// .chk: small checkbox + label (game rules)
+// Where a game's clips go, as a word: a click swaps it. Quiet, because most people never change it.
+component FolderBtn inherits Rectangle {
+    in property <bool> own;
+    callback clicked;
+    width: fl.preferred-width;
+    height: 30px;
+    border-radius: T.r-m;
+    background: fta.has-hover ? T.text.with-alpha(0.06) : transparent;
+    fl := HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 7px;
+        VerticalLayout {
+            alignment: center;
+            Icon { width: 15px; height: 15px; commands: Ic.folder; stroke: root.own ? T.accent-text : T.dim; stroke-width: 2px; }
+        }
+        Text {
+            text: Tr.t(root.own ? "Own folder" : "Main folder");
+            font-size: T.fs-s;
+            color: root.own || fta.has-hover ? T.text : T.muted;
+            vertical-alignment: center;
+        }
+    }
+    fta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    TipArea {
+        text: Tr.t(root.own ? "Its clips go in a folder of its own. Click for the main folder" : "Its clips go in the main folder. Click for a folder of its own");
+        hover: fta.has-hover;
+    }
+}
+
+// .chk: small checkbox + label
 component SCheck inherits Rectangle {
     in property <bool> on;
     in property <string> text;
@@ -526,8 +563,8 @@ export component RowView inherits TouchArea {
     in property <bool> wide;
     in property <length> tw: 200px;
     property <length> desc-max: root.wide ? 640px : 100000px;
-    // theme cards (13 Nov 2026): a fixed height, the mini preview 1.2x the old 200 px card's
-    property <float> ts: 1.2;
+    // theme cards: a fixed height, all 24 fit one screen at 1440 x 900
+    property <float> ts: 0.95;
     property <bool> plain: r.kind != "cardparts" && r.kind != "seg" && r.kind != "presets" && r.kind != "themes" && r.kind != "usage" && r.kind != "game" && r.kind != "path" && r.kind != "info";
     property <[color]> pal: [T.accent, #3ddc97, #4fb8f0, #f0a93a, #e0609e, #8a96a8, #f07a1a, #6a6ff0];
     // the hover light fades out over 180 ms (in over 70 ms), so moving down the list leaves a short trail - like the
@@ -650,6 +687,13 @@ export component RowView inherits TouchArea {
                 label: root.r.vtext;
                 key: root.r.key;
             }
+            if root.r.kind == "select" && root.r.opts2.length > 0: SSelect {
+                y: (parent.height - self.height) / 2;
+                opts: root.r.opts2;
+                value: root.r.value2;
+                label: root.r.vtext2;
+                key: root.r.key2;
+            }
             // Echo's #bgfx: select + "Still" checkbox
             if root.r.kind == "selectchk": SSelect {
                 y: (parent.height - self.height) / 2;
@@ -665,17 +709,56 @@ export component RowView inherits TouchArea {
                 tip: Tr.t("Shows one still picture instead of an animation");
                 toggled(v) => { S.set(root.r.key2, v ? "true" : "false"); }
             }
-            if root.r.kind == "select" && root.r.key2 != "": SSwitch {
+            if root.r.kind == "select" && root.r.key2 != "" && root.r.opts2.length == 0: SSwitch {
                 y: (parent.height - self.height) / 2;
                 on: root.r.on2;
                 toggled(v) => { S.set(root.r.key2, v ? "true" : "false"); }
             }
-            if root.r.kind == "hotkey": HkBtn {
+            // taking a key away: in front of it and only under the mouse, so the keys end where all other controls end
+            if root.r.kind == "hotkey" && root.r.act != "": IconBtn {
                 y: (parent.height - self.height) / 2;
-                keys: root.r.keys;
-                off-text: root.r.btn; // 10 Nov: no key set in KDE
-                listen: root.r.listen;
-                clicked => { S.listen(root.r.key); }
+                opacity: root.flat && !root.has-hover ? 0 : 1;
+                icon: Ic.x;
+                danger: true;
+                tip: Tr.t(root.r.opts.length > 0 && root.r.key != "pad" ? "Remove" : "Turn off");
+                clicked => { S.act(root.r.act); }
+            }
+            if root.r.kind == "hotkey": Rectangle {
+                // the button's own 8 px beside the last key stick out when nothing follows
+                width: hb.width - (root.r.opts.length > 0 || root.r.col ? 0px : 8px);
+                hb := HkBtn {
+                    x: 0;
+                    y: (parent.height - self.height) / 2;
+                    keys: root.r.keys;
+                    off-text: root.r.btn; // 10 Nov: no key set in KDE
+                    listen: root.r.listen;
+                    pad: root.r.key == "pad";
+                    clicked => { if (root.r.key == "pad") { S.act("padset"); } else { S.listen(root.r.key); } }
+                }
+            }
+            if root.r.kind == "hotkey" && root.r.col: SSwitch {
+                y: (parent.height - self.height) / 2;
+                on: root.r.on2;
+                toggled(v) => { S.set(root.r.key2, v ? "true" : "false"); }
+            }
+            // a sound: which one, hear it, on or off
+            if root.r.kind == "sound": SSelect {
+                y: (parent.height - self.height) / 2;
+                opts: root.r.opts;
+                value: root.r.value;
+                label: root.r.vtext;
+                key: root.r.key2;
+            }
+            if root.r.kind == "sound": IconBtn {
+                y: (parent.height - self.height) / 2;
+                icon: Ic.play;
+                tip: Tr.t("Preview");
+                clicked => { S.act(root.r.act); }
+            }
+            if root.r.kind == "sound": SSwitch {
+                y: (parent.height - self.height) / 2;
+                on: root.r.on;
+                toggled(v) => { S.set(root.r.key, v ? "true" : "false"); }
             }
             if root.r.kind == "hotkey" && root.r.opts.length > 0: SSelect {
                 y: (parent.height - self.height) / 2;
@@ -685,22 +768,16 @@ export component RowView inherits TouchArea {
                 label: root.r.vtext;
                 key: root.r.key2;
             }
-            // no ✕ (the setup's first key): the room stays, so the keys line up with the rows below
-            if root.r.kind == "hotkey" && root.r.act == "": Rectangle { width: 34px; }
-            if root.r.kind == "hotkey" && root.r.act != "": IconBtn {
-                y: (parent.height - self.height) / 2;
-                opacity: root.flat && !root.has-hover ? 0 : 1;
-                icon: Ic.x;
-                danger: true;
-                tip: Tr.t(root.r.opts.length > 0 ? "Remove" : "Turn off");
-                clicked => { S.act(root.r.act); }
-            }
             if root.r.kind == "numbers": HorizontalLayout {
                 spacing: 6px;
-                for o in root.r.opts: SField {
-                    y: 3px;
-                    value: o.label;
-                    commit(t) => { S.set(o.value, t); }
+                for o in root.r.opts: VerticalLayout {
+                    alignment: center;
+                    spacing: 4px;
+                    if o.sub != "": Text { text: o.sub; font-size: T.fs-xs; color: T.dim; }
+                    SField {
+                        value: o.label;
+                        commit(t) => { S.set(o.value, t); }
+                    }
                 }
             }
             if root.r.kind == "colors": HorizontalLayout {
@@ -775,7 +852,7 @@ export component RowView inherits TouchArea {
                     text: o.label;
                     // sub "sm" = Echo's quiet .btn.sm (Delete account…)
                     small: o.sub == "sm";
-                    primary: i == 0 && root.r.key != "sounds";
+                    primary: false;   // five clouds, none of them the one to take
                     clicked => {
                         S.act(o.value);
                         // Echo's ownMenu - a small menu under "Own server…" (the shared list; the pick
@@ -798,36 +875,10 @@ export component RowView inherits TouchArea {
                     }
                 }
             }
-            // Echo's #sndfiles: one line per sound on the right ("Clip saved: built-in [Choose .wav]" /
-            // "Clip saved: my.wav [Change] [Reset]")
-            if root.r.kind == "soundfiles": VerticalLayout {
-                spacing: 6px;
-                alignment: center;
-                for o in root.r.opts: HorizontalLayout {
-                    spacing: 6px;
-                    alignment: end;
-                    Text {
-                        text: Tr.t(o.label) + ": " + (o.sub == "" ? Tr.t("built-in") : o.sub);
-                        font-size: T.fs-s;
-                        color: T.muted;
-                        vertical-alignment: center;
-                        overflow: elide;
-                        max-width: 220px;
-                    }
-                    Btn {
-                        small: true;
-                        text: Tr.t(o.sub == "" ? "Choose .wav" : "Change");
-                        clicked => { S.act("soundpick:" + o.value); }
-                    }
-                    if o.sub != "": Btn {
-                        small: true;
-                        text: Tr.t("Reset");
-                        clicked => { S.act("soundreset:" + o.value); }
-                    }
-                }
-            }
-            if root.r.btn != "" && root.r.kind != "path": Btn {
+            if root.r.btn != "" && root.r.kind != "path" && root.r.kind != "hotkey": Btn {
                 y: (parent.height - self.height) / 2;
+                // alone in its row it is as wide as the lists above and below it
+                width: root.r.kind == "button" && root.r.btn2 == "" ? max(140px, self.natural-w) : self.natural-w;
                 text: root.r.btn;
                 primary: root.r.key == "red";
                 // Echo Cloud's "Continue with Discord": Discord's own blue and its logo, like the website's button
@@ -838,7 +889,6 @@ export component RowView inherits TouchArea {
             if root.r.btn2 != "" && root.r.kind != "path": Btn {
                 y: (parent.height - self.height) / 2;
                 text: root.r.btn2;
-                primary: root.r.act2 == "discord";
                 clicked => { S.act(root.r.act2); }
             }
             if root.r.kind == "switch": SSwitch {
@@ -1068,12 +1118,12 @@ export component RowView inherits TouchArea {
                 }
             }
         }
-        // .themegrid (13 Nov 2026, full rows): fit = how many 175 px cards + 12 px gaps fit; the
+        // .themegrid (13 Nov 2026, full rows): fit = how many 165 px cards + 12 px gaps fit; the
         // columns are the largest of 12 / 8 / 6 / 4 that fits (below 4: fit), so the 24 cards always make full rows -
         // never 5 or 7. The cards widen to fill the row; rows fill left to right. Same rule as Aimdot's ThemeGrid.
         if root.r.kind == "themes": Rectangle {
             property <length> gap: 12px;
-            property <int> fit: max(1, floor((self.width + self.gap) / (175px + self.gap)));
+            property <int> fit: max(1, floor((self.width + self.gap) / (165px + self.gap)));
             property <int> cols: self.fit >= 12 ? 12 : self.fit >= 8 ? 8 : self.fit >= 6 ? 6 : self.fit >= 4 ? 4 : self.fit;
             property <length> cw: (self.width - (self.cols - 1) * self.gap) / self.cols;
             property <length> ch: 70px * root.ts + 34px;
@@ -1155,26 +1205,23 @@ export component RowView inherits TouchArea {
                     background: root.pal[mod(i, 8)];
                 }
             }
-            for o[i] in root.r.opts: HorizontalLayout {
-                spacing: 8px;
-                Rectangle {
-                    y: 4px;
-                    width: 10px;
-                    height: 10px;
-                    border-radius: self.height / 2;
-                    background: root.pal[mod(i, 8)];
-                }
-                Text {
-                    text: o.label;
-                    font-size: T.fs-s;
-                    color: T.muted;
-                    horizontal-stretch: 1;
-                }
-                Text {
-                    text: o.sub;
-                    font-size: T.fs-s;
-                    font-weight: 600 + T.fw;
-                    color: T.text;
+            Rectangle {
+                height: legend.preferred-height;
+                legend := FlexboxLayout {
+                    width: parent.width;
+                    flex-wrap: wrap;
+                    alignment: start;
+                    spacing-horizontal: 26px;
+                    spacing-vertical: 8px;
+                    for o[i] in root.r.opts: HorizontalLayout {
+                        spacing: 7px;
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle { width: 10px; height: 10px; border-radius: self.height / 2; background: root.pal[mod(i, 8)]; }
+                        }
+                        Text { text: o.label; font-size: T.fs-s; color: T.muted; vertical-alignment: center; }
+                        Text { text: o.sub; font-size: T.fs-s; font-weight: 600 + T.fw; color: T.text; vertical-alignment: center; }
+                    }
                 }
             }
         }
@@ -1211,19 +1258,13 @@ export component RowView inherits TouchArea {
                 horizontal-stretch: 1;
                 overflow: elide;
             }
-            SCheck {
+            IconBtn {
                 y: (parent.height - self.height) / 2;
-                text: Tr.t("Record");
-                tip: Tr.t("When off, Echo pauses recording while this game runs");
-                on: root.r.on;
-                toggled(v) => { S.set("game_record:" + root.r.key, v ? "true" : "false"); }
-            }
-            SCheck {
-                y: (parent.height - self.height) / 2;
-                text: Tr.t("Own folder");
-                tip: Tr.t("When off, its clips go in the main folder");
-                on: root.r.on2;
-                toggled(v) => { S.set("game_folder:" + root.r.key, v ? "true" : "false"); }
+                opacity: root.has-hover ? 1 : 0;
+                icon: Ic.x;
+                danger: true;
+                tip: Tr.t("Not a game? Remove it");
+                clicked => { S.act(root.r.act); }
             }
             // Echo's [Move to FiveM] (GTA V row with clips filed as GTA V)
             if root.r.btn != "": Btn {
@@ -1233,12 +1274,15 @@ export component RowView inherits TouchArea {
                 tip: Tr.t("If these are FiveM clips, move them into the FiveM folder");
                 clicked => { S.act(root.r.act2); }
             }
-            Btn {
+            if root.r.on: FolderBtn {
                 y: (parent.height - self.height) / 2;
-                small: true;
-                text: Tr.t("Remove");
-                tip: Tr.t("Not a game? Remove it");
-                clicked => { S.act(root.r.act); }
+                own: root.r.on2;
+                clicked => { S.set("game_folder:" + root.r.key, root.r.on2 ? "false" : "true"); }
+            }
+            SSwitch {
+                y: (parent.height - self.height) / 2;
+                on: root.r.on;
+                toggled(v) => { S.set("game_record:" + root.r.key, v ? "true" : "false"); }
             }
         }
         // clips folder: label 150 px, path box, Open
@@ -1571,6 +1615,7 @@ export component SettingsNav inherits Rectangle {
         : id == "cloud" ? "M7 19a5 5 0 0 1-.7-9.95A6 6 0 0 1 17.8 9 4.5 4.5 0 0 1 17.5 19z M12 16v-5 M9.8 13l2.2-2.2 2.2 2.2"
         : id == "profile" ? "M4 5h16a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 4 5z M9 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z M5.8 16c.6-1.6 1.8-2.3 3.2-2.3s2.6.7 3.2 2.3 M15 9.5h3.5 M15 13h2.5"
         : id == "appearance" ? "M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18z M12 3v18"
+        : id == "notify" ? "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z M10 20.5a2.2 2.2 0 0 0 4 0"
         : id == "app" ? "M3.5 8h8.5 M17 8h3.5 M3.5 16h3.5 M12 16h8.5 M14.5 10.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z M9.5 18.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z"
         : def
     }
@@ -1584,6 +1629,7 @@ export component SettingsNav inherits Rectangle {
         : id == "cloud" ? "M7 19a5 5 0 0 1-.7-9.95A6 6 0 0 1 17.8 9 4.5 4.5 0 0 1 17.5 19z"
         : id == "profile" ? "M9 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z M5.8 16c.6-1.6 1.8-2.3 3.2-2.3s2.6.7 3.2 2.3z"
         : id == "appearance" ? "M12 3a9 9 0 0 1 0 18z"
+        : id == "notify" ? "M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"
         : id == "app" ? "M14.5 10.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z M9.5 18.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z"
         : ""
     }
@@ -1647,9 +1693,10 @@ export component SettingsNav inherits Rectangle {
                 }
             }
             content-height: max(self.height, col.preferred-height);
-            // a window made taller: no empty room under the last row. Made shorter: the open row stays in sight.
+            // another height, also while the window opens: from the top when the open row fits there (else the search above it was gone at the
+            // start). If not, no empty room under the last row and the open row in sight.
             changed height => {
-                self.content-y = min(0px, max(self.height - self.content-height, self.content-y));
+                self.content-y = self.open-y + self.open-h + 24px <= self.height ? 0px : min(0px, max(self.height - self.content-height, self.content-y));
                 if (self.open-h > 0px) {
                     self.reveal(self.open-y, self.open-h);
                 }
@@ -1928,8 +1975,8 @@ export component SettingsPage inherits Rectangle {
                         color: T.text;
                         font-family: "Cantarell";
                     }
-                    Rectangle { height: 4px; }
-                    Text {
+                    if S.intro != "": Rectangle { height: 4px; }
+                    if S.intro != "": Text {
                         text: Tr.t(S.intro);
                         font-size: T.fs-m;
                         color: T.muted;
@@ -2020,22 +2067,25 @@ export component SettingsPage inherits Rectangle {
                     }
                     if S.hero: Rectangle { height: 22px; }
                     // 29 Nov 2026: no boxes - a group = its title (+ its button on the right), a hairline, then the rows
-                    // with hairlines between them. Echo Cloud's title is violet. The Quality summary card above stays a card.
+                    // with hairlines between them. The Quality summary card above stays a card.
                     for b[bi] in S.boxes: group := VerticalLayout {
                         HorizontalLayout {
-                            padding-top: bi == 0 && !S.hero ? 4px : 18px;
-                            padding-bottom: 10px;
+                            padding-top: b.title == "" ? 0px : bi == 0 && !S.hero ? 4px : 18px;
+                            padding-bottom: b.title == "" ? 0px : 10px;
                             padding-left: 12px;
-                            Text {
+                            if b.title != "": Text {
                                 text: b.title;
                                 font-size: T.fs-xs;
                                 font-weight: 700 + T.fw;
                                 letter-spacing: 1px;
-                                color: b.title == "ECHO CLOUD" ? T.accent-text : T.dim;
+                                color: T.dim;
                                 vertical-alignment: center;
                                 horizontal-stretch: 1;
                             }
-                            if b.btn != "": Btn {
+                            // without an action it is only words (the total on Storage), on the controls' line
+                            if b.btn != "" && b.act == "": Text { text: b.btn; font-size: T.fs-m; font-weight: 600 + T.fw; color: T.text; vertical-alignment: center; }
+                            if b.btn != "" && b.act == "": Rectangle { width: 12px; }
+                            if b.btn != "" && b.act != "": Btn {
                                 text: b.btn;
                                 small: true;
                                 text-size: T.fs-xs;   // Echo: the button inherits the box title's 11 px

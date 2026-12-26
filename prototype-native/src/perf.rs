@@ -4,7 +4,7 @@
 //! while recording - leaving it out would flatter the numbers). The averages / peaks ride along with the update
 //! check Echo already makes every few hours (setup::check_updates) as query fields (cloud/src/index.js countPerf,
 //! admin page "Performance"), with the PC's hardware model names + recording settings (specs.rs). Anonymous: no ID,
-//! nothing about the person. Reset after each report. Off with Settings > About > "Send anonymous performance numbers".
+//! nothing about the person. Reset after each report. Off with Settings > App Settings > "Send anonymous performance numbers".
 //!
 //! 10 Nov 2026: each minute counts under ONE state, so the tray, an open window and real use don't
 //! mix (first report: 52 MB average, but the window-open first hour was 199 MB). The UI's 250 ms timer (main.rs,
@@ -461,7 +461,7 @@ pub fn start() {
         .ok();
 }
 
-/// Settings > App Settings > About > "Send anonymous performance numbers" (on by default). Kept in
+/// Settings > App Settings > "Send anonymous performance numbers" (on by default). Kept in
 /// native_ui.json: settings.json is rewritten by the recorder's own Settings struct, which drops keys it doesn't know.
 static OFF: AtomicBool = AtomicBool::new(false);
 static OFF_READ: std::sync::Once = std::sync::Once::new();

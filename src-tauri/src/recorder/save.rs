@@ -454,7 +454,9 @@ impl Recorder {
             log_line(&format!("save: nothing to join, {} piece(s) with {bytes} bytes end inside their first picture", segs.len()));
             return Err(self.empty_buffer(bytes));
         }
-        let start = 0;
+        // shortly after a restart: what the new pieces don't have yet (oldruns.rs)
+        let super::oldruns::Filled { segs, covered, older, .. } = &super::oldruns::fill(&self.buf_dir, segs, seconds, covered);
+        let (covered, older, start) = (*covered, *older, 0);
 
         fs::create_dir_all(&cfg.clips_dir).map_err(|e| format!("The clips folder {} isn't there - is its drive connected? ({e})", cfg.clips_dir))?;
         // game in front now, else the last game seen during this clip
@@ -483,7 +485,8 @@ impl Recorder {
         // (e.g. half overwritten by the buffer wrap) shouldn't lose the whole clip. (An audio track without
         // any data is handled inside join() with a silent track.)
         let (mut ok, mut refused) = (false, false);
-        'tries: for skip in 0..=3usize {
+        // (at last without anything from before a restart)
+        'tries: for skip in (0..=3usize).chain((older > 3).then_some(older)) {
             for end in [segs.len(), segs.len().saturating_sub(1)] {
                 if end <= start + skip {
                     break 'tries;
@@ -523,6 +526,7 @@ impl Recorder {
             // the next one
             if t.duration > covered.max(seconds as f64) + 60.0 {
                 log_line(&format!("save: clip is {:.0} s long, wanted {seconds} s - timestamps broke, restarting the recorder", t.duration));
+                super::oldruns::broke(&self.buf_dir);
                 RESTART_REC.store(true, Ordering::Relaxed);
             }
         }

@@ -95,7 +95,7 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
             let w = a.as_weak();
             crate::lib_pick::pick_folder_ui("Folder with your old clips", move |p| {
                 if let Some(a) = w.upgrade() {
-                    crate::lib_import::start(&a, p, clips);
+                    crate::lib_import::start(&a, p, crate::importplaces::Only::All, clips);
                 }
             });
         }
@@ -120,9 +120,10 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
             crate::toast(a, "The Echo Profile box is back in the sidebar");
         }
         "feedback" => feedback(a, &store.borrow().s("ec_email")),
-        // App Settings > About > Rules for shared clips
+        // Settings > Help > Rules for shared clips
         "guidelines" => crate::open_url("https://echoclip.link/guidelines"),
         "terms" => crate::open_url("https://echoclip.link/terms"),
+        "privacypage" => crate::open_url("https://echoclip.link/privacy"),
         "sendlog" => send_log(a, &store.borrow()),
         // update channels (17 Nov 2026): Stable / Beta / Dev (dev = testers, the code is checked by the server first)
         "channel" => {
@@ -515,7 +516,8 @@ fn over_limit(_gb: u64) -> (Vec<usize>, u64) {
     let Some(l) = lib() else { return (vec![], 0) };
     // only files on this PC: a cloud-only card took room it doesn't use, and local clips went for it (16 Dec 2026; the
     // recorder's own check counts real files)
-    let mut ids: Vec<usize> = (0..l.len()).filter(|&i| !l.clip(i).gone.get() && l.clip(i).cloud.is_none()).collect();
+    let mut ids: Vec<usize> = (0..l.len()).filter(|&i| !l.clip(i).gone.get() && l.clip(i).cloud.is_none())
+        .filter(|&i| !echo_core::recorder::sharedfile::takes_no_room(&l.clip(i).path)).collect();
     ids.sort_by_key(|&i| std::cmp::Reverse(l.clip(i).mtime)); // newest first, like the recorder's list
     let total = ids.iter().map(|&i| l.clip(i).size).sum();
     (ids, total)
@@ -1004,6 +1006,17 @@ fn app_track_dialog(a: &AppWindow, program: String, name: String, store: Rc<RefC
             Err(e) => crate::toast(a, e),
         }
     });
+}
+
+/// a pick in a sound's list (Settings > Notifications): the built-in one, or a file, which is a button's work. true = it was one
+pub fn sound_row(app: &AppWindow, store: &Rc<RefCell<Store>>, redraw: &dyn Fn(), key: &str, val: &str) -> bool {
+    let pick = store.borrow_mut().sound_pick(key, val);
+    let Some(act) = pick else { return false };
+    redraw();
+    if !act.is_empty() {
+        app.global::<crate::S>().invoke_act(act.as_str().into());
+    }
+    true
 }
 
 /// a hotkey button in Settings waits for its keys (a window that is gone gets no key either)

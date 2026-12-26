@@ -1,7 +1,7 @@
 //! Echo's Discord Rich Presence.
 //! "Playing Echo" + "Ready to clip" / "Clipping <game> with Echo" + "N clips saved", elapsed timer, "Get Echo" button. The picture is Echo's
 //! logo, or the game's icon with the logo in its corner when echoclip.link has one (gamepic.rs). Talks to the local Discord app over its IPC pipe (no crate, no login, no token): echo-core's discordpipe.rs.
-//! Settings > App "Show in Discord" (discord_presence, on by default) + "Only while playing" (discord_game_only).
+//! Settings > Sharing "Show in Discord" (discord_presence, on by default) + "Only while playing" (discord_game_only).
 //! "Show server and game mode" (discord_details): "Clipping <FiveM server>", "Clipping Counter-Strike 2 (Competitive)" -
 //! echo-core's playinfo.rs finds the words; the server switch `off:discord_details` turns it off.
 //! Nothing is sent when Discord isn't running; on quit Discord clears the status itself (pipe closes).
@@ -105,7 +105,7 @@ pub fn start() {
                 let Some(rec) = crate::rec_core::rec() else { continue };
                 let cfg = rec.settings();
                 let game = rec.last_game.lock().ok().and_then(|g| g.as_ref().filter(|(_, t)| t.elapsed().as_secs() < 20).map(|(g, _)| g.clone()));
-                // Settings > App "Only while playing": hide the status when no game is detected
+                // Settings > Sharing "Only while playing": hide the status when no game is detected
                 let on = cfg.discord_presence && (!cfg.discord_game_only || game.is_some());
                 if game != cur_game {
                     game_since = if game.is_some() { now_ms() } else { started };

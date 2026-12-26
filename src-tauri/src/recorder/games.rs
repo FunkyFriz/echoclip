@@ -12,9 +12,14 @@ pub fn toast_game(stem: &str) -> (Option<String>, String) {
     let icon = toast_icon(&g);
     (Some(g), icon)
 }
+/// Where a game's icon can be, the best one first: taken from the game on this PC, the account's (game_sync.rs), the website's (gamepic.rs).
+/// Some games have only the last two: Minecraft on Windows runs in Java's program, which has no picture of the game.
+fn icon_files(icons: &Path, game: &str) -> [PathBuf; 3] {
+    let site: String = game.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect();
+    [icons.join(format!("{}.png", safe_name(game))), icons.join("cloud").join(format!("{}.png", safe_name(&game.trim().to_lowercase()))), icons.join("site").join(format!("{site}.png"))]
+}
 pub(super) fn toast_icon(game: &str) -> String {
-    fs::read(app_dir().join("icons").join(format!("{}.png", safe_name(game)))).ok()
-        .filter(|b| !b.is_empty() && b.len() < 200_000)
+    icon_files(&app_dir().join("icons"), game).iter().find_map(|p| fs::read(p).ok().filter(|b| !b.is_empty() && b.len() < 200_000))
         .map(|b| format!("data:image/png;base64,{}", base64(&b))).unwrap_or_default()
 }
 
@@ -261,7 +266,13 @@ pub(super) fn window_game(instance: &str, class: &str, title: &str, fullscreen: 
 
 #[cfg(test)]
 mod one_name_tests {
-    use super::{game_name_raw, same_game, seen_as};
+    use super::{game_name_raw, icon_files, same_game, seen_as, Path};
+
+    #[test]
+    fn a_game_without_an_icon_of_its_own_takes_the_account_s_or_the_website_s() {
+        let d = Path::new("icons");
+        assert_eq!(icon_files(d, "Counter-Strike 2"), [d.join("Counter-Strike_2.png"), d.join("cloud").join("counter-strike_2.png"), d.join("site").join("counterstrike2.png")]);
+    }
     fn seen(l: &[(&str, &str)]) -> Vec<(String, String)> { l.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() }
 
     /// 23 Dec 2026: a game whose window is called "SCPSL" while it loads and by its real name later had two folders

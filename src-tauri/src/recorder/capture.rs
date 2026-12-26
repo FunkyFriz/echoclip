@@ -514,6 +514,9 @@ impl Recorder {
         super::askagain::started(); // after the stop: an old capture could still ask while this waited for a save
         let rec_mode = REC_MODE.load(Ordering::Relaxed);
         let cfg = if rec_mode { self.settings().for_recording() } else { self.settings() };
+        super::oldruns::restart(&self.buf_dir, super::oldruns::Seen {
+            monitor: cfg.monitor.clone(), capture: cfg.capture.clone(), window: self.window.load(Ordering::Relaxed), desktop: cfg.desktop_audio, mic: cfg.mic, fps: cfg.fps,
+        }, if rec_mode { self.settings().rec_buffer_seconds() } else { cfg.buffer_seconds() });
         // 16 Dec 2026: the buffer doesn't need the clips folder - a USB / network drive not there yet at login stopped the
         // first start, and nothing tried again all session. A save makes the folder (and says so when it can't)
         if let Err(e) = fs::create_dir_all(&cfg.clips_dir) {
@@ -625,7 +628,7 @@ impl Recorder {
             *crate::recorder::FIRST_PICTURE.lock().unwrap() = None;
             super::writewatch::new_try();
             super::membuf::close(&self.buf_dir);
-            let _ = fs::remove_dir_all(&self.buf_dir);
+            super::oldruns::empty(&self.buf_dir);
             crate::diskcheck::drop_old_buffer(&self.buf_dir); // the /tmp one of older Echos (RAM on tmpfs)
             fs::create_dir_all(&self.buf_dir).map_err(super::startwhy::no_buffer)?;
             let (stop, failed) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));

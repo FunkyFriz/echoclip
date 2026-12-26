@@ -1,4 +1,4 @@
-//! Windows: files dragged onto Echo while it runs as administrator (Settings > App). Windows doesn't let a normal program
+//! Windows: files dragged onto Echo while it runs as administrator (Settings > App Settings). Windows doesn't let a normal program
 //! (Explorer) hand anything to an administrator's one, so the usual drop target only shows the "no" sign and nothing
 //! arrives. Windows' older way, the WM_DROPFILES message, may be let through for one window: here that's done when Echo
 //! has those rights and Explorer doesn't. Every other PC keeps the usual target (with the overlay while dragging).

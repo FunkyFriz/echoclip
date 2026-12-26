@@ -755,7 +755,9 @@ impl Recorder {
             .saturating_sub(days.max(1) as u64 * 86400);
         let mut n = 0;
         let mut old: Vec<ClipInfo> = self.list_clips().into_iter()
-            .filter(|c| old_enough(c.modified, Path::new(&c.path), cutoff) && !favs.contains(&c.name) && !done.contains(&c.path)).collect();
+            .filter(|c| old_enough(c.modified, Path::new(&c.path), cutoff) && !favs.contains(&c.name) && !done.contains(&c.path))
+            // one file with another app's: a smaller one next to it would take room, not free it
+            .filter(|c| !super::sharedfile::takes_no_room(Path::new(&c.path))).collect();
         old.sort_by_key(|c| std::cmp::Reverse(c.size));
         for c in old {
             if !keep_going() {

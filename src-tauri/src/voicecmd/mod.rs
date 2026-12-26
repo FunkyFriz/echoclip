@@ -31,7 +31,7 @@ use mic::mic_loop;
 pub use matcher::{clip_command, is_clip_command};
 pub use test::{test_cancel, test_start, test_take};
 
-/// on / off (Settings > Capture Hotkeys > Echo Clip It)
+/// on / off (Settings > Hotkeys > Echo Clip It)
 static ON: AtomicBool = AtomicBool::new(false);
 /// Echo's UI language for the speech model and command phrase ("" = English): one of the 20 non-English codes
 static LANG: Mutex<String> = Mutex::new(String::new());
@@ -129,7 +129,7 @@ pub fn set_lang(lang: &str) {
     }
 }
 
-/// Settings > Capture Hotkeys > "Echo Clip It": start listening (and fetching the speech model the first time),
+/// Settings > Hotkeys > "Echo Clip It": start listening (and fetching the speech model the first time),
 /// or go quiet. Called whenever the settings change (rec_core::register_hotkeys). `mic_name` is the microphone chosen
 /// in Settings ("" = system default); the switch no longer depends on the mic being recorded in clips. `lang` is
 /// Echo's UI language ("" / unknown = English): it picks the speech model and the localized command phrase.
