@@ -80,11 +80,9 @@ jobs:
           FEAT=""
           if [ "$CHANNEL" = dev ]; then
             S=$(bash ci/skia.sh windows); eval "$S"; FEAT="$SKIA_ARGS"   # S first: eval "$(...)" would go on after an error
-            # that build needs the C runtime next to it (ci/skia.sh says why): Microsoft's own copy, from this runner's Visual Studio
-            VS=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -property installationPath | tr -d '\r')
-            CRT=$(ls -d "$(cygpath -u "$VS")"/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT | tail -1)
-            mkdir -p src-tauri/vcrt
-            cp "$CRT/vcruntime140.dll" "$CRT/vcruntime140_1.dll" "$CRT/msvcp140.dll" src-tauri/vcrt/
+            # That build asks for Microsoft's C++ runtime (ci/skia.sh says why). It must not lie in the setup: the GPL lets a program use
+            # it as a part of the system only as long as it isn't shipped along (gnu.org, GPL FAQ, WindowsRuntimeAndGPL). So this
+            # channel's Echo starts only where it's installed, and that's one reason why no other channel has Skia (26 Dec 2026)
           fi
           (cd prototype-native && cargo build --release $FEAT)
           mkdir -p src-tauri/target/release
@@ -171,10 +169,8 @@ jobs:
           # 16 Dec 2026: a fixed CLI version - 2.13.0 changed the installer's "is Echo running" check by itself and updates
           # from inside Echo began to fail ("Failed to kill Echo"). Raise it only after reading the diff of the template's
           # installer.nsi + includes/process.nsh and running .claude/skills/echo-build-test/nsis-hook-test.sh
-          CRT=""
-          if [ -d vcrt ]; then for f in vcrt/*.dll; do CRT="$CRT,\"$f\":\"$(basename "$f")\""; done; fi   # the dev channel's Skia build only
           npx --yes @tauri-apps/cli@2.13.1 bundle --bundles nsis \
-            --config '{"mainBinaryName":"EchoClip","bundle":{"active":true'"$UPD"',"licenseFile":"windows/installer-notice.txt","resources":{"tools/*":"tools/","vulkan/*":"vulkan/","libmpv-2.dll":"libmpv-2.dll"'"$CRT"'},"windows":{'"$SIGN"'"webviewInstallMode":{"type":"skip"},"nsis":{"installMode":"currentUser","installerHooks":"windows/hooks.nsh","installerIcon":"icons/icon.ico","headerImage":"windows/header.bmp","sidebarImage":"windows/sidebar.bmp"}}}}'
+            --config '{"mainBinaryName":"EchoClip","bundle":{"active":true'"$UPD"',"licenseFile":"windows/installer-notice.txt","resources":{"tools/*":"tools/","vulkan/*":"vulkan/","libmpv-2.dll":"libmpv-2.dll"},"windows":{'"$SIGN"'"webviewInstallMode":{"type":"skip"},"nsis":{"installMode":"currentUser","installerHooks":"windows/hooks.nsh","installerIcon":"icons/icon.ico","headerImage":"windows/header.bmp","sidebarImage":"windows/sidebar.bmp"}}}}'
           cp target/release/bundle/nsis/*-setup.exe ../Echo-Setup.exe
           cp target/release/bundle/nsis/*-setup.exe.sig ../Echo-Setup.exe.sig || echo "no update signature (secret TAURI_SIGNING_PRIVATE_KEY missing)"
           # the portable download (10 Nov 2026): the native app needs libmpv-2.dll (video player) next to it and its
@@ -182,7 +178,6 @@ jobs:
           rm -rf portable && mkdir -p portable/Echo
           cp target/release/EchoClip.exe libmpv-2.dll portable/Echo/
           cp -r tools vulkan portable/Echo/
-          if [ -d vcrt ]; then cp vcrt/*.dll portable/Echo/; fi
           if [ -n "$SIGN" ]; then
             # MSYS_NO_PATHCONV: Git Bash turned signtool's /fd, /pa ... into paths ("File not found: C:/Program
             # Files/Git/pa", run #50) - the portable exe stayed unsigned and verify failed although the setup IS signed

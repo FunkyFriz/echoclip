@@ -796,7 +796,7 @@ pub fn wire(app: &AppWindow) {
     }
 }
 
-/// Settings > Clips & Storage "What's using space": size per top folder (game, or "Main folder"), biggest first, at
+/// Settings > Storage "What's using space": size per top folder (game, or "Main folder"), biggest first, at
 /// most 8 rows (the rest as "Other"), and the total
 pub fn usage(lib: &crate::library::LibModel) -> (Vec<(String, u64)>, u64) {
     let mut per: std::collections::BTreeMap<String, u64> = Default::default();

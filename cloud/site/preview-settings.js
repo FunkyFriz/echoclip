@@ -27,9 +27,9 @@ const CAPTURE = [
     "The smallest files at the same quality. Needs a Radeon RX 7000 / GeForce RTX 40 or newer.",
   ]]],
   // 1.0 GB = the longest clip key (3 minutes) at 20 Mbps average with 7 sound tracks (diskcheck.rs buffer_size)
-  ["seg", "Keep the replay buffer in", "Echo writes to your drive while it records and deletes what's too old for a clip. With Memory, Echo uses up to 1.0 GB more RAM while it records, going by your longest clip key (3m).", [["Drive", "Memory"], 0, [
-    "Echo writes to your drive while it records and deletes what's too old for a clip. With Memory, Echo uses up to 1.0 GB more RAM while it records, going by your longest clip key (3m).",
-    "Writes to your drive only when you save a clip. With Memory, Echo uses up to 1.0 GB more RAM while it records, going by your longest clip key (3m).",
+  ["seg", "Keep the replay buffer in", "Echo writes to your drive while it records and deletes what's too old for a clip. With Memory, Echo uses about 1.0 GB more RAM while it records, at this quality and for your longest clip key (3m).", [["Drive", "Memory"], 0, [
+    "Echo writes to your drive while it records and deletes what's too old for a clip. With Memory, Echo uses about 1.0 GB more RAM while it records, at this quality and for your longest clip key (3m).",
+    "Writes to your drive only when you save a clip. With Memory, Echo uses about 1.0 GB more RAM while it records, at this quality and for your longest clip key (3m).",
   ]]],
   ["info", "Editor exports and Discord-size copies are always H.264."],
 ];
@@ -129,8 +129,8 @@ return {
   ], "Clips also keep your mic and each app on separate tracks. Press U in the editor to split them. Any microphone works."],
   games: ["Games", "Choose which games Echo records and which get their own folder. A game shows up here after you've played it with Echo running.", [
     ["When to record"],
-    ["seg", "What Echo records", "Always ready to clip. Your desktop is recorded too, and Echo writes to your drive the whole time. Memory instead of the drive is under Settings › Quality. Echo then uses up to 1.0 GB more RAM.", [["Desktop + games", "Games + voice calls", "Games only"], 0, [
-      "Always ready to clip. Your desktop is recorded too, and Echo writes to your drive the whole time. Memory instead of the drive is under Settings › Quality. Echo then uses up to 1.0 GB more RAM.",
+    ["seg", "What Echo records", "Always ready to clip. Your desktop is recorded too, and Echo writes to your drive the whole time. Memory instead of the drive is under Settings › Quality. Echo then uses about 1.0 GB more RAM.", [["Desktop + games", "Games + voice calls", "Games only"], 0, [
+      "Always ready to clip. Your desktop is recorded too, and Echo writes to your drive the whole time. Memory instead of the drive is under Settings › Quality. Echo then uses about 1.0 GB more RAM.",
       "Records while a game is open or you're in a voice call (Discord, TeamSpeak, Teams, WhatsApp…). The desktop alone isn't recorded, and less is written to your drive.",
       "Records only while a game is open, so less is written to your drive. Starts a few seconds after the game appears.",
     ]]],

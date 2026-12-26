@@ -154,10 +154,26 @@ fn remake(ff: &Path, src: &Path, mix: &Mix, out: &Path, tick: &dyn Fn(f64)) -> R
     if matches!(kind.as_str(), "mp4" | "mov" | "m4v") {
         tail.extend(["-movflags".into(), "+faststart".into()]);
     }
+    tail.extend(crate::ed_tracks::titles(ff, src));
     let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-    crate::pl_actions::run_ff_prog(ff, &[], src, &tail, out, tick).inspect_err(|_| {
+    let made = crate::pl_actions::run_ff_prog(ff, &[], src, &tail, out, tick).and_then(|()| {
+        // ffmpeg also ends well when the drive stopped giving it the file half way, and Replace then writes over the whole one
+        let len = |p: &Path| crate::pl_media::duration(ff, p);
+        if cut_short(len(src), len(out)) {
+            echo_core::recorder::log_line("trim: the clip with its new sound came out shorter than it was, thrown away");
+            Err("ffmpeg failed".to_string())
+        } else {
+            Ok(())
+        }
+    });
+    made.inspect_err(|_| {
         let _ = std::fs::remove_file(out);
     })
+}
+
+/// the new file ends more than 2 s before the old one, or can't be read
+fn cut_short(old: Option<f64>, new: Option<f64>) -> bool {
+    old.is_some_and(|o| new.is_none_or(|n| n + 2.0 < o))
 }
 
 /// Save copy / Replace: `trim` writes the part that stays into the file it's given. With a changed sound that is a file in between
@@ -206,6 +222,12 @@ mod tests {
         assert_eq!(names(&Mix::of(3, &[], &[], Made::default())), [(1, s("Game"), false), (2, s("Mic"), false)]);
         assert_eq!(names(&Mix::of(1, &[], &[], Made::default())), [(0, s("Audio"), false)]);
         assert!(Mix::of(0, &[], &[], Made::default()).rows.is_empty());
+    }
+
+    #[test]
+    fn a_clip_that_was_read_only_in_part_replaces_nothing() {
+        assert!(cut_short(Some(30.0), Some(12.0)) && cut_short(Some(30.0), None));
+        assert!(!cut_short(Some(30.0), Some(29.5)) && !cut_short(Some(30.0), Some(30.1)) && !cut_short(None, Some(5.0)), "a length nobody knows stops nothing");
     }
 
     #[test]
@@ -334,6 +356,7 @@ mod tests {
             }
             assert_eq!(crate::edrender::probe(ff, now).3, 7);
             assert_eq!(crate::edrender::track_apps(ff, now)[4], "Discord");
+            assert_eq!(crate::trim_join::tests::shown_names(now)[4], "Voice chat: Discord", "what VLC shows");
             // the picture is the same, copied
             let pics = |c: &Path| Command::new(ff).args(["-v", "error", "-i"]).arg(c).args(["-map", "0:v", "-f", "framemd5", "-"]).output().unwrap().stdout;
             assert!(pics(was) == pics(now), "the pictures or their times changed");

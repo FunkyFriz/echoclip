@@ -52,6 +52,24 @@ export async function kept(env, ctx, k, maxAge, compute, { tooOld = 6 * 3600, af
   return { v: await remake(env, k, compute, nowS), age: 0 };
 }
 
+/// Numbers another service gives us (PayPal, Polar), never while the page waits (22 Dec 2026: each call may take 8 s, and two in a row held up the
+/// whole admin page). The page gets the ones from last time; what went wrong is kept too, and the service gets 5 minutes' peace then.
+/// { state: "loading" } the first time | { state: "error", why } | { state: "ok", v, age, why: only when they're over 6 h old because it says no }
+export async function asked(env, ctx, k, maxAge, read, nowS = Math.floor(Date.now() / 1000)) {
+  try {
+    let [had, no] = await Promise.all([peek(env, k, nowS), peek(env, `${k}:no`, nowS)]);
+    if (no && had && had.age <= no.age) no = null;   // it worked again since
+    if ((!had || had.age >= maxAge) && !(no && no.age < 300)) {
+      const job = remake(env, k, read, nowS).catch((e) => remake(env, `${k}:no`, async () => String((e && e.message) || e).slice(0, 160), nowS));
+      if (ctx && ctx.waitUntil) ctx.waitUntil(job); else { await job; return asked(env, { waitUntil() { } }, k, maxAge, read, nowS); }
+    }
+    if (had) return { state: "ok", v: had.v, age: had.age, ...(no && had.age > 6 * 3600 ? { why: no.v } : {}) };
+    return no ? { state: "error", why: no.v } : { state: "loading" };
+  } catch (e) {
+    return { state: "error", why: String((e && e.message) || e).slice(0, 160) };
+  }
+}
+
 /// Questions that read a whole month, one at a time with a gap. The database answers one question at a time, and a batch counts as one: the 22 of
 /// the performance tables held everybody else up for 3 to 5 seconds, and what waited got "overloaded" (25 Dec 2026: 80 % of all its work)
 export async function apart(qs, gap = 150) {

@@ -1,4 +1,4 @@
-//! How big Echo's watermark is (22 Dec 2026, Settings > Clips & Storage > Watermark size) and which one a finished copy or
+//! How big Echo's watermark is (22 Dec 2026, Settings > Sharing > Watermark) and which one a finished copy or
 //! link has. `watermark_graph` (recorder.rs) draws it into exports, copies, montages and GIFs; share pages lay it over the
 //! video in the same size (cloud/site/player.js), and the preview picture gets it from `share_preview`.
 

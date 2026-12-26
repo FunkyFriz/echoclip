@@ -287,7 +287,8 @@ pub(super) fn open(dir: &Path, secs: u32, need: u64) {
         return;
     }
     let Some((total, free)) = ram() else { return };
-    if !fits(need, total) || free < need + LOW {
+    // (the pieces from before a restart make room for the new ones, oldruns.rs)
+    if !fits(need, total) || free + held() < need + LOW {
         log_line(&format!("buffer: in memory it needs {:.1} GB, {:.1} of {:.1} GB are free - it goes to the drive", need as f64 / 1e9, free as f64 / 1e9, total as f64 / 1e9));
         return;
     }
@@ -375,6 +376,32 @@ pub(super) fn close(dir: &Path) {
     }
 }
 
+/// One piece that outlives its buffer (oldruns.rs)
+pub(super) struct Held(Arc<Piece>);
+impl Held {
+    pub(super) fn write_to(&self, to: &Path, wrote: SystemTime) -> std::io::Result<()> {
+        let Kept::Memory(b) = &self.0.data else { return Err(std::io::ErrorKind::NotFound.into()) };
+        let mut f = std::fs::File::create(to)?;
+        lock(b).write_to(&mut f)?;
+        f.set_modified(wrote) // the names on the sound tracks go by it
+    }
+}
+
+/// All pieces of a stopped recorder, oldest first, taken out of the buffer: the ones in memory in hand, the others as files where they are
+pub(super) fn take(dir: &Path) -> Vec<(SystemTime, PathBuf, Option<Held>)> {
+    if of(dir).is_none() {
+        return list(dir).unwrap_or_default().into_iter().map(|(t, p)| (t, p, None)).collect();
+    }
+    stopped(dir);
+    let Some(b) = lock(&BUFS).as_mut().and_then(|m| m.remove(dir)) else { return vec![] };
+    let all = std::mem::take(&mut *lock(&b.pieces));
+    let one = |p: Arc<Piece>| {
+        let t = *lock(&p.wrote);
+        (t, p.path.clone(), matches!(p.data, Kept::Memory(_)).then(|| Held(p.clone())))
+    };
+    all.into_iter().filter(|p| !p.lost.load(Ordering::Relaxed)).map(one).collect()
+}
+
 /// ffmpeg quit: was it because it couldn't send me its pieces? `from` = where its words since this start begin in the
 /// log. Then the same way is tried again with the drive, and the drive is used until Echo restarts.
 pub(super) fn refused(dir: &Path, from: u64) -> bool {
@@ -445,6 +472,11 @@ pub(super) fn wipe(dir: &Path) -> usize {
 /// The files written for a save; the folder goes when the save is done
 #[derive(Default)]
 pub(super) struct Written(Option<PathBuf>);
+impl Written {
+    pub(super) fn at(dir: PathBuf) -> Written {
+        Written(Some(dir))
+    }
+}
 
 impl Drop for Written {
     fn drop(&mut self) {
@@ -509,6 +541,14 @@ pub(super) fn listed_name(name: &str) -> String {
 /// Pieces for `secs` seconds and the spare ones a long save needs
 pub(crate) fn wrap_for(secs: u32) -> usize {
     (secs / SEG + 20) as usize
+}
+
+/// a test's pieces ended when it says
+#[cfg(test)]
+pub(super) fn set_times(dir: &Path, at: impl Fn(usize) -> SystemTime) {
+    for (i, p) in lock(&of(dir).unwrap().pieces).iter().enumerate() {
+        *lock(&p.wrote) = at(i);
+    }
 }
 
 #[cfg(test)]

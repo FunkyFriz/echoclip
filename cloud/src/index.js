@@ -45,6 +45,7 @@ import { OVER_GRACE_DAYS, enforceQuota } from "./overplan.js";
 import { switchPlanRoutes } from "./planswitch.js";
 import { polarWebhook } from "./polarhook.js";
 import { comparePolar } from "./polarnight.js";
+import { disputesNight } from "./polarnums.js";
 import { MONTHS, intervalOf } from "./interval.js";
 import { SETTINGS_COLUMNS, settingsRoutes } from "./settings.js";
 import { gateHtml, goneHtml, messageHtml, reportForm, reportResult, shell } from "./pages.js";
@@ -101,7 +102,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 //   ACCOUNT_ID             Cloudflare account id
 //   PARENT_ACCESS_KEY_ID   access key id of an R2 API token (Object Read & Write on echo-cloud)
 //   RESEND_KEY             Resend API key for the sign-in emails (without it the code is only logged: wrangler tail)
-//   POLAR_TOKEN            Polar organization access token (products:read, checkouts:write, customer_sessions:write)
+//   POLAR_TOKEN            Polar organization access token (products:read, checkouts:write, customer_sessions:write, subscriptions:read, metrics:read, payments:read, disputes:read)
 //   POLAR_WEBHOOK_SECRET   secret of the Polar webhook pointing at https://echoclip.link/polar/webhook
 //   RELEASE_KEY            (optional) long random string; the public build sends it with POST /release/push
 //   ADMIN_EMAIL            (optional) the one email that can sign in to echoclip.link/admin with an email code
@@ -1122,7 +1123,7 @@ const NIGHT = {
     ["Lasso pictures without a link", cleanupLassoOrphans], ["unfinished uploads", cleanupMulti], ["suspensions", liftOld], ["comments", cleanSocial], ["numbers", cleanNumbers],
     ["logs", cleanupLogs], ["why Echo was removed", (env) => oldGoodbyes(env)], ["visits", cleanupStats], ["old rows", (env) => dailyTidy(env)], ["games with two names", oneNameEach], ["invites", (env) => invitesDaily(env, freeBytes(env))], ["tips", (env) => tipsDaily(env)],
     ["best clips", (env) => pickTops(env)], ["plan end mails", (env) => planEndDaily(env, freeBytes(env) / GB, (to, subject, text) => plainMail(env, to, subject, text))],
-    ["given plans", endGifts], ["paid plans", (env) => latePlans(env)], ["plan payments", (env) => unseenPayments(env)], ["plans at Polar", (env) => comparePolar(env, polar)], ["accounts over their plan", (env) => enforceQuota(env, { migrate, usage, mail: plainMail, firstUpload })], ["release list", syncReleases, { quiet: true }], ["search engines", indexNow, { quiet: true }],
+    ["given plans", endGifts], ["paid plans", (env) => latePlans(env)], ["plan payments", (env) => unseenPayments(env)], ["plans at Polar", (env) => comparePolar(env, polar)], ["disputed payments", (env) => disputesNight(env, polar)], ["accounts over their plan", (env) => enforceQuota(env, { migrate, usage, mail: plainMail, firstUpload })], ["release list", syncReleases, { quiet: true }], ["search engines", indexNow, { quiet: true }],
   ],
   later: [
     ["alerts that waited", lateAlerts], ["sonela.app", () => hubDaily()], ["deleted clips", (env) => binDaily(env, BIN_LIB)], ["version alerts", (env) => runAlerts(env)], ["new accounts", (env) => runNewAccWatch(env)], ["server errors", (env) => runErrors(env)],
@@ -1494,13 +1495,16 @@ async function perfStats(env, path = "gpu") {
     // of the report, so a heavy setup shows why without the player sending a log (admin "Heavy in the tray")
     qs.push(env.DB.prepare(`SELECT at, os, ver, cpu, gpu, ram, cores, osname, res, fps, enc, m, mp, c, cp, rm, rc, n, rn, g, gp, cc, state, ce, rce, encn, xr, xj, xu, xc, xa, pdec, aud
       FROM perf WHERE day >= ? AND state = 'tray' AND c >= 10 AND n >= 60 ORDER BY c DESC LIMIT 40`).bind(from));
+    // reports of the last 14 days with a minute over 2 GB of memory (admin "High memory")
+    qs.push(env.DB.prepare(`SELECT at, os, ver, cpu, gpu, ram, cores, osname, res, fps, enc, m, mp, c, cp, rm, rc, n, rn, g, gp, cc, state, ce, rce, encn, xr, xj, xu, xc, xa, pdec, aud
+      FROM perf WHERE day >= ? AND mp >= 2000 ${GPU} ORDER BY at DESC LIMIT 40`).bind(utcDay(now() - 13 * 86400)));
     const res = await apart(qs);
     const median = (xs) => { const v = xs.filter((x) => x != null).sort((a, b) => a - b); if (!v.length) return null;
       const m = v.length >> 1; return Math.round((v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2) * 100) / 100; };
     const b = Object.keys(cols).length * 2; // the totals etc. come after the per-column tables
     const out = { total: res[b][0] || {}, from, min_ver: PERF_MIN_VER, states: ["tray", "idle", "active", "player", "mixed"], by_state: {}, recent: res[b + 2],
       path: res[b + 3], median_rcpu: median(res[b + 4].map((r) => r.rcpu)),
-      soft_vers: Object.fromEntries(res[b + 5].map((r) => [r.ver || "", r.pcs])), enc_fails: res[b + 6], tray_heavy: res[b + 7] };
+      soft_vers: Object.fromEntries(res[b + 5].map((r) => [r.ver || "", r.pcs])), enc_fails: res[b + 6], tray_heavy: res[b + 7], mem_high: res[b + 8] };
     for (const t of res[b + 1]) out.by_state[t.st || "mixed"] = { total: t };
     Object.keys(cols).forEach((name, i) => {
       out[name] = res[i * 2];
@@ -3234,7 +3238,7 @@ const { open: DISCORD_OPEN, signed: DISCORD_SIGNED } = discordRoutes({ cleanEmai
 // the admin page's code only goes out through sonela.app, to a signed-in admin (HubStats.adminFiles reads it directly)
 const ADMIN_JS_GONE = Object.fromEntries(["/admin.js", "/admin-pages.js", "/admin-badges.js"].flatMap((p) => ["GET", "HEAD"].map((m) => [`${m} ${p}`, (req, env) => notFound(req, env)])));
 const EARLY_ROUTES = healthRoutes({ json, migrate, LASSO_PROTOCOL });
-const ROUTES = { ...appPageRoutes({ ...PAGE_LIB, json, fail, allow, netOf }), ...appCommunityRoutes({ json, fail, allow, netOf, badgesFor, sha256 }), ...thanksRoutes({ polar, planName, allow, netOf }), ...tipRoutes({ userFromToken, isAdminEmail, allow, netOf, body, json, fail }), ...DISCORD_OPEN, ...errorRoutes({ json, fail, allow, netOf }), ...goodbyeRoutes({ json, fail, allow, netOf }), ...ADMIN_JS_GONE, ...adminStatsRoutes({ adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, webUse, json, GB, ghFetch }), ...switchRoutes({ adminDenied, body, json, fail }), ...ticketRoutes({ adminDenied, body, json, fail, log: modLog }), ...devCodeRoutes({ adminDenied, body, json, fail }), ...badgeRoutes({ adminDenied, body, json, fail, badgeSet, log: modLog }), ...peopleRoutes({ freeBytes, adminDenied, userFromToken, body, json, fail, modLog, discordUnlink, deleteAccount, isAdminEmail, reasons: () => REPORT_REASONS }), ...staffRoutes({ modFrom, json, fail, body, allow, modLog, discordUnlink, deleteAccount, isAdminEmail }), "GET /plans": async (req, env, url) => (/text\/html/.test(req.headers.get("accept") || "") ? Response.redirect(`${url.origin}/pricing`, 302) : json({ plans: await plans(env) })),
+const ROUTES = { ...appPageRoutes({ ...PAGE_LIB, json, fail, allow, netOf }), ...appCommunityRoutes({ json, fail, allow, netOf, badgesFor, sha256 }), ...thanksRoutes({ polar, planName, allow, netOf }), ...tipRoutes({ userFromToken, isAdminEmail, allow, netOf, body, json, fail }), ...DISCORD_OPEN, ...errorRoutes({ json, fail, allow, netOf }), ...goodbyeRoutes({ json, fail, allow, netOf }), ...ADMIN_JS_GONE, ...adminStatsRoutes({ adminDenied, migrate, statSpan, zoneOf, peopleList, siteStats, appStats, zoneFirst, perfStats, installStats, releaseList, webUse, json, GB, ghFetch, polar }), ...switchRoutes({ adminDenied, body, json, fail }), ...ticketRoutes({ adminDenied, body, json, fail, log: modLog }), ...devCodeRoutes({ adminDenied, body, json, fail }), ...badgeRoutes({ adminDenied, body, json, fail, badgeSet, log: modLog }), ...peopleRoutes({ freeBytes, adminDenied, userFromToken, body, json, fail, modLog, discordUnlink, deleteAccount, isAdminEmail, reasons: () => REPORT_REASONS }), ...staffRoutes({ modFrom, json, fail, body, allow, modLog, discordUnlink, deleteAccount, isAdminEmail }), "GET /plans": async (req, env, url) => (/text\/html/.test(req.headers.get("accept") || "") ? Response.redirect(`${url.origin}/pricing`, 302) : json({ plans: await plans(env) })),
   "POST /polar/webhook": (req, env) => polarWebhook(req, env, HOOK(env)) };
 // the change-email mails: plainMail (reply goes to support); without RESEND_KEY (dev) a code is only logged and counts as sent
 const settingsMail = async (env, to, subject, text, code) => (!env.RESEND_KEY && code ? (console.log(`email change code for ${to}: ${code}`), true) : plainMail(env, to, subject, text));

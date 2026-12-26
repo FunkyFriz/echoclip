@@ -1,4 +1,4 @@
-//! Settings > Capture Hotkeys: keys shared between a clip key and Screenshot / Record (keyshare.rs), 11 Dec 2026.
+//! Settings > Hotkeys: keys shared between a clip key and Screenshot / Record (keyshare.rs), 11 Dec 2026.
 use super::*;
 
 fn store(name: &str) -> Store {

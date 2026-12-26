@@ -35,15 +35,15 @@ pub struct Source {
 }
 
 pub const SOURCES: [Source; 9] = [
-    Source { src: Src::Cs2, key: "auto_cs2", name: "Counter-Strike 2", sub: "Uses Valve's Game State Integration. Echo puts a small file into the game's cfg folder. Restart the game once.", events: cs2::EVENTS },
-    Source { src: Src::Dota, key: "auto_dota", name: "Dota 2", sub: "Uses Valve's Game State Integration. Echo puts a small file into the game's cfg folder. Add -gamestateintegration to the game's launch options in Steam once.", events: dota::EVENTS },
-    Source { src: Src::Lol, key: "auto_lol", name: "League of Legends", sub: "Uses the game's own live data on this PC. There's nothing to set up.", events: lol::EVENTS },
-    Source { src: Src::Rocket, key: "auto_rl", name: "Rocket League", sub: "Uses the game's Stats API. Echo switches it on in the game's settings file. Restart the game once.", events: rocket::EVENTS },
-    Source { src: Src::Minecraft, key: "auto_mc", name: "Minecraft", sub: "Reads the log file of Java Edition. The game has to be in English.", events: minecraft::EVENTS },
-    Source { src: Src::Steam, key: "auto_steam", name: "Steam achievements", sub: "Works with any Steam game. Reads the achievements Steam keeps on this PC.", events: steam::EVENTS },
-    Source { src: Src::Shout, key: "auto_shout", name: "When you shout", sub: "Listens for a sudden yell or big laugh in your mic while any game is open. A muted mic never counts.", events: shout::EVENTS },
-    Source { src: Src::RobRun, key: "auto_robrun", name: "Rob Run", sub: "Reads the game's log file. Moments are only marked unless you change \"In this game\" below.", events: robrun::EVENTS },
-    Source { src: Src::Valorant, key: "auto_valorant", name: "Valorant", sub: "Echo finds your kills in the kill list of its own recording. It reads nothing from the game itself.", events: valorant::EVENTS },
+    Source { src: Src::Cs2, key: "auto_cs2", name: "Counter-Strike 2", sub: "Echo puts a small file into the game's cfg folder. Then restart the game once.", events: cs2::EVENTS },
+    Source { src: Src::Dota, key: "auto_dota", name: "Dota 2", sub: "Echo puts a small file into the game's cfg folder. Then add -gamestateintegration to its launch options in Steam.", events: dota::EVENTS },
+    Source { src: Src::Lol, key: "auto_lol", name: "League of Legends", sub: "Nothing to set up.", events: lol::EVENTS },
+    Source { src: Src::Rocket, key: "auto_rl", name: "Rocket League", sub: "Echo turns on its Stats API in the game's settings file. Then restart the game once.", events: rocket::EVENTS },
+    Source { src: Src::Minecraft, key: "auto_mc", name: "Minecraft", sub: "Java Edition, with the game in English.", events: minecraft::EVENTS },
+    Source { src: Src::Steam, key: "auto_steam", name: "Steam achievements", sub: "In any Steam game.", events: steam::EVENTS },
+    Source { src: Src::Shout, key: "auto_shout", name: "When you shout", sub: "A sudden yell or a big laugh in your mic, in any game. A muted mic never counts.", events: shout::EVENTS },
+    Source { src: Src::RobRun, key: "auto_robrun", name: "Rob Run", sub: "Moments are marked, not saved as clips.", events: robrun::EVENTS },
+    Source { src: Src::Valorant, key: "auto_valorant", name: "Valorant", sub: "Your kills, found in Echo's own recording. Nothing is read from the game.", events: valorant::EVENTS },
 ];
 
 /// What a game does at first ("" = as set for all games): Rob Run's source can only see the player's own knockouts,
@@ -60,15 +60,32 @@ fn flags_file() -> std::path::PathBuf {
     echo_core::recorder::app_dir_pub().join("flags.json")
 }
 
+/// which Echo got the list: it goes along in it, "for:2.0.66"
+fn mark(version: &str) -> String {
+    format!("for:{version}")
+}
+
+/// The saved list, as Echo `version` may use it. The server's switch for one version ("off:gsr_times@2.0.65") arrives without the "@2.0.65",
+/// so after an update it also held for the first run of the new Echo, which has the fix: the recorder starts before the first update check
+/// (26 Dec 2026). Only this one goes: any other switch rather stays on for half a minute too long.
+fn kept(text: &str, version: &str) -> Vec<String> {
+    let mut l: Vec<String> = serde_json::from_str(text).unwrap_or_default();
+    if !l.contains(&mark(version)) {
+        l.retain(|x| x != "off:gsr_times" && !x.starts_with("for:"));
+    }
+    l
+}
+
 /// is this flag switched on by the server?
 pub fn allowed(flag: &str) -> bool {
     let mut f = FLAGS.lock().unwrap();
-    let list = f.get_or_insert_with(|| std::fs::read_to_string(flags_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default());
+    let list = f.get_or_insert_with(|| kept(&std::fs::read_to_string(flags_file()).unwrap_or_default(), &crate::lib_set::app_version()));
     list.iter().any(|x| x == flag)
 }
 
 /// the update check's answer: an empty list hides those games again
-pub fn set_flags(list: Vec<String>) {
+pub fn set_flags(mut list: Vec<String>) {
+    list.push(mark(&crate::lib_set::app_version()));
     let mut f = FLAGS.lock().unwrap();
     if f.as_ref() == Some(&list) {
         return;
@@ -614,6 +631,15 @@ fn remember(k: &str, v: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_switch_for_the_version_before_ends_with_the_update() {
+        let old = r#"["valorant","off:gsr_times","off:auto_shout"]"#;
+        assert_eq!(kept(old, "2.0.66"), ["valorant", "off:auto_shout"], "2.0.65 wrote no version");
+        assert_eq!(kept(r#"["off:gsr_times","for:2.0.66"]"#, "2.0.66"), ["off:gsr_times", "for:2.0.66"], "its own list counts");
+        assert_eq!(kept(r#"["off:gsr_times","for:2.0.66"]"#, "2.0.67"), Vec::<String>::new());
+        assert!(kept("", "2.0.66").is_empty() && kept("not json", "2.0.66").is_empty());
+    }
 
     #[test]
     fn rob_run_only_marks_at_first() {

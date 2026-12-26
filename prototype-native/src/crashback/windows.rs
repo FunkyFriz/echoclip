@@ -2,6 +2,8 @@
 //! only wakes a thread that was waiting for this, and gives it 3 s. When that worked, Echo ends at once (Windows would write a memory
 //! picture first and keep the recorder's lock that long); when it didn't, everything goes on as if I weren't there.
 //! Passed by: "fail fast" in a foreign library and a broken heap, Windows ends those without asking anybody.
+#[path = "callers.rs"]
+mod callers;
 use super::{ARMED, DEALT, DOWN, LEAVING};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -24,6 +26,8 @@ static READY: OnceLock<Ready> = OnceLock::new();
 static BEFORE: OnceLock<LPTOP_LEVEL_EXCEPTION_FILTER> = OnceLock::new();
 static CODE: AtomicI32 = AtomicI32::new(0);
 static AT: AtomicUsize = AtomicUsize::new(0);
+/// the broken thread's state: its stack stays as it is while the filter waits
+static STATE: AtomicUsize = AtomicUsize::new(0);
 static STARTED: AtomicBool = AtomicBool::new(false);
 
 pub fn catch(exe: &Path, code: &Path) -> bool {
@@ -50,11 +54,29 @@ fn helper() {
     let Some(r) = READY.get() else { return };
     // SAFETY: both events are never closed.
     unsafe { WaitForSingleObject(r.wake as HANDLE, INFINITE) };
-    if ARMED.load(SeqCst) && !signing_out() {
+    if signing_out() {
+        // graphics drivers break on the way out, and 2.0.66 counted that as a crash of Echo's
+        DEALT.store(true, SeqCst);
+        // SAFETY: as above.
+        unsafe { SetEvent(r.done as HANDLE) };
+        return;
+    }
+    if ARMED.load(SeqCst) {
         STARTED.store(start(), SeqCst);
     }
-    let _ = std::fs::write(&r.code, format!("{:x} {}", CODE.load(SeqCst), place(AT.load(SeqCst))));
+    let broke = format!("{:x} {}", CODE.load(SeqCst), place(AT.load(SeqCst)));
+    let _ = std::fs::write(&r.code, broke);
     DEALT.store(true, SeqCst);
+    // only now: a stack that is broken itself can end this thread too, and then everything above is done
+    #[cfg(target_arch = "x86_64")]
+    {
+        // SAFETY: the broken thread waits in `filter` for the event below.
+        let called: Vec<String> = unsafe { callers::addresses(STATE.load(SeqCst) as *const _) }.into_iter().map(place).collect();
+        if !called.is_empty() {
+            // added at the end, so what is there already can't get lost
+            let _ = std::fs::OpenOptions::new().append(true).open(&r.code).and_then(|mut f| std::io::Write::write_all(&mut f, format!("\n{}", called.join("\n")).as_bytes()));
+        }
+    }
     // SAFETY: as above.
     unsafe { SetEvent(r.done as HANDLE) };
 }
@@ -67,6 +89,7 @@ unsafe extern "system" fn filter(p: *const EXCEPTION_POINTERS) -> i32 {
                 CODE.store(e.ExceptionCode, SeqCst);
                 AT.store(e.ExceptionAddress as usize, SeqCst);
             }
+            STATE.store(p.as_ref().map_or(0, |p| p.ContextRecord as usize), SeqCst);
             SetEvent(r.wake as HANDLE);
             WaitForSingleObject(r.done as HANDLE, LAST_MS);
             if STARTED.load(SeqCst) {
@@ -151,10 +174,13 @@ pub fn desktop_there() -> bool {
     true
 }
 
-/// "0xc0000005 in atio6axx.dll +0x1234" out of what the helper wrote down
+/// "0xc0000005 in ntdll.dll +0x1234, called from nvoglv64.dll, Echo" out of what the helper wrote down
 pub fn words(text: &str) -> Option<String> {
-    let (code, at) = text.trim().split_once(' ')?;
-    Some(format!("0x{:08x} in {at}", u32::from_str_radix(code, 16).ok()?)) // English for everybody
+    let mut l = text.trim().lines();
+    let (code, at) = l.next()?.split_once(' ')?;
+    let from = callers::files(at, &l.map(String::from).collect::<Vec<_>>());
+    let from = if from.is_empty() { String::new() } else { format!(", called from {}", from.join(", ")) }; // English for everybody
+    Some(format!("0x{:08x} in {at}{from}", u32::from_str_radix(code, 16).ok()?)) // English for everybody
 }
 
 #[cfg(test)]
@@ -164,6 +190,7 @@ mod tests {
     #[test]
     fn names_the_file_a_crash_happened_in() {
         assert_eq!(words("c0000005 atio6axx.dll +0x1234\n").as_deref(), Some("0xc0000005 in atio6axx.dll +0x1234"));
+        assert_eq!(words("c0000005 ntdll.dll +0x1a12d\nntdll.dll +0x20\nnvoglv64.dll +0x7\nEcho +0x9").as_deref(), Some("0xc0000005 in ntdll.dll +0x1a12d, called from nvoglv64.dll, Echo"));
         assert_eq!(words(""), None);
         assert!(place(place as fn(usize) -> String as usize).starts_with("Echo +0x"));
         assert_eq!((place(8).as_str(), place(0).as_str()), ("an unknown place", "an unknown place"));

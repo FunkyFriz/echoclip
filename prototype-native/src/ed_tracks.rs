@@ -34,12 +34,10 @@ impl Keep {
         self.each(|t| format!("anullsrc=r=48000:cl=stereo,atrim=duration={dur:.3},{AF}[{label}_t{t}]"));
     }
     /// a piece's sound: the clip's own track cut the same way (`chain` = the mix's filters after its input);
-    /// a piece from another file (input k > 0) is silent there
-    pub fn cut(&mut self, label: &str, k: usize, chain: &str, dur: f64) {
-        if k > 0 {
-            return self.sil(label, dur);
-        }
-        self.each(|t| format!("[0:a:{t}]{chain}[{label}_t{t}]"));
+    /// a piece from another file (`clip` None) is silent there. `clip` = the input that reads the clip for this piece
+    pub fn cut(&mut self, label: &str, clip: Option<usize>, chain: &str, dur: f64) {
+        let Some(k) = clip else { return self.sil(label, dur) };
+        self.each(|t| format!("[{k}:a:{t}]{chain}[{label}_t{t}]"));
     }
     pub fn xfade(&mut self, a: &str, b: &str, out: &str, td: f64) {
         self.each(|t| format!("[{a}_t{t}][{b}_t{t}]acrossfade=d={td:.3}:c1=tri:c2=tri[{out}_t{t}]"));
@@ -80,6 +78,21 @@ pub fn map_args(n: u32) -> Vec<String> {
         a.extend(["-map".into(), format!("[ao{t}]"), format!("-map_metadata:s:a:{t}"), format!("0:s:a:{t}"), format!("-disposition:a:{t}"), "0".into()]);
     }
     a
+}
+
+/// The names of a clip's sound tracks ("Mix", "Voice chat: Discord"), "" where it has none. "SoundHandler" is what ffmpeg writes by itself.
+pub fn names(ff: &std::path::Path, clip: &std::path::Path) -> Vec<String> {
+    crate::edrender::hidden_cmd(&crate::edrender::ffprobe(ff))
+        .args(["-v", "error", "-select_streams", "a", "-show_entries", "stream=index:stream_tags=handler_name", "-of", "csv=p=0"]).arg(clip)
+        .stdin(std::process::Stdio::null()).output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).lines().map(|l| l.split_once(',').map_or("", |x| x.1).trim().trim_matches('"')).map(|n| if n == "SoundHandler" { String::new() } else { n.into() }).collect())
+        .unwrap_or_default()
+}
+
+/// Each track's name has two places in an .mp4, and ffmpeg takes only one along when it writes a clip anew: Echo and ffprobe still found
+/// it, VLC and video editors showed "Track 1" to "Track 7" after a trim (26 Dec 2026). These options write the other one again.
+pub fn titles(ff: &std::path::Path, src: &std::path::Path) -> Vec<String> {
+    names(ff, src).iter().enumerate().filter(|(_, n)| !n.is_empty()).flat_map(|(t, n)| [format!("-metadata:s:a:{t}"), format!("title={n}")]).collect()
 }
 
 impl crate::editor::Editor {
@@ -200,8 +213,8 @@ mod tests {
     #[test]
     fn each_kept_track_is_cut_like_the_mix_and_another_files_piece_is_silent_there() {
         let mut k = Keep::new(3);
-        k.cut("a0", 0, "atrim=start=1.000:end=2.000", 1.0);
-        k.cut("a1", 1, "atrim=start=0.000:end=2.000", 2.0);
+        k.cut("a0", Some(0), "atrim=start=1.000:end=2.000", 1.0);
+        k.cut("a1", None, "atrim=start=0.000:end=2.000", 2.0);
         k.xfade("a0", "a1", "xa1", 0.5);
         k.concat(&["xa1"]);
         k.finish(1.0);

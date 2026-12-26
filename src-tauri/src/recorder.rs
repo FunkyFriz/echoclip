@@ -53,6 +53,8 @@ pub use echocloud::*;
 #[path = "recorder/autodel.rs"]
 mod autodel;
 pub use autodel::{came_in, editing, editor_open, favs_to_change, hold_clip, read_favs}; // the app's "Clean up now" goes by it too
+#[path = "recorder/sharedfile.rs"]
+pub mod sharedfile; // a clip that is one file with another app's
 // uploads and share links
 #[path = "recorder/shares.rs"]
 mod shares;
@@ -98,6 +100,7 @@ mod save;
 #[path = "recorder/ownsound.rs"] pub mod ownsound; // and taken out of clips
 #[path = "recorder/membuf.rs"]
 pub mod membuf; // the buffer in memory
+#[path = "recorder/oldruns.rs"] pub mod oldruns; // the buffer from before a restart of the recorder
 #[path = "recorder/drivestop.rs"]
 pub mod drivestop; // ffmpeg stands still: the drive, the PC or ffmpeg itself?
 #[path = "recorder/drivewait.rs"] pub mod drivewait; // and when it's the drive, the recorder waits for it
@@ -132,6 +135,7 @@ pub use audio::*;
 #[path = "recorder/startwhy.rs"] mod startwhy; // why it didn't start, when it's ffmpeg, a folder or a full drive
 #[path = "recorder/ffstart.rs"] pub mod ffstart; // which ffmpeg runs, and what a blocked one is called
 #[path = "recorder/nothread.rs"] mod nothread; // the PC has no thread to give: an error, not a crash
+#[path = "recorder/sidewrite.rs"] pub mod sidewrite; // ffmpeg may not write into the clips folder, but Echo may
 #[path = "recorder/joinwhy.rs"] mod joinwhy; // a clip that couldn't be joined or written: why
 #[path = "recorder/emptybuf.rs"] mod emptybuf; // a save that finds nothing in the buffer: why
 #[path = "recorder/startlines.rs"] mod startlines; // how each recording started, for a sent log
@@ -187,6 +191,7 @@ mod recjoin; // a Record's parts into one file: a bad piece costs only itself
 #[path = "recorder/tracknames.rs"]
 mod tracknames;
 use tracknames::track_tags;
+pub use tracknames::{app_track, seven_tags};
 // an MP4's video codec read from its headers (no ffprobe), e.g. "is this clip AV1 already?"
 #[path = "recorder/mp4box.rs"]
 mod mp4box;
@@ -834,14 +839,16 @@ impl Recorder {
         let dur_file = dir.join(format!("{stem}.dur"));
         if !img.exists() {
             let at = self.thumb_time(&stem).map_or("0.5".to_string(), |t| format!("{t:.3}"));
-            let _ = ffmpeg()
-                .args(["-hide_banner", "-loglevel", "error", "-y", "-ss", &at, "-i"])
-                .arg(&clip)
-                .args(["-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "4"])
-                .arg(&img)
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
+            let _ = sidewrite::or_beside(&self.buf_dir, &img, |to| {
+                let r = ffmpeg()
+                    .args(["-hide_banner", "-loglevel", "error", "-y", "-ss", &at, "-i"])
+                    .arg(&clip)
+                    .args(["-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "4"])
+                    .arg(to)
+                    .stdout(Stdio::null())
+                    .output();
+                Ok(joinwhy::Join::of(r))
+            });
         }
         let duration = match fs::read_to_string(&dur_file).ok().and_then(|s| s.trim().parse().ok()) {
             Some(d) => d,
@@ -1007,6 +1014,7 @@ impl Recorder {
     }
     pub fn set_pause(&self, r: &str) {
         *self.pause_reason.lock().unwrap() = r.into();
+        if !r.is_empty() { oldruns::broke(&self.buf_dir); }
         self.idle_paused.store(r == "idle", Ordering::Relaxed);
     }
     /// Delete the replay buffer's segments (privacy key, "Start fresh after each clip"). A segment ffmpeg still has
@@ -1014,6 +1022,7 @@ impl Recorder {
     pub fn wipe_buffer(&self) -> usize {
         let _one_at_a_time = self.save_lock.lock().unwrap_or_else(|e| e.into_inner()); // never under a running save
         emptybuf::wiped();
+        oldruns::clear(&self.buf_dir);
         membuf::wipe(&self.buf_dir)
     }
     /// start()/stop() running right now
@@ -1400,7 +1409,10 @@ impl Recorder {
     /// The Storage limit after a save: the oldest clips go to the Trash while the folder is over it - never a
     /// favourite, never the newest (storagecap.rs; the app shows what went, with Undo).
     fn enforce_storage(&self, cfg: &Settings) {
-        let clips = self.list_clips().into_iter().map(|c| (c.path, c.name, c.size)).collect();
+        if cfg.max_storage_gb == 0 {
+            return;
+        }
+        let clips = self.list_clips().into_iter().map(|c| (c.path, c.name, c.size)).filter(|c| !sharedfile::takes_no_room(Path::new(&c.0))).collect();
         let Some(favs) = self.favorites_sure() else { return };
         crate::storagecap::enforce(clips, &favs, cfg.max_storage_gb as u64, |p| self.delete_clip(p), log_line);
     }

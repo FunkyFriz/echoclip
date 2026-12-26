@@ -2,12 +2,14 @@
 //! set to Elgato Wave Link's "Voice chat" channel, game sound on its "Game" channel). Windows records the Game track
 //! from the game's process, which is everything it plays on every device, its voice chat too; the Voice chat device has
 //! that voice as well. "Mix contains: Only the apps below" added both = the voice twice. While that is seen, the mix
-//! takes the game from the desktop device instead (here Wave Link's Game channel = the game alone). The Game track
-//! itself stays as it is. Server switch `off:game_desktop`.
+//! takes the game from the desktop device instead (here Wave Link's Game channel = the game alone). The Game track does
+//! the same while the game is alone on that device, else the editor had the voice on two tracks (26 Dec 2026).
+//! Server switch `off:game_desktop`.
 //!
 //! When it switches (STANDARDS K7):
 //! - proof only: the game has a sound session PLAYING on the voice device and one on the desktop device, both seen by
-//!   Windows (audio_sessions); a quiet game keeps its last answer, a closed game ends it
+//!   Windows (audio_sessions). Once seen it holds until this game closes or another device is picked: a voice chat where
+//!   nobody talks for a moment looks like one that went away, and the next words were in the clip twice (26 Dec 2026)
 //! - only with a Voice chat device AND a chosen desktop device that isn't the voice one. Who else could meet that:
 //!   SteelSeries Sonar (Gaming + Chat channels) and VoiceMeeter set up the same way - the same fix holds; nobody on
 //!   the system default (the default carries notifications and everything else, which "only the apps below" leaves
@@ -24,6 +26,14 @@ static FROM_DESKTOP: AtomicBool = AtomicBool::new(false);
 
 pub(super) fn from_desktop() -> bool {
     FROM_DESKTOP.load(Ordering::Relaxed) && !GAME_DESKTOP_OFF.load(Ordering::Relaxed)
+}
+
+/// another program played on the desktop device during this game: its Game track is recorded from the game itself
+static NOT_ALONE: AtomicBool = AtomicBool::new(false);
+
+/// ... and the Game track too
+pub(super) fn track_from_desktop() -> bool {
+    from_desktop() && !NOT_ALONE.load(Ordering::Relaxed)
 }
 
 /// What the game was seen doing this round: playing on the voice device, on the desktop device (None = not heard).
@@ -49,9 +59,15 @@ pub(super) fn decide(desktop: &str, voice: &str, game: bool, seen: Option<Seen>,
         return false;
     }
     match seen {
-        Some(s) => s.on_voice && s.on_desktop,
+        Some(s) => last || (s.on_voice && s.on_desktop),
         None => last, // a quiet moment proves nothing either way
     }
+}
+
+/// Somebody else is on the desktop device (`seen` = process, on that device). Windows' own sounds are process 0, and Echo's don't count
+#[allow(dead_code)]
+fn others(tree: &[u32], seen: &[(u32, bool)], echo: impl Fn(u32) -> bool) -> bool {
+    seen.iter().any(|&(p, d)| d && p != 0 && !tree.contains(&p) && !echo(p))
 }
 
 /// One look (app_supervisor, every ~6 s): `tree` = the game's processes ([] = no game), `seen` = audio_sessions'
@@ -67,8 +83,16 @@ pub(super) fn watch(tree: &[u32], seen: &[(u32, bool)]) {
             now = Some(Seen { on_voice, on_desktop });
         }
     }
+    // what was seen holds for this game on these devices only
+    static OF: std::sync::Mutex<(u32, String, String)> = std::sync::Mutex::new((0, String::new(), String::new()));
+    let of = (tree.first().copied().unwrap_or(0), desktop.clone(), voice.clone());
+    let same = std::mem::replace(&mut *OF.lock().unwrap_or_else(|e| e.into_inner()), of.clone()) == of;
     let was = FROM_DESKTOP.load(Ordering::Relaxed);
-    let is = decide(&desktop, &voice, !tree.is_empty(), now, was);
+    let is = decide(&desktop, &voice, !tree.is_empty(), now, was && same);
+    let more = others(tree, seen, super::games::is_echo_process) || (same && NOT_ALONE.load(Ordering::Relaxed));
+    if NOT_ALONE.swap(more, Ordering::Relaxed) != more && more && is {
+        super::log_later("audio: another program plays on the game's device too - the Game track is recorded from the game itself, with its voice chat");
+    }
     if is != was {
         FROM_DESKTOP.store(is, Ordering::Relaxed);
         super::log_later(&if is {
@@ -105,8 +129,26 @@ mod tests {
         assert!(!decide(GAME, "", true, both, false), "voice chat by app");
         assert!(!decide(VOICE, VOICE, true, both, false), "voice on the desktop device");
         assert!(!decide(GAME, VOICE, false, both, true), "the game closed");
-        assert!(!decide(GAME, VOICE, true, Some(Seen { on_voice: false, on_desktop: true }), true), "its voice went elsewhere");
+        assert!(!decide(GAME, VOICE, true, Some(Seen { on_voice: false, on_desktop: true }), false), "a game without a voice chat of its own");
         assert!(!decide(GAME, VOICE, true, Some(Seen { on_voice: true, on_desktop: false }), false), "the game plays only on the voice device");
+    }
+
+    #[test]
+    fn a_voice_chat_where_nobody_talks_for_a_moment_is_still_there() {
+        let mut on = false;
+        for (on_voice, want) in [(false, false), (true, true), (false, true), (false, true), (true, true)] {
+            on = decide(GAME, VOICE, true, Some(Seen { on_voice, on_desktop: true }), on);
+            assert_eq!(on, want);
+        }
+        assert!(!decide(GAME, VOICE, false, None, on), "until the game closes");
+    }
+
+    #[test]
+    fn the_game_track_follows_only_while_the_game_is_alone_there() {
+        let echo = |p| p == 9;
+        assert!(!others(&[5, 6], &[(5, true), (6, false), (0, true), (9, true)], echo));
+        assert!(!others(&[5, 6], &[(5, true), (7, false)], echo), "a browser on another device");
+        assert!(others(&[5, 6], &[(5, true), (7, true)], echo));
     }
 
     #[test]

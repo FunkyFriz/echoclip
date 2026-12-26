@@ -3,19 +3,47 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
-## After 2.0.65
+## Next version
+### New
+- Import: Echo also finds the clips of the NVIDIA App, AMD Adrenalin, Xbox Game Bar, Segra and OBS replays
+- Import from Medal: your clips keep their titles, favourites, tags and bookmarks, and the separate sounds become Echo's Game, Voice chat and Mic tracks
+- Import: clips on the same drive show up at once and take no extra space
+- Games you imported get their icon in the Library too, when Echo knows the game
+- The recording display at the top and the "Clip saved" popup show more games' icons, for example Minecraft's on Windows
+### Changed
+- The replay buffer stays when the recorder has to start again, for example after you pick another microphone: your next clip still goes back all the way. The few seconds in between are missing
+- Settings are in a new order: Sharing, Notifications and Help are pages of their own, what belongs together shares a row, and settings that do nothing right now are hidden. Search still finds everything, also by the old names
+- Settings: shorter, clearer texts and new switches. Each game has one switch, and a button for the folder its clips go to
+- Settings > Quality says about how much memory the replay buffer takes at your quality and for your longest clip key
+### Fixed
+- Trim > Replace works right after you typed a new name for the clip. It said "No such file or directory"
+- Renaming, moving or deleting a clip waits while Echo is still copying, trimming or making a GIF of it
+- Trim > Audio mixer: what you changed stays when you rename the clip before saving
+- Windows: when Controlled folder access lets Echo into your clips folder but not its video tool, clips are saved anyway
+- Drawing, video and 3D programs like Paint.NET, Photoshop and Blender no longer count as a game when they fill the screen
+- Sound tracks keep their names (Game, Voice chat, Mic and so on) in VLC, DaVinci Resolve and other editors after a trim or an export, and when one track had no sound
+- Windows, voice chat on its own sound device (Elgato Wave Link, SteelSeries Sonar): a game's own voice chat no longer comes back twice in a clip after a quiet moment, and isn't on the Game track as well while only the game plays on its device
+- Discord status: the game's icon stays after you log out of Discord or restart it. It was gone until Echo's next start
+- Messages like "Echo size: 110 %" no longer sit behind the key hints that show while you hold Ctrl
+- Editor: exporting an edit with pieces moved around, or with a second video on top, needs far less memory. A long clip could fill it before
+
+## 2.0.66 - 26 Dec 2026
 ### New
 - When Echo crashes, it starts again by itself, stays in the tray and records again. A small message says so. It does that at most three times a day, and never when you close Echo yourself
 - Windows: when you remove Echo, it asks once why. You don't have to answer, and nothing is sent then
 - Trim has an audio mixer: make the game, voice chat, browser, music or your microphone quieter, louder or silent in a clip without opening the editor
 - Editor: Export > Replace the original puts the edited video in the clip's place. The old one goes to the Recycle Bin (Linux: Trash)
 - Cloud limit (Settings > Cloud): over the size you pick, the oldest clips this PC uploaded are deleted from the cloud. Favourites, clips with a share link and clips from your other PCs stay. It's off until you turn it on
+- Discord status: it shows the game's icon with Echo's logo in the corner, for about 50 games so far. The line reads "Clipping Minecraft with Echo"
 - Clips per row (Settings) says when fewer clips fit in your window
 ### Fixed
 - In a small window with a long language like Russian, the player's Close button is no longer cut off
 - Windows, with "Games only" and "Only the game window" on: trimming and exporting a clip works before you start the first game too
+- A longer warning in the bottom left corner no longer pushes the storage bar out of the window
 - Linux: clips are smooth again. In 2.0.65 the recorder lost pictures, most at 120 fps, and fast movement looked choppy
 - With 6 clips per row the star is no longer cut off when you point at a clip
+- When you replace a clip while it's still uploading, the cloud gets the new version too
+- The icon next to your invite link and the buttons above the Library line up again
 
 ## 2.0.65 - 25 Dec 2026
 ### Fixed

@@ -1,4 +1,4 @@
-//! The "Test voice" button (Settings > Capture Hotkeys > Voice): gets the speech model if it isn't there, listens for
+//! The "Test voice" button (Settings > Hotkeys): gets the speech model if it isn't there, listens for
 //! 5 seconds and says what Echo heard. It never saves a clip.
 use crate::settings::Store;
 use crate::setup::Refresh;

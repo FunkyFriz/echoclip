@@ -397,7 +397,7 @@ pub fn focused() {
     });
 }
 
-/// Settings > App Settings > About under "Echo X": (Echo's #updstate text, the button)
+/// Settings > App Settings under "Echo X": (Echo's #updstate text, the button)
 pub fn upd_state() -> (String, String) {
     let s = UPD_STATE.with(|s| s.borrow().clone());
     if version() == "0.1.0" && s.starts_with("This copy") {
@@ -1047,7 +1047,7 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
     crate::lib_net::bg(
         move || -> Result<Option<(serde_json::Value, Vec<(String, String)>)>, String> {
             // + the anonymous memory / CPU averages since the last check + the PC's specs (perf.rs, specs.rs; "" when
-            // switched off in Settings > About)
+            // switched off in Settings > App Settings)
             let mut url = format!("{}/update/{os}/x86_64/{cur2}{}", crate::lib_net::ec_api(), crate::perf::query());
             // + "first=1" once per install for the server's all-time installs count (no ID, just one anonymous +1 like the
             // daily check-in, so not tied to the perf switch); the marker file is only written once the server answered

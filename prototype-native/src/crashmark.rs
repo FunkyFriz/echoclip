@@ -1,6 +1,6 @@
 //! After a crash, Echo's next update check says so once ("cr=1", no ID), so echoclip.link can count how many PCs each
 //! version crashed on and warn when a new version is worse (the crash-free rate per version). The panic hook leaves
-//! a small file; the update check takes it away. Nothing is sent when the anonymous numbers are off in Settings > About.
+//! a small file; the update check takes it away. Nothing is sent when the anonymous numbers are off in Settings > App Settings.
 //! Also here: `off()` - a feature the server switched off (its update answer's "flags" list, see autoclip::set_flags).
 use std::path::{Path, PathBuf};
 

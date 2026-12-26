@@ -36,8 +36,8 @@ fn fmt_mb(mb: f64) -> String {
 }
 
 thread_local! {
-    /// clips being copied right now (Echo's `sizing`: a 2nd start used to fight the 1st one)
-    static SIZING: std::cell::RefCell<std::collections::HashSet<PathBuf>> = Default::default();
+    /// clips being copied right now (Echo's `sizing`: a 2nd start used to fight the 1st one). A rename waits for them (clip_work.rs)
+    static SIZING: std::cell::RefCell<std::collections::HashMap<PathBuf, crate::clip_work::Work>> = Default::default();
 }
 
 fn sizing_end(p: &Path) {
@@ -57,12 +57,17 @@ enum Step {
 /// Copy ▾ / the Copy button: `key` "" = the default size. Runs the shrink on a worker thread with a progress box.
 /// the size check, the AV1 ffprobe and the clipboard run on a worker too.
 pub fn copy_clip_ui(a: &AppWindow, path: PathBuf, thumbs: PathBuf, key: &str) {
-    if SIZING.with(|s| s.borrow().contains(&path)) {
+    let place = crate::clip_work::Place::of(&path);
+    if crate::clip_work::moving(&place.rel()) {
+        let key = key.to_string();
+        return crate::cloud::when_free(a, vec![place.rel()], "", move |a| copy_clip_ui(a, place.now().unwrap_or(path), thumbs, &key));
+    }
+    if SIZING.with(|s| s.borrow().contains_key(&path)) {
         toast(a, "This clip is already being copied - one moment");
         return;
     }
     let mb = size_mb(key);
-    SIZING.with(|s| s.borrow_mut().insert(path.clone()));
+    SIZING.with(|s| s.borrow_mut().insert(path.clone(), place.hold()));
     let av1_known = crate::lib_cards::av1_known(&path);
     let (w, p2) = (a.as_weak(), path.clone());
     crate::lib_net::bg(

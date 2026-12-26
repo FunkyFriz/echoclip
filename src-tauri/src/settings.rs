@@ -1061,6 +1061,8 @@ pub fn ptt_slot(id: &str) -> Option<&'static str> {
 
 #[cfg(test)]
 mod folder_tests {
+    // user-dirs.dirs is Linux only, and "/home/ana" isn't a whole path on Windows
+    #[cfg(not(windows))]
     #[test]
     fn the_videos_folder_follows_user_dirs() {
         let home = std::path::Path::new("/home/ana");

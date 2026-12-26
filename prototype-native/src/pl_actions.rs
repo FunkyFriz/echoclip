@@ -4,6 +4,7 @@ use crate::{confirm_box, prog_box, prog_done, prog_set, toast, AppWindow, Play, 
 use slint::ComponentHandle;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
+use crate::clip_work::{Place, Work};
 use std::process::Stdio;
 use std::rc::Rc;
 
@@ -173,7 +174,7 @@ pub fn encode_trim(ff: &Path, src: &Path, s0: f64, s1: f64, exact: bool, keep: &
     let moved: Vec<(f64, f64)> = keep.iter().map(|&(a, b)| (a - at, b - at)).collect();
     let total: f64 = if has_cuts { keep.iter().map(|k| k.1 - k.0).sum() } else { s1 - s0 };
     let tick = |t: f64| if total > 0.0 { tick(t / total) };
-    let (pre, mid): (Vec<String>, Vec<String>) = if has_cuts {
+    let (pre, mut mid): (Vec<String>, Vec<String>) = if has_cuts {
         // every sound track is cut too, and keeps its name (Game, Voice chat, ...)
         let tracks = sound_tracks(ff, src);
         let mut mid: Vec<String> = vec!["-filter_complex".into(), crate::pl_cuts::cut_graph(&moved, tracks), "-map".into(), "[v]".into()];
@@ -184,6 +185,7 @@ pub fn encode_trim(ff: &Path, src: &Path, s0: f64, s1: f64, exact: bool, keep: &
     } else {
         (vec!["-ss".into(), format!("{s0:.3}")], ["-t", &format!("{:.3}", s1 - s0), "-map", "0:v:0", "-map", "0:a?"].iter().map(|s| s.to_string()).collect())
     };
+    mid.extend(crate::ed_tracks::titles(ff, src));
     let pre: Vec<&str> = pre.iter().map(String::as_str).collect();
     // +faststart only where the muxer has it (Echo's clips are .mp4; a .mkv / .webm import keeps its own container)
     let fast: &[&str] = if mp4 { &["-movflags", "+faststart"] } else { &[] };
@@ -290,17 +292,18 @@ fn free_name(dir: &Path, stem: &str, ext: &str) -> PathBuf {
 type Made = Result<(String, Option<PathBuf>), String>;
 
 /// work on a thread, a toast with the result
-fn job(a: &AppWindow, busy: &str, f: impl FnOnce() -> Made + Send + 'static) {
-    job_then(a, busy, f, |_| {});
+fn job(a: &AppWindow, held: Work, busy: &str, f: impl FnOnce() -> Made + Send + 'static) {
+    job_then(a, held, busy, f, |_| {});
 }
 
 /// `job` + `done` on the UI thread when it ends (the GIF clears Play.gif-busy)
-fn job_then(a: &AppWindow, busy: &str, f: impl FnOnce() -> Made + Send + 'static, done: impl FnOnce(&AppWindow) + Send + 'static) {
+fn job_then(a: &AppWindow, held: Work, busy: &str, f: impl FnOnce() -> Made + Send + 'static, done: impl FnOnce(&AppWindow) + Send + 'static) {
     let pb = prog_box(busy);
     prog_set(pb, None, None, Some(-1.0));
     let w = a.as_weak();
     std::thread::spawn(move || {
         let r = f();
+        drop(held);
         let _ = slint::invoke_from_event_loop(move || {
             prog_done(pb, 300);
             if let Some(a) = w.upgrade() {
@@ -336,9 +339,16 @@ pub fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, clip: &Path, thumbs: &Path, w
     let root = thumbs.parent().map(Path::to_path_buf).unwrap_or_default();
     let stem = clip.file_stem().unwrap_or_default().to_string_lossy().to_string();
     let src = clip.to_path_buf();
+    let place = Place::of(clip);
+    if matches!(what, "frame" | "thumb" | "audio" | "wav" | "gif") && crate::clip_work::moving(&place.rel()) {
+        // its new name is being written: this button again with the new one
+        let what = what.to_string();
+        crate::cloud::when_free(a, vec![place.rel()], "", move |a| if a.get_player_open() { a.global::<Play>().invoke_act(what.as_str().into()) });
+        return true;
+    }
     match what {
         // P: the frame as a PNG in <clips>/Screenshots, also on the clipboard (Echo's frame_png command)
-        "frame" => job(a, "Saving the frame…", move || {
+        "frame" => job(a, place.hold(), "Saving the frame…", move || {
             let dir = root.join("Screenshots");
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             let out = dir.join(format!("{stem} @{pos:.1}s.png"));
@@ -362,6 +372,7 @@ pub fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, clip: &Path, thumbs: &Path, w
             prog_set(pb, None, None, Some(-1.0));
             let w = a.as_weak();
             let clip = src.clone();
+            let held = place.hold();
             std::thread::spawn(move || {
                 let jpg = th.join(format!("{stem}.jpg"));
                 let _ = std::fs::create_dir_all(&th);
@@ -377,6 +388,7 @@ pub fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, clip: &Path, thumbs: &Path, w
                     px = crate::library::decode(if hi_ok { &hi } else { &jpg });
                     cloud_msg = cloud_share_thumb(&ff, &input, &th, &rel, pos);
                 }
+                drop(held);
                 let _ = slint::invoke_from_event_loop(move || {
                     prog_done(pb, 300);
                     let Some(a) = w.upgrade() else { return };
@@ -400,7 +412,7 @@ pub fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, clip: &Path, thumbs: &Path, w
         "audio" | "wav" => {
             let wav = what == "wav";
             // Echo's texts, and the file goes on the clipboard too (audio_mp3 / audio_wav)
-            job(a, "Exporting sound…", move || {
+            job(a, place.hold(), "Exporting sound…", move || {
                 let dir = root.join("Audio");
                 std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
                 let out = dir.join(format!("{stem}.{}", if wav { "wav" } else { "mp3" }));
@@ -420,7 +432,7 @@ pub fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, clip: &Path, thumbs: &Path, w
         "gif" if pl.get_gif_busy() || pl.get_busy() => {}
         "gif" => {
             pl.set_gif_busy(true);
-            job_then(a, if s1 - s0 > 30.0 { "GIFs are limited to 30 s - using the first 30 s" } else { "Making GIF…" }, move || {
+            job_then(a, place.hold(), if s1 - s0 > 30.0 { "GIFs are limited to 30 s - using the first 30 s" } else { "Making GIF…" }, move || {
             let len = (s1 - s0).min(30.0);
             if len < 0.3 {
                 return Err("The selection is too short for a GIF".into());
@@ -472,8 +484,9 @@ pub fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, clip: &Path, thumbs: &Path, w
             confirm_box(a, "Replace original?", &say, "Replace", move |a| {
                 // 17 Dec 2026 (bug hunt 2, R1): not while Echo uploads this clip - the upload kept sending the old file
                 // and the cloud kept the untrimmed clip for good. Waits like rename / move do.
-                let rel = crate::rec_core::rec().and_then(|r| r.rel_of(&src.to_string_lossy())).into_iter().collect();
-                crate::cloud::when_free(a, rel, "Trimming once the upload is done…", move |a| replace(a, &p2, ff, src, th, cut));
+                // The clip by its place, not by its path: this question took the focus from the title box, and a name typed there was
+                // saved meanwhile (26 Dec 2026).
+                crate::cloud::when_free(a, vec![place.rel()], "Trimming once the upload is done…", move |a| replace(a, &p2, ff, place, th, cut));
             });
         }
         _ => return false,
@@ -562,11 +575,12 @@ mod place_tests {
 /// when Exact is on or there are cuts. mpv lets go of the file first (Windows keeps it locked otherwise), Echo's
 /// caches for the old file go, the card is reloaded, and the clip reopens like a fresh one (new length, new seek
 /// pictures, no stale picture). Echo's toast: "Clip trimmed".
-fn replace(a: &AppWindow, p: &Rc<RefCell<Player>>, ff: PathBuf, src: PathBuf, thumbs: PathBuf, cut: Trim) {
+fn replace(a: &AppWindow, p: &Rc<RefCell<Player>>, ff: PathBuf, clip: Place, thumbs: PathBuf, cut: Trim) {
     let pl = a.global::<Play>();
     if pl.get_busy() || pl.get_gif_busy() {
         return; // one job at a time
     }
+    let Some(src) = clip.now() else { return toast(a, "That clip isn't there any more") };
     let (has_cuts, whole) = (cut.has_cuts(), cut.whole());
     let Trim { s0, s1, dur, exact, keep, sound } = cut;
     let only_sound = whole && sound.is_some();
@@ -591,7 +605,8 @@ fn replace(a: &AppWindow, p: &Rc<RefCell<Player>>, ff: PathBuf, src: PathBuf, th
     prog_set(pb, None, None, Some(0.0));
     let w = a.as_weak();
     PL.with(|x| *x.borrow_mut() = Some(p.clone()));
-    let held = echo_core::recorder::hold_clip(&src); // an upload that ends now mustn't free up its space
+    // an upload that ends now mustn't free up its space, and a rename, move or delete waits
+    let held = (echo_core::recorder::hold_clip(&src), clip.hold());
     std::thread::spawn(move || {
         let tick = bar_ticker(pb);
         let r = crate::pl_tracks::save(&ff, &src, whole, sound.as_ref(), &tmp, &|to| encode_trim(&ff, &src, s0, s1, exact, &keep, has_cuts, dur, to, &tick), s1 - s0, &tick);
@@ -785,8 +800,11 @@ pub fn take_place(a: &AppWindow, p: &Rc<RefCell<Player>>, made: PathBuf, clip: P
         crate::lib_net::log_line(&format!("editor: couldn't save the project: {x}"));
     }
     let held = echo_core::recorder::hold_clip(&clip); // "Free up space after uploading" would take the new file for the old one
-    let rel = crate::rec_core::rec().and_then(|r| r.rel_of(&clip.to_string_lossy())).into_iter().collect();
-    crate::cloud::when_free(a, rel, "Replacing once the upload is done…", move |a| {
+    let place = Place::of(&clip);
+    crate::cloud::when_free(a, vec![place.rel()], "Replacing once the upload is done…", move |a| {
+        // renamed or moved while it waited: the edit takes the place it has now. Deleted: swap_in puts it where the clip was
+        let clip = place.now().unwrap_or(clip);
+        let held = (held, echo_core::recorder::hold_clip(&clip), place.hold());
         if crate::edui::with_ed(|e| e.clip == clip).unwrap_or(false) {
             // opened again meanwhile: the new edit is made for the old video
             toast(a, format!("Couldn't replace the original. The edit is a clip of its own: \"{}\"", made.file_stem().unwrap_or_default().to_string_lossy()));

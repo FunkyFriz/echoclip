@@ -31,6 +31,10 @@ fn times(f: &Path) -> Vec<f64> {
     v.sort_by(f64::total_cmp);
     v
 }
+/// the sound tracks' names as VLC and video editors read them
+pub(crate) fn shown_names(f: &Path) -> Vec<String> {
+    lines(f, &["-select_streams", "a", "-show_entries", "stream=index:stream_tags=title,name", "-of", "csv=p=0"]).iter().map(|l| l.split_once(',').map_or("", |x| x.1).to_string()).collect()
+}
 /// every picture as a number, and what ffmpeg complained about
 fn pictures(f: &Path) -> (Vec<String>, String) {
     let o = Command::new("ffmpeg").args(["-loglevel", "error", "-i"]).arg(f).args(["-map", "0:v:0", "-fps_mode", "passthrough", "-enc_time_base", "1/90000", "-f", "framemd5", "-"]).output().unwrap();
@@ -84,6 +88,7 @@ fn with_times(codec: &str, make: &[&str], times_of: &[&str]) {
         assert_eq!(sound.len(), 2, "{sound:?}");
         assert!(sound.iter().all(|l| (l.split(',').next().unwrap().parse::<f64>().unwrap() - (s1 - s0)).abs() < 0.06), "{codec}: {sound:?}");
         assert!(sound[0].ends_with("Game") && sound[1].ends_with("Discord"), "{sound:?}");
+        assert_eq!(shown_names(out), ["Game", "Voice chat: Discord"], "{codec}: what VLC shows");
     };
     let out = trim(&src, "a.mp4", 3.3, 8.0);
     check(&src, &out, 3.3, 8.0);

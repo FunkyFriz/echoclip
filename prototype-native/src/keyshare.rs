@@ -1,5 +1,5 @@
 //! 11 Dec 2026: one key, several jobs (a wish on Discord and Reddit: save a clip and take a screenshot, or save a clip
-//! and start recording, with the same key or mouse button). Settings > Capture Hotkeys used to swap a key that was
+//! and start recording, with the same key or mouse button). Settings > Hotkeys used to swap a key that was
 //! already set somewhere else; between a clip key and the Screenshot, Bookmark or Record key it is now shared, and a
 //! press runs every job on it (echo-core hotkey.rs / hotkey_linux.rs). Two clip keys still swap (one press would save
 //! two clips), and Mute mic, Show / hide and Privacy keep a key of their own.

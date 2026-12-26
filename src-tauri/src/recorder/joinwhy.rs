@@ -16,6 +16,17 @@ pub(super) enum Join {
     Failed,
 }
 
+impl Join {
+    /// an ffmpeg that writes one file
+    pub(super) fn of(r: std::io::Result<std::process::Output>) -> Join {
+        match r {
+            Ok(o) if o.status.success() => Join::Worked,
+            Ok(o) if output_refused(&String::from_utf8_lossy(&o.stderr)) => Join::Refused,
+            _ => Join::Failed,
+        }
+    }
+}
+
 /// ffmpeg says "Error opening output files" for a piece without sound or an option it doesn't know too: only these two reasons are
 /// about the file itself. Its words are English everywhere.
 pub(super) fn output_refused(said: &str) -> bool {
@@ -93,8 +104,7 @@ fn join_failed(refused: bool, gone: Option<String>, protected: bool, windows: bo
 /// For the log only, since it says how things are now and not a moment ago: is the folder there, and can Echo itself write into it?
 /// Short, because an error report takes 140 characters of a line.
 fn look(dir: &Path) -> String {
-    let test = dir.join(format!(".echo-{}.saving.tmp", std::process::id())); // left behind, it goes with the other leftovers
-    let own = match fs::File::create_new(&test).and_then(|mut f| f.write_all(b"echo")).and_then(|_| fs::remove_file(&test)) {
+    let own = match sidewrite::echo_can(dir) {
         Ok(()) => "yes".to_string(),
         Err(e) => format!("no, error {}", e.raw_os_error().unwrap_or(0)), // English for everybody
     };
@@ -294,6 +304,9 @@ mod tests {
             let o = Command::new("ffprobe").args(["-v", "error", "-count_packets", "-show_entries", "stream=codec_type,nb_read_packets", "-of", "csv=p=0"]).arg(&clip).output().unwrap();
             let (pictures, sound) = packets(&String::from_utf8_lossy(&o.stdout));
             assert!(pictures >= 120 && sound.len() == 7 && !sound.contains(&0), "{empty}: {pictures} pictures, sound {sound:?}");
+            let o = Command::new("ffprobe").args(["-v", "error", "-select_streams", "a", "-show_entries", "stream_tags=handler_name", "-of", "csv=p=0"]).arg(&clip).output().unwrap();
+            let names = String::from_utf8_lossy(&o.stdout).lines().map(|l| l.trim().to_string()).collect::<Vec<_>>();
+            assert!(names.len() == 7 && names[0] == "Mix" && names[1] == "Desktop" && names[3] == "Game", "{empty}: {names:?}");
 
             // the same piece cut inside its first picture: neither the save nor the join alone makes a clip of it
             let whole = fs::read(buf.join("seg_0001.ts")).unwrap();

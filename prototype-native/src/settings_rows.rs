@@ -2,10 +2,10 @@
 use super::*;
 
 impl Store {
-    /// Settings > App: run as administrator, always or only once a game needs it (adminrun.rs)
+    /// Settings > App Settings: run as administrator, always or only once a game needs it (adminrun.rs)
     #[cfg_attr(not(windows), allow(dead_code))]
     pub(super) fn admin_rows(&self) -> Vec<R> {
-        let always = self.sw("run_as_admin", "Run as administrator", "Makes your Echo keys work in games that run as administrator. Windows asks when Echo restarts as administrator, but not when Echo starts with Windows.");
+        let always = self.sw("run_as_admin", "Run as administrator", "Your Echo keys only work in a game that runs as administrator if Echo does too. Windows asks when Echo restarts for it, but not when it starts with Windows.");
         let mut needed = self.sw(
             "auto_elevate",
             "Restart as administrator when needed",
@@ -28,17 +28,17 @@ impl Store {
         // the other way, and what it costs: nobody should be surprised by Echo's memory after picking it
         let (_, size, room) = self.buffer_size();
         if room && !memory {
-            all = format!("{} {}", crate::i18n::tr(&all), crate::i18n::tr(&format!("Memory instead of the drive is under Settings › Quality. Echo then uses up to {size} more RAM.")));
+            all = format!("{} {}", crate::i18n::tr(&all), crate::i18n::tr(&format!("Memory instead of the drive is under Settings › Quality. Echo then uses about {size} more RAM.")));
         }
         vec![
             opth("all", "Desktop + games", &all),
             opth("calls", "Games + voice calls", say(
-                "Records while a game is open or you're in a voice call (Discord, TeamSpeak, Teams, WhatsApp…). The desktop alone isn't recorded, and less is written to your drive.",
-                "Records while a game is open or you're in a voice call (Discord, TeamSpeak, Teams, WhatsApp…). The desktop alone isn't recorded.",
+                "Only while a game is open or you're in a voice call (Discord, TeamSpeak, Teams, WhatsApp…). The desktop alone isn't recorded, and less is written to your drive.",
+                "Only while a game is open or you're in a voice call (Discord, TeamSpeak, Teams, WhatsApp…). The desktop alone isn't recorded.",
             )),
             opth("games", "Games only", say(
-                "Records only while a game is open, so less is written to your drive. Starts a few seconds after the game appears.",
-                "Records only while a game is open. Starts a few seconds after the game appears.",
+                "Only while a game is open, so less is written to your drive. Starts a few seconds after the game appears.",
+                "Only while a game is open. Starts a few seconds after the game appears.",
             )),
         ]
     }
@@ -65,7 +65,7 @@ impl Store {
             opth("memory", "Memory", "Writes to your drive only when you save a clip."),
         ]);
         if room {
-            r.sub = format!("{} {}", crate::i18n::tr(&r.sub), crate::i18n::tr(&format!("With Memory, Echo uses up to {size} more RAM while it records, going by your longest clip key ({len}).")));
+            r.sub = format!("{} {}", crate::i18n::tr(&r.sub), crate::i18n::tr(&format!("With Memory, Echo uses about {size} more RAM while it records, at this quality and for your longest clip key ({len}).")));
         } else {
             r.value = "drive".into();
             r.dep = true;
@@ -74,16 +74,18 @@ impl Store {
         r
     }
 
-    /// Settings > Capture Hotkeys > Voice: the switch and its test (voicetest.rs), which says here what Echo heard
-    pub(super) fn voice_rows(&self) -> Vec<R> {
-        let on = self.sw(
+    /// Settings > Hotkeys, Echo Clip It: the switch with its test (voicetest.rs), which says here what Echo heard
+    pub(super) fn voice_row(&self) -> R {
+        let mut r = self.sw(
             "voice_clip",
             "Echo Clip It",
-            "Say \"Echo clip it\" or \"Echo clip that\" to save a clip, as if you pressed your clip key. It works in the background and in VR, also when your voice isn't recorded in clips. The first time, Echo downloads a small speech model (~45 MB). It uses a little processor time while you talk.",
+            "Say \"Echo clip it\" or \"Echo clip that\" to save a clip, also in VR. Works even if your voice isn't in your clips. The first time, Echo downloads a small speech model (~45 MB).",
         );
-        let mut test = self.button("Echo Clip It test", "Say \"Echo clip it\" or \"Echo clip that\" during the 5 seconds. Nothing is saved.", "Test voice", "voicetest");
-        if !self.voice_test.is_empty() { test.sub = self.voice_test.clone(); }
-        vec![on, test]
+        (r.btn, r.act) = ("Test".into(), "voicetest".into());
+        if !self.voice_test.is_empty() {
+            r.sub = self.voice_test.clone();
+        }
+        r
     }
 
     /// The setup's Auto-clips step: a switch per game (autopick.rs)
@@ -128,7 +130,7 @@ mod tests {
         let mut s = store();
         let (_, size, room) = s.buffer_size();
         assert!(size.ends_with(" GB") && size != "0.0 GB", "{size}");
-        let said = format!("up to {size} more RAM");
+        let said = format!("about {size} more RAM");
         let all = |s: &Store| s.rec_when_opts()[0].2.clone();
         assert_eq!((s.buffer_row().sub.contains(&said), all(&s).contains(&said)), (room, room));
         s.v.insert("buffer_in".into(), Value::String("memory".into()));
@@ -155,8 +157,8 @@ mod tests {
     #[test]
     fn echo_clip_it_is_off_and_the_test_says_what_it_heard() {
         let mut s = store();
-        assert!(!s.voice_rows()[0].on);
+        assert!(!s.voice_row().on);
         s.voice_test = "× Heard nothing".into();
-        assert_eq!(s.voice_rows()[1].sub.as_str(), "× Heard nothing");
+        assert_eq!(s.voice_row().sub.as_str(), "× Heard nothing");
     }
 }

@@ -550,4 +550,55 @@ mod tests {
         assert!(["a", "b", "c", "g"].iter().all(|n| names().contains(&format!("{n}.mp4"))), "no limit: everything goes up again");
         assert!(["a", "b", "c", "fav", "g"].iter().all(|n| dir.join(format!("{n}.mp4")).exists()), "the files on this PC are never touched");
     }
+
+    /// Against Echo Cloud's own server code on this PC (harness.mjs, never the real one): ECHO_CLOUD_API = its address, HOME, XDG_CONFIG_HOME
+    /// and TMPDIR on a scratch folder, with a stand-in for rclone in it that lists what that server has.
+    #[test]
+    #[ignore]
+    fn over_the_limit_the_oldest_go_from_echo_cloud() {
+        let Ok(api) = std::env::var("ECHO_CLOUD_API") else { return };
+        assert!(api.starts_with("http://127.0.0.1:"));
+        use std::io::Write;
+        let dir = std::env::temp_dir().join("limit-clips");
+        fs::create_dir_all(&dir).unwrap();
+        let acc = crate::settings::CloudAccount { id: 1, provider: "echocloud".into(), label: "Echo Cloud".into(), root: String::new() };
+        let rec = Recorder::new(Settings {
+            clips_dir: dir.to_string_lossy().to_string(), cloud: "echocloud".into(), cloud_accounts: vec![acc], ec_token: "tok_harness_test".into(), ec_api: api.clone(), ..Default::default()
+        });
+        // 250 MB each, made of nothing; "g" the oldest
+        for (n, days) in [("new", 0u64), ("b", 1), ("c", 2), ("only", 3), ("fav", 4), ("web", 5), ("g", 6)] {
+            let p = dir.join(format!("{n}.mp4"));
+            let f = fs::File::create(&p).unwrap();
+            (&f).write_all(n.as_bytes()).unwrap(); // two clips with the same bytes are one in Echo Cloud
+            f.set_len(250_000_000).unwrap();
+            f.set_modified(SystemTime::now() - Duration::from_secs(days * DAY + 60)).unwrap();
+            rec.upload_inner(&p.to_string_lossy(), false, false).unwrap();
+        }
+        let names = || { let mut l: Vec<String> = rec.cloud_refresh().unwrap().into_iter().map(|f| f.rel).collect(); l.sort(); l };
+        assert_eq!(names(), ["b.mp4", "c.mp4", "fav.mp4", "g.mp4", "new.mp4", "only.mp4", "web.mp4"]);
+        assert_eq!(rec.cloud_limit_would(1).unwrap().clips, 0, "all of them went up just now");
+        let mut st = rec.cloud_state();
+        let dates: std::collections::HashMap<String, u64> = rec.cloud_refresh().unwrap().into_iter().map(|f| (f.rel, f.modified)).collect();
+        st.own.up.iter_mut().chain(&mut st.own.last).for_each(|(rel, t)| *t = dates[rel]);
+        rec.save_cloud_state(&st);
+        rec.set_favorite("fav", true).unwrap();
+        assert!(rec.free_or_later("only.mp4", &dir.join("only.mp4").to_string_lossy()));
+        // a link made on the website: only the account knows it
+        let state = || crate::net::get_json(&format!("{api}/__state")).unwrap();
+        let key = |n: &str| state()["r2"].as_array().unwrap().iter().filter_map(|o| o["key"].as_str().map(String::from)).find(|k| k.ends_with(&format!("/{n}.mp4")));
+        let path = key("web").unwrap().split_once("/Echo/").map(|p| format!("Echo/{}", p.1)).unwrap();
+        ec_call(&api, "POST", "/share", "tok_harness_test", Some(serde_json::json!({ "path": path }))).unwrap();
+        assert!(rec.links().is_empty());
+        let would = rec.cloud_limit_would(1).unwrap();
+        assert_eq!(would, Would { clips: 3, only: 1, bytes: 750_000_000, total: 1_750_000_000, stays: 500_000_000 });
+        let mut s = rec.settings();
+        s.cloud_max_gb = 1;
+        rec.apply(s);
+        rec.cloud_sync();
+        assert_eq!(names(), ["b.mp4", "fav.mp4", "new.mp4", "web.mp4"], "the three oldest went, not the favourite nor the one with a link");
+        assert_eq!(take(), Some(3));
+        println!("on the server: {:?}", state()["r2"].as_array().unwrap().iter().map(|o| format!("{} {}", o["key"], o["size"])).collect::<Vec<_>>());
+        assert!(!rec.cloud_limit_keep(1, &rec.cloud_refresh().unwrap()), "nothing left that may go");
+        assert!(["new", "b", "c", "fav", "web", "g"].iter().all(|n| dir.join(format!("{n}.mp4")).exists()), "the files on this PC are never touched");
+    }
 }

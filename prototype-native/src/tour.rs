@@ -1,4 +1,4 @@
-//! "Show me around": a frame around one thing after the other, with a line about it. Once after the setup, and again from Settings > App.
+//! "Show me around": a frame around one thing after the other, with a line about it. Once after the setup, and again from Settings > Help.
 //! Every step names the thing it points at (`at`), ui/app.slint knows where that is. The list is put together when the guide starts:
 //! nobody is shown a clip card without clips, or Community's pages and picture while Community is off.
 //! A button that's new, moved or gone in the top bar, the sidebar, Home, the Library or Settings: look here too (STANDARDS EC16).
@@ -46,8 +46,8 @@ const ALL: [Step; 10] = [
     step("pages", Page::Home, When::Community("side"), "Clips from others", "Watch what other players post. The people you follow have a list of their own, and so does every game."),
     step("face", Page::Home, When::Community("face"), "You", "Your profile, your activity and signing in are behind this picture."),
     step("hotkeys", Page::Settings, When::KeyDoesnt, "Your save key", "Press it in a game and the last minutes become a clip. This is where you change it."),
+    step("storage", Page::Settings, When::Always, "Storage", "Where your clips are and how much room they may take."),
     step("cloud", Page::Settings, When::Always, "Share links", "With a free Echo Cloud account you get links that play in Discord."),
-    step("storage", Page::Settings, When::Always, "Watermark & storage", "Choose where clips go and how big they get. You can also turn off the small Echo logo on shares here."),
 ];
 
 /// The steps for this window: `clips` = there is one, `keys` = the top bar has room for the save key (else it's shown where it is in
@@ -83,11 +83,11 @@ mod tests {
 
     #[test]
     fn it_only_points_at_what_is_there() {
-        assert_eq!(at(true, true, false), ["card", "keys", "save", "record", "find", "cloud", "storage"]);
-        assert_eq!(at(true, true, true), ["card", "keys", "save", "record", "find", "pages", "face", "cloud", "storage"]);
+        assert_eq!(at(true, true, false), ["card", "keys", "save", "record", "find", "storage", "cloud"]);
+        assert_eq!(at(true, true, true), ["card", "keys", "save", "record", "find", "pages", "face", "storage", "cloud"]);
         assert_eq!(at(false, true, false)[0], "keys", "no clip yet, no card");
         // Echo on half the screen: the keys don't fit in the bar
-        assert_eq!(at(false, false, false), ["save", "record", "find", "hotkeys", "cloud", "storage"]);
+        assert_eq!(at(false, false, false), ["save", "record", "find", "hotkeys", "storage", "cloud"]);
     }
 
     #[test]
@@ -101,7 +101,7 @@ mod tests {
             assert!(s.at != "hotkeys" && i < n && n == 6, "{} {i} {n}", s.at);
             seen.push(s.at);
         }
-        assert_eq!(seen.last(), Some(&"storage"));
+        assert_eq!(seen.last(), Some(&"cloud"));
         // made wider after the first step: the key in the bar still comes
         assert_eq!(next(list(true), &["save"]).unwrap().0.at, "keys");
     }
