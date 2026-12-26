@@ -292,6 +292,8 @@ pub enum Drag {
     CapBox { edge: String, x0: f64, y0: f64, starts: Vec<(usize, f64, f64)>, s0: f64, w0: f64, cx: f64, cy: f64, pushed: bool },
     /// the 9:16 frame
     Frame { v0: f64, x0: f64, pushed: bool },
+    /// the webcam's box (ed_cam.rs): (0, 0) = moved, else the edges that follow the mouse
+    Cam { edge: (i8, i8), orig: crate::ed_cam::Cam, x0: f64, y0: f64, pushed: bool },
     /// a box on the video: moved by the drag distance
     BoxMove { i: usize, x0: f64, y0: f64, bx0: f64, by0: f64, pushed: bool },
     /// a box's corner: the opposite corner stays put
@@ -318,20 +320,25 @@ pub struct Geo {
     pub ch: f64,
     /// window scale factor (handles + lines keep their size on high-DPI screens)
     pub sf: f64,
+    /// 9:16 with the webcam on top: the finished picture beside the clip (x, y, w, h) - ed_cam.rs
+    pub out: Option<(f64, f64, f64, f64)>,
 }
 
 impl Geo {
     /// the frame texts are placed in: the picture, or the 9:16 crop of it
     pub fn frame(&self, vertical: Option<f64>) -> (f64, f64, f64) {
-        match vertical {
-            Some(v) => {
+        match (vertical, self.out) {
+            (Some(_), Some(o)) => (o.0, o.2, o.3),
+            (Some(v), None) => {
                 let fw = (self.ch * 9.0 / 16.0).min(self.cw);
                 let fx = self.cx + (v * self.cw - fw / 2.0).clamp(0.0, (self.cw - fw).max(0.0));
                 (fx, fw, self.ch)
             }
-            None => (self.cx, self.cw, self.ch),
+            (None, _) => (self.cx, self.cw, self.ch),
         }
     }
+    /// that frame's top
+    pub fn fy(&self) -> f64 { self.out.map_or(self.cy, |o| o.1) }
 }
 
 pub struct Editor {
@@ -989,17 +996,17 @@ impl Editor {
 
     /// sort by position, push overlapping pieces to the right
     pub fn normalize_segs(&mut self) {
-        let cur = self.sel_seg().map(|i| self.p.segs[i].clone());
+        // where the selected one goes: a pasted copy looks the same, and the first of the two was taken for it
+        let mut order: Vec<usize> = (0..self.p.segs.len()).collect();
+        order.sort_by(|&a, &b| self.p.segs[a].at.partial_cmp(&self.p.segs[b].at).unwrap_or(std::cmp::Ordering::Equal));
+        if let Some(i) = self.sel_seg().and_then(|c| order.iter().position(|&k| k == c)) {
+            self.sel = Some(Sel::Seg(i));
+        }
         self.p.segs.sort_by(|a, b| a.at.partial_cmp(&b.at).unwrap_or(std::cmp::Ordering::Equal));
         for k in 0..self.p.segs.len() {
             let min = if k > 0 { self.p.segs[k - 1].at + self.p.segs[k - 1].len() } else { 0.0 };
             let s = &mut self.p.segs[k];
             s.at = s.at.max(0.0).max(min);
-        }
-        if let Some(c) = cur {
-            if let Some(i) = self.p.segs.iter().position(|s| s.start == c.start && s.end == c.end && s.speed == c.speed) {
-                self.sel = Some(Sel::Seg(i));
-            }
         }
     }
 
@@ -1146,7 +1153,8 @@ impl Editor {
             }
             self.push_hist();
             let a = Seg { end: s.start + dd, fo: 0.0, ..s.clone() };
-            let bseg = Seg { end: s.start + s.len() - dd, at: t, fi: 0.0, ..s };
+            let mut bseg = Seg { end: s.start + s.len() - dd, at: t, fi: 0.0, ..s };
+            bseg.extra.remove("tr"); // the way into the piece stays with its first half
             self.p.segs.splice(i..=i, [a, bseg]);
             self.sel = Some(Sel::Seg(i + 1));
             return Ok(());
@@ -1481,7 +1489,7 @@ impl Editor {
         }
         self.push_hist();
         let old = self.p.segs[i].len();
-        self.p.segs[i].speed = sp.clamp(0.25, 2.0);
+        self.speed_with_sound(i, sp.clamp(0.25, 2.0));
         // pieces right behind it stay attached (Echo's normalize only pushes right; a faster piece leaves a gap -
         // close it if they touched before)
         let new = self.p.segs[i].len();
@@ -1493,6 +1501,9 @@ impl Editor {
                     self.shift_from(end_old - 0.01, d);
                 }
             }
+        } else if let Some(nx) = self.p.segs.get(i + 1).map(|s| s.at).filter(|at| *at < end_old - old + new) {
+            // slower: what comes after it moves along, with its captions, boxes and sound (only the pieces did)
+            self.shift_from(nx - 0.01, nx - (end_old - old + new));
         }
         self.normalize_segs();
     }
@@ -1530,10 +1541,7 @@ impl Editor {
         let loud = |t: u32| t < tracks && levels.get(t as usize).map_or(true, |&l| l > -70.0);
         let msg;
         if tracks >= 6 {
-            // a row says the app's name when the clip knows it ("Discord"), else what kind of sound it is
-            let apps = self.apps.clone();
-            let rows: Vec<(u32, &str)> = [(3, "Game"), (4, "Voice chat"), (5, "Browser"), (6, "Music")].into_iter().filter(|(t, _)| loud(*t))
-                .map(|(t, l)| (t, apps.get(t as usize).map(|a| a.as_str()).filter(|a| !a.is_empty()).unwrap_or(l))).collect();
+            let rows = crate::ed_tracks::app_rows(tracks, levels, &self.apps);
             for (t, l) in &rows {
                 self.p.audio.push(base(*t, l, false));
             }
@@ -1542,7 +1550,7 @@ impl Editor {
             if mic {
                 self.p.audio.push(base(2, "Mic", false));
             }
-            let names: Vec<String> = rows.iter().map(|r| r.1).chain(if mic { Some("Mic") } else { None }).map(crate::i18n::tr).collect();
+            let names: Vec<String> = rows.iter().map(|r| r.1.as_str()).chain(if mic { Some("Mic") } else { None }).map(crate::i18n::tr).collect();
             msg = if rows.is_empty() { "No game / voice chat / browser / music sound in this clip - split into Desktop and Mic".to_string() } else if self.other { format!("Split into {} (All desktop sound is muted - unmute it for other apps)", names.join(", ")) } else { format!("Split into {}", names.join(", ")) };
         } else if tracks == 3 {
             self.p.audio.push(base(1, "Game", false));
@@ -2248,7 +2256,7 @@ impl Editor {
                         let Some(a) = self.p.audio.get_mut(i) else { return (false, false) };
                         match mode {
                             'l' => {
-                                a.start = crate::edmath::safe_clamp(orig.start + dx * orig.speed, 0.0, a.end - 0.2);
+                                a.start = crate::edmath::safe_clamp(orig.start + dx * orig.speed, (orig.start - orig.at * orig.speed).max(0.0), a.end - 0.2); // not before 0:00
                                 a.at = (orig.at + (a.start - orig.start) / orig.speed).max(0.0);
                             }
                             'r' => a.end = crate::edmath::safe_clamp(orig.end + dx * orig.speed, a.start + 0.2, dur.max(orig.end)),
@@ -2277,7 +2285,7 @@ impl Editor {
                         let Some(o) = self.p.over.get_mut(i) else { return (false, false) };
                         match mode {
                             'l' => {
-                                o.start = crate::edmath::safe_clamp(orig.start + dt * orig.speed, 0.0, o.end - 0.2);
+                                o.start = crate::edmath::safe_clamp(orig.start + dt * orig.speed, (orig.start - orig.at * orig.speed).max(0.0), o.end - 0.2);
                                 o.at = (orig.at + (o.start - orig.start) / orig.speed).max(0.0);
                             }
                             'r' => o.end = (orig.end + dt * orig.speed).min(src_len).max(o.start + 0.2),
@@ -2489,10 +2497,11 @@ impl Editor {
                 }
                 if let Some(Drag::Piece { i, mode: 'm', orig, pushed: true, follow, fa, .. }) = &d {
                     // dropped: overlapping pieces are pushed right - its captions get the same final shift
-                    let moved = self.p.segs.get(*i).cloned();
+                    let (moved, own) = (self.p.segs.get(*i).cloned(), self.sel_seg() == Some(*i));
                     self.normalize_segs();
                     if let Some(mv) = moved {
-                        if let Some(fin) = self.p.segs.iter().find(|s| s.start == mv.start && s.end == mv.end && s.speed == mv.speed) {
+                        let fin = if own { self.sel_seg() } else { self.p.segs.iter().position(|s| s.start == mv.start && s.end == mv.end && s.speed == mv.speed) };
+                        if let Some(fin) = fin.map(|k| &self.p.segs[k]) {
                             let d = fin.at - orig.at;
                             self.follow_piece(follow, d);
                             for (k, a0) in fa {

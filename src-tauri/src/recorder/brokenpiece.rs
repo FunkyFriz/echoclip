@@ -9,27 +9,67 @@
 //! - AV1 pieces are Matroska under the same .ts name: they start with its header 1A 45 DF A3
 //! - the newest piece still being written already has its first packets on disk (ffmpeg writes them first)
 //! - a piece that starts right but breaks off later is kept: ffmpeg joins those up to where they end
+//!
+//! - a piece another program holds open for a moment (a virus scanner looks at every fresh file) can't be read, which says nothing about
+//!   what's in it: it's asked again for a second, and a running Record comes back to it (24 Dec 2026)
+//!
 //! Only what ffmpeg itself can't open is left out; nothing else about a save changes.
-use std::io::Read;
+use std::io::{ErrorKind, Read};
 use std::path::Path;
+use std::time::Duration;
 
 /// Whether a buffer piece starts like MPEG-TS or Matroska
-pub(super) fn piece_opens(path: &Path) -> bool {
-    let mut head = [0u8; 189];
-    let n = std::fs::File::open(path).and_then(|mut f| {
-        let mut got = 0;
-        while got < head.len() {
-            match f.read(&mut head[got..])? {
-                0 => break,
-                k => got += k,
+#[cfg(test)]
+fn piece_opens(path: &Path) -> bool {
+    piece_starts(path).unwrap_or(false)
+}
+
+/// How long one save waits for held pieces, all of them together (a drive that dropped out holds every one)
+pub(super) const PATIENCE: Duration = Duration::from_secs(1);
+
+/// `look` again while something holds the file, and `left` is used up along the way. A piece that's gone doesn't come back.
+fn patiently<T>(left: &mut Duration, look: impl Fn() -> std::io::Result<T>) -> std::io::Result<T> {
+    let step = Duration::from_millis(100);
+    loop {
+        match look() {
+            Err(e) if e.kind() != ErrorKind::NotFound && !left.is_zero() => {
+                std::thread::sleep(step);
+                *left = left.saturating_sub(step);
             }
+            r => return r,
         }
-        Ok(got)
-    });
-    let Ok(n) = n else { return false };
+    }
+}
+
+/// Can a save use this piece?
+pub(super) fn usable(path: &Path, left: &mut Duration) -> bool {
+    patiently(left, || piece_starts(path)).unwrap_or(false)
+}
+
+/// The whole piece, also when it's held for a moment
+pub(super) fn read(path: &Path) -> std::io::Result<Vec<u8>> {
+    patiently(&mut { PATIENCE }, || std::fs::read(path))
+}
+
+/// It's there and can't be read right now
+pub(super) fn is_held(path: &Path) -> bool {
+    piece_starts(path).is_err_and(|e| e.kind() != ErrorKind::NotFound)
+}
+
+/// The same, with "can't be read right now" (a drive that dropped out, a file somebody else holds open) as an error
+pub(super) fn piece_starts(path: &Path) -> std::io::Result<bool> {
+    let mut head = [0u8; 189];
+    let mut f = std::fs::File::open(path)?;
+    let mut n = 0;
+    while n < head.len() {
+        match f.read(&mut head[n..])? {
+            0 => break,
+            k => n += k,
+        }
+    }
     let matroska = n >= 4 && head[..4] == [0x1A, 0x45, 0xDF, 0xA3];
     let ts = n >= 189 && head[0] == 0x47 && head[188] == 0x47;
-    matroska || ts
+    Ok(matroska || ts)
 }
 
 /// This much sound without one picture is proof: a piece starts with a picture, and even a slow start has one long before.
@@ -61,6 +101,28 @@ pub(super) fn only_sound(path: &Path) -> bool {
     sound && read >= SOUND_ONLY
 }
 
+/// A buffer piece that ends inside its very first picture: the recorder was ended there, or stands still. With nothing but such pieces
+/// ffmpeg can't make a clip ("Cannot determine format of input 0:4 after EOF"), and filling in silence would save one broken picture
+/// (a GTX 1050 Ti, error reports of 23 Dec 2026). Every whole piece has a second picture or a sound within its first megabytes; next
+/// to one of those a cut piece joins fine, so it's only asked about all of them together. AV1's Matroska pieces are never called that.
+pub(super) fn cut_in_first_picture(path: &Path) -> bool {
+    let Ok(file) = std::fs::File::open(path) else { return false };
+    let mut f = std::io::BufReader::with_capacity(64 * 1024, file);
+    let mut pk = [0u8; 188];
+    let (mut read, mut pictures) = (0usize, 0);
+    while f.read_exact(&mut pk).is_ok() {
+        if pk[0] != 0x47 && read == 0 { return false; }
+        read += 188;
+        match pes_id(&pk).filter(|_| pk[0] == 0x47) {
+            Some(0xE0..=0xEF) => pictures += 1,
+            Some(_) => return false,
+            None => {}
+        }
+        if pictures > 1 { return false; }
+    }
+    read > 0
+}
+
 /// The stream id when a packet starts a new frame of picture or sound (0xE0-0xEF = picture)
 fn pes_id(pk: &[u8; 188]) -> Option<u8> {
     let field = (pk[3] >> 4) & 3;
@@ -71,8 +133,47 @@ fn pes_id(pk: &[u8; 188]) -> Option<u8> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{only_sound, piece_opens};
+pub(super) mod tests {
+    use super::{cut_in_first_picture, is_held, only_sound, patiently, piece_opens, usable, Duration, ErrorKind, PATIENCE};
+
+    #[test]
+    fn a_held_piece_is_asked_again_and_a_broken_one_isnt() {
+        // let go of after three looks
+        let looks = std::cell::Cell::new(0);
+        let look = || {
+            looks.set(looks.get() + 1);
+            if looks.get() < 4 { Err(std::io::Error::from(ErrorKind::PermissionDenied)) } else { Ok(true) }
+        };
+        let mut left = PATIENCE;
+        assert!(patiently(&mut left, look).unwrap());
+        assert_eq!(left, Duration::from_millis(700));
+        // a whole buffer on a drive that dropped out: a second in all, not one for each piece
+        let t = std::time::Instant::now();
+        for _ in 0..200 {
+            assert!(patiently(&mut left, || Err::<bool, _>(std::io::Error::from(ErrorKind::PermissionDenied))).is_err());
+        }
+        assert!(t.elapsed() < Duration::from_secs(5));
+        // empty, broken or gone: no waiting
+        let empty = std::env::temp_dir().join(format!("echo-heldpiece-{}.ts", std::process::id()));
+        std::fs::write(&empty, []).unwrap();
+        let mut left = PATIENCE;
+        assert!(!usable(&empty, &mut left) && !is_held(&empty));
+        let gone = std::path::Path::new("/no/such/piece.ts");
+        assert!(!usable(gone, &mut left) && !is_held(gone));
+        assert_eq!(left, PATIENCE);
+        // there and not readable: on Windows a file another program has open for itself, elsewhere a folder in its place
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            let own = std::fs::OpenOptions::new().read(true).share_mode(0).open(&empty).unwrap();
+            assert!(is_held(&empty));
+            drop(own);
+            assert!(!is_held(&empty));
+        }
+        #[cfg(not(windows))]
+        assert!(is_held(&std::env::temp_dir()));
+        let _ = std::fs::remove_file(empty);
+    }
 
     /// A packet that starts a frame of stream `sid`
     fn pes(sid: u8) -> [u8; 188] {
@@ -98,6 +199,30 @@ mod tests {
         assert!(!seen(&[pes(0xE0).to_vec(), sound(6000)].concat()), "a normal piece");
         assert!(!seen(&[vec![0x1A, 0x45, 0xDF, 0xA3], vec![0u8; 2 << 20]].concat()), "Matroska (AV1)");
         assert!(!only_sound(&d.join("gone.ts")));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_piece_cut_in_its_first_picture_is_seen() {
+        let d = std::env::temp_dir().join(format!("echo-cutpiece-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&d);
+        let cut = |parts: &[&[u8]]| {
+            let p = d.join("piece.ts");
+            std::fs::write(&p, parts.concat()).unwrap();
+            cut_in_first_picture(&p)
+        };
+        // a packet in the middle of a picture
+        let mut more = [0xFFu8; 188];
+        more[..4].copy_from_slice(&[0x47, 0, 0, 0x10]);
+        let more = more.repeat(500);
+        assert!(cut(&[&pes(0xE0), &more]), "one picture that never ends");
+        assert!(cut(&[&pes(0xE0), &more, &[0x47, 0x40, 0]]), "broken off inside a packet");
+        assert!(cut(&[&more]), "not even its start");
+        assert!(!cut(&[&pes(0xE0), &more, &pes(0xE0)]), "a second picture");
+        assert!(!cut(&[&pes(0xE0), &more, &pes(0xBD)]), "a picture and sound");
+        assert!(!cut(&[&pes(0xBD), &pes(0xE0), &more]), "sound first");
+        assert!(!cut(&[&[0x1A, 0x45, 0xDF, 0xA3], &more]), "Matroska (AV1)");
+        assert!(!cut(&[]) && !cut_in_first_picture(&d.join("gone.ts")));
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -153,18 +278,28 @@ mod tests {
     /// ffmpeg that has libx264.
     #[test]
     fn a_save_skips_a_broken_middle_piece() {
-        let root = std::env::temp_dir().join(format!("echo-brokensave-{}", std::process::id()));
+        in_scratch("brokensave", "recorder::brokenpiece::tests::save_inside_scratch");
+    }
+
+    /// Runs the ignored test `inner` in a second copy of this test program with every folder in a scratch folder
+    pub(in crate::recorder) fn in_scratch(name: &str, inner: &str) {
+        let root = std::env::temp_dir().join(format!("echo-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         for d in ["home", "data", "tmp", "cfg", "cache"] {
             std::fs::create_dir_all(root.join(d)).unwrap();
         }
         let exe = std::env::current_exe().unwrap();
         let out = std::process::Command::new(exe)
-            .args(["--exact", "recorder::brokenpiece::tests::save_inside_scratch", "--ignored", "--nocapture", "--test-threads=1"])
+            .args(["--exact", inner, "--ignored", "--nocapture", "--test-threads=1"])
             .env("ECHO_BROKENSAVE_ROOT", &root)
             .env("HOME", root.join("home"))
             .env("APPDATA", root.join("data"))
             .env("TMPDIR", root.join("tmp"))
+            // Windows' names for the same folders
+            .env("TMP", root.join("tmp"))
+            .env("TEMP", root.join("tmp"))
+            .env("LOCALAPPDATA", root.join("cache"))
+            .env("USERPROFILE", root.join("home"))
             .env("XDG_CONFIG_HOME", root.join("cfg"))
             .env("XDG_CACHE_HOME", root.join("cache"))
             .env("XDG_DATA_HOME", root.join("data"))
@@ -174,7 +309,18 @@ mod tests {
             .unwrap();
         let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
         let _ = std::fs::remove_dir_all(&root);
-        assert!(out.status.success() && text.contains("1 passed"), "the save inside the scratch folder failed:\n{text}");
+        assert!(out.status.success() && text.contains("1 passed"), "the run inside the scratch folder failed:\n{text}");
+    }
+
+    /// The scratch folder of `in_scratch`, None anywhere else. Every folder a Recorder can write lies in it, or it stops.
+    pub(in crate::recorder) fn scratch() -> Option<std::path::PathBuf> {
+        let root = std::env::var("ECHO_BROKENSAVE_ROOT").map(std::path::PathBuf::from).ok()?;
+        for k in ["HOME", "APPDATA", "TMPDIR", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "TMP", "TEMP", "LOCALAPPDATA", "USERPROFILE"] {
+            let v = std::env::var(k).unwrap_or_default();
+            assert!(!root.as_os_str().is_empty() && std::path::Path::new(&v).starts_with(&root), "{k} is outside the scratch folder");
+        }
+        assert!(std::env::temp_dir().starts_with(&root));
+        Some(root)
     }
 
     /// The part a_save_skips_a_broken_middle_piece runs in its scratch copy; does nothing anywhere else.
@@ -182,13 +328,7 @@ mod tests {
     #[ignore]
     fn save_inside_scratch() {
         use std::time::{Duration, SystemTime};
-        let Ok(root) = std::env::var("ECHO_BROKENSAVE_ROOT").map(std::path::PathBuf::from) else { return };
-        // every folder a Recorder can write lies in the scratch folder, or nothing runs
-        for k in ["HOME", "APPDATA", "TMPDIR", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME"] {
-            let v = std::env::var(k).unwrap_or_default();
-            assert!(!root.as_os_str().is_empty() && std::path::Path::new(&v).starts_with(&root), "{k} is outside the scratch folder");
-        }
-        assert!(std::env::temp_dir().starts_with(&root));
+        let Some(root) = scratch() else { return };
         let buf = root.join("buf");
         std::fs::create_dir_all(&buf).unwrap();
         // 14 s of video + three s302m tracks (mix, desktop, mic), cut into 2 s pieces like the buffer
@@ -220,9 +360,7 @@ mod tests {
         std::fs::write(mid, [0u8; 64]).unwrap();
         std::fs::File::options().write(true).open(mid).unwrap().set_modified(t).unwrap();
 
-        let mut cfg = crate::settings::Settings::default();
-        cfg.clips_dir = root.join("clips").to_string_lossy().into();
-        cfg.app_tracks = false;
+        let cfg = crate::settings::Settings { clips_dir: root.join("clips").to_string_lossy().into(), app_tracks: false, ..Default::default() };
         let mut rec = super::super::Recorder::new(cfg);
         rec.buf_dir = buf.clone();
         let clip = root.join("clip.mp4");

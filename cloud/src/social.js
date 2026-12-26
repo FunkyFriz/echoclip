@@ -1,5 +1,7 @@
 // Public clips, likes and comments. A clip is public only when its owner says so; a share link stays what it was, a link
 // for the people who have it. Writing needs a profile, an age of 13 or more and an account that isn't suspended.
+import { knownGame } from "./onegame.js";
+import { ALBUM_DROPS } from "./album.js";
 import { lookFree, markOf, staffBadges } from "./badges.js";
 import { smallFrame } from "./applook.js";
 import { book } from "./badgebook.js";
@@ -50,8 +52,11 @@ const FROM = "FROM shares s JOIN profiles p ON p.user_id = s.user_id";
 // ----- the Community page -----
 /// icon = the game's own icon (from the game's program, sent by Echo for Echo Cloud): the one most people with public clips of
 /// that game have; pic = a clip's picture when nobody's Echo sent an icon
+/// An icon is kept under the name of the game's folder, and a folder can't have : * ? " < > | in it, while a clip says
+/// "SCP: Secret Laboratory" (23 Dec 2026: that game had no icon although its player's Echo had sent one)
+const iconFor = (g) => `gi.k IN (lower(trim(${g})), trim(${[":", "*", "?", '"', "<", ">", "|"].reduce((x, c) => `replace(${x}, '${c}', '')`, `lower(${g})`)}))`;
 export const gamesAll = (env) => rowsOf(env, `SELECT s.game, COUNT(*) AS n, COUNT(DISTINCT s.user_id) AS people, MAX(CASE WHEN s.thumb THEN s.id END) AS pic,
-  (SELECT gi.hash FROM game_icons gi WHERE gi.k = lower(trim(s.game)) AND gi.user_id IN (SELECT x.user_id FROM shares x WHERE x.public = 1 AND x.hidden = 0 AND x.game = s.game)
+  (SELECT gi.hash FROM game_icons gi WHERE ${iconFor("s.game")} AND gi.user_id IN (SELECT x.user_id FROM shares x WHERE x.public = 1 AND x.hidden = 0 AND x.game = s.game)
     GROUP BY gi.hash ORDER BY COUNT(*) DESC, MIN(gi.updated) LIMIT 1) AS icon
   ${FROM} WHERE ${LIVE} AND s.game != '' GROUP BY s.game ORDER BY n DESC, s.game LIMIT 500`, now());
 /// the website's game tiles: only what counts as a game (ranks.js)
@@ -59,8 +64,8 @@ export const games = async (env) => (await gamesAll(env)).filter(isGame).slice(0
 /// one game's icon (as games() picks it), "" when nobody's Echo sent one - for a clip's own page and the cards next to it
 export async function gameIconOf(env, game) {
   if (!game) return "";
-  const r = await env.DB.prepare(`SELECT gi.hash AS icon FROM game_icons gi WHERE gi.k = lower(trim(?)) AND gi.user_id IN (SELECT x.user_id FROM shares x WHERE x.public = 1 AND x.hidden = 0 AND x.game = ?)
-    GROUP BY gi.hash ORDER BY COUNT(*) DESC, MIN(gi.updated) LIMIT 1`).bind(game, game).first();
+  const r = await env.DB.prepare(`SELECT gi.hash AS icon FROM game_icons gi WHERE ${iconFor("?1")} AND gi.user_id IN (SELECT x.user_id FROM shares x WHERE x.public = 1 AND x.hidden = 0 AND x.game = ?1)
+    GROUP BY gi.hash ORDER BY COUNT(*) DESC, MIN(gi.updated) LIMIT 1`).bind(game).first();
   return (r && r.icon) || "";
 }
 // ----- search on the Community page -----
@@ -75,7 +80,7 @@ export async function find(env, q, { people = 8, clips = 24, games = 6 } = {}) {
   const w = likeOf(q), h = likeOf(q.replace(/^@/, "")), low = q.replace(/^@/, "").toLowerCase(), t = now();
   const [g, p, c] = await Promise.all([
     rowsOf(env, `SELECT s.game, COUNT(*) AS n, MAX(CASE WHEN s.thumb THEN s.id END) AS pic,
-      (SELECT gi.hash FROM game_icons gi WHERE gi.k = lower(trim(s.game)) AND gi.user_id IN (SELECT x.user_id FROM shares x WHERE x.public = 1 AND x.hidden = 0 AND x.game = s.game)
+      (SELECT gi.hash FROM game_icons gi WHERE ${iconFor("s.game")} AND gi.user_id IN (SELECT x.user_id FROM shares x WHERE x.public = 1 AND x.hidden = 0 AND x.game = s.game)
         GROUP BY gi.hash ORDER BY COUNT(*) DESC, MIN(gi.updated) LIMIT 1) AS icon
       ${FROM} WHERE ${LIVE} AND s.game LIKE ? ESCAPE '\\' GROUP BY s.game ORDER BY n DESC, s.game LIMIT ?`, t, w, games),
     rowsOf(env, `SELECT ${WHO}, (SELECT COUNT(*) FROM shares s WHERE s.user_id = p.user_id AND ${LIVE}) AS n
@@ -86,13 +91,13 @@ export async function find(env, q, { people = 8, clips = 24, games = 6 } = {}) {
   ]);
   return { q, games: g, people: p, clips: c };
 }
-/// sort: "new", "top" (all time), "month" or "week"
-export async function list(env, { sort = "new", game = "", page = 1, limit = PAGE, user = "", not = "" } = {}) {
+/// sort: "new", "top" (all time), "month" or "best" (likes count more than views); days = only clips posted since then
+export async function list(env, { sort = "new", game = "", page = 1, limit = PAGE, user = "", not = "", days = 0 } = {}) {
   const where = [LIVE], args = [now()];
   if (game) { where.push("s.game = ?"); args.push(game); }
   if (user) { where.push("s.user_id = ?"); args.push(user); }
   if (not) { where.push("s.id != ?"); args.push(not); }
-  if (sort === "week") { where.push("s.public_at > ?"); args.push(now() - 7 * DAY); }
+  if (days) { where.push("s.public_at > ?"); args.push(now() - days * DAY); }
   if (sort === "month") { where.push("s.public_at > ?"); args.push(now() - 30 * DAY); }
   const by = { new: "s.public_at DESC", old: "s.public_at ASC", likes: "s.likes DESC, s.public_at DESC", views: "s.views DESC, s.public_at DESC", month: "s.views DESC, s.likes DESC, s.public_at DESC" }[sort] || "s.views + s.likes * 5 DESC, s.public_at DESC";
   return rowsOf(env, `SELECT ${CARD} ${FROM} WHERE ${where.join(" AND ")} ORDER BY ${by} LIMIT ? OFFSET ?`, ...args, limit + 1, (page - 1) * limit);
@@ -100,9 +105,9 @@ export async function list(env, { sort = "new", game = "", page = 1, limit = PAG
 const NOT_SUSPENDED = "NOT EXISTS (SELECT 1 FROM suspended u WHERE u.user_id = c.user_id AND (u.until IS NULL OR u.until = 0 OR u.until > ?))";
 /// how many clips became public in the last 7 days, and from how many people
 export const weekSize = (env) => env.DB.prepare(`SELECT COUNT(*) AS n, COUNT(DISTINCT s.user_id) AS people ${FROM} WHERE ${LIVE} AND s.public_at > ?`).bind(now(), now() - 7 * DAY).first();
-/// who made the most-liked public clips in the last 7 days (in one game, or all)
-export const activeWeek = (env, { game = "", limit = 5 } = {}) => rowsOf(env, `SELECT ${WHO}, COUNT(*) AS n, SUM(s.likes) AS likes ${FROM}
-  WHERE ${LIVE} AND p.listed = 1 AND s.public_at > ?${game ? " AND s.game = ?" : ""} GROUP BY s.user_id ORDER BY SUM(s.likes) DESC, COUNT(*) DESC LIMIT ?`, now(), now() - 7 * DAY, ...(game ? [game] : []), limit);
+/// who made the most-liked public clips in the last days (in one game, or all)
+export const activeWeek = (env, { game = "", limit = 5, days = 7 } = {}) => rowsOf(env, `SELECT ${WHO}, COUNT(*) AS n, SUM(s.likes) AS likes ${FROM}
+  WHERE ${LIVE} AND p.listed = 1 AND s.public_at > ?${game ? " AND s.game = ?" : ""} GROUP BY s.user_id ORDER BY SUM(s.likes) DESC, COUNT(*) DESC LIMIT ?`, now(), now() - days * DAY, ...(game ? [game] : []), limit);
 /// the clips people are talking about: the newest comment first, like the threads of a forum
 export const talked = (env, { game = "", limit = 6 } = {}) => rowsOf(env, `SELECT ${CARD}, MAX(c.at) AS last, COUNT(c.id) AS said, COUNT(DISTINCT c.user_id) AS people ${FROM}
   JOIN comments c ON c.share_id = s.id AND c.hidden = 0
@@ -127,6 +132,20 @@ async function mayWrite(env, user) {
   if (!(await named(env, user.id))) return bad("You need a profile first. Make one in Echo, under Settings → Profile.", 403, { need: "profile" });
   if (!user.age_at) return bad(`Are you ${AGE} or older?`, 403, { need: "age" });
   return null;
+}
+/// why this person can't write at `owner`'s clips or wall, known before they typed a word (null = they can; the age is asked at the
+/// first comment). An Echo from before 2.0.61 doesn't read it and hears the same at the end, from mayWrite.
+export async function stopFor(env, user, owner) {
+  const paused = await suspension(env, user.id);
+  if (paused) return { need: "paused", say: suspendedText(paused) };
+  if (!(await named(env, user.id))) return { need: "profile", say: "You need a profile first" };
+  return user.id !== owner && (await blockedBy(env, owner, user.id)) ? { need: "blocked", say: "You can't comment here" } : null;
+}
+/// the same for an answer that has the comments: without it when it can't be looked up, and { need: "signin" } for a sign-in that ended
+export async function withStop(env, user, owner, out, lapsed) {
+  if (!out.talk || out.can === false && user) return out;
+  const stop = user ? await extras("comments")("who may write", () => stopFor(env, user, owner)) : lapsed ? { need: "signin", say: "Signed out - sign in to Echo Cloud again" } : null;
+  return stop ? { ...out, stop } : out;
 }
 export async function setAge(env, user) {
   await env.DB.prepare("UPDATE users SET age_at = ? WHERE id = ? AND age_at = 0").bind(now(), user.id).run();
@@ -157,7 +176,7 @@ export async function setPublic(env, user, b, gameOf, allow) {
   if (words && row.hidden) return bad("This link was taken down", 403);
   const paused = words ? await suspension(env, user.id) : null;
   if (paused) return bad(suspendedText(paused), 403);
-  const text = await textOf(row, b, b.public === true || row.public === 1 ? (t) => checkWords(env, row.id, t) : null, now(), (g) => knownGame(env, g));
+  const text = await textOf(row, b, b.public === true || row.public === 1 ? (t) => checkWords(env, row.id, t) : null, now(), (g) => knownGame(env, g, row.id));
   if (text.error) return bad(text.error);
   const save = [];
   if (b.talk !== undefined) save.push(env.DB.prepare("UPDATE shares SET talk = ? WHERE id = ?").bind(b.talk ? 1 : 0, row.id));
@@ -169,7 +188,9 @@ export async function setPublic(env, user, b, gameOf, allow) {
     const no = (await mayWrite(env, user)) || (await checkWords(env, row.id, [text.set.title ?? row.title, text.set.about ?? row.about, text.set.game ?? row.game].filter(Boolean).join("\n")));
     if (no) return typeof no === "string" ? bad(no) : no;
     if (!(await allow(env, `public:${user.id}`, 25, DAY))) return bad("That's a lot of clips for one day. Try again tomorrow", 429);
-    save.push(env.DB.prepare("UPDATE shares SET public = 1, public_at = CASE WHEN public_at = 0 THEN ? ELSE public_at END, game = ? WHERE id = ?").bind(now(), text.set.game ?? row.game ?? String(gameOf(row) || "").slice(0, 60), row.id));
+    // nobody typed a game: the folder's name, written the way the other clips of that game have it (onegame.js)
+    const own = row.game ?? String(gameOf(row) || "").slice(0, 60), game = text.set.game ?? ((await knownGame(env, own, row.id)) || own);
+    save.push(env.DB.prepare("UPDATE shares SET public = 1, public_at = CASE WHEN public_at = 0 THEN ? ELSE public_at END, game = ? WHERE id = ?").bind(now(), game, row.id));
   }
   save.push(...textSave(env, row.id, text.set));
   if (save.length) await env.DB.batch(save);
@@ -177,7 +198,6 @@ export async function setPublic(env, user, b, gameOf, allow) {
   const r = await env.DB.prepare("SELECT public, talk, title, about, game, key FROM shares WHERE id = ?").bind(row.id).first();
   return { ok: true, public: r.public === 1, talk: !!r.talk, title: titleOf(r), about: r.about || "", game: r.game ?? gameOf(r) };
 }
-const knownGame = async (env, g) => ((await env.DB.prepare("SELECT game FROM shares WHERE public = 1 AND lower(game) = lower(?) GROUP BY game ORDER BY COUNT(*) DESC LIMIT 1").bind(g).first()) || {}).game || "";
 
 // ----- likes -----
 const clip = (env, id) => env.DB.prepare(`SELECT s.* ${FROM} WHERE s.id = ? AND ${LIVE}`).bind(id, now()).first();
@@ -288,14 +308,14 @@ export async function commentRemove(env, user, cid) {
   return { ok: true };
 }
 /// everything clip.js shows around a clip. user = who asks (null = nobody signed in)
-export async function talk(env, id, user) {
+export async function talk(env, id, user, lapsed = false) {
   const row = await env.DB.prepare("SELECT * FROM shares WHERE id = ? AND kind != 'image' AND (expires = 0 OR expires > ?)").bind(id, now()).first();
   if (!row || row.hidden) return bad("gone", 404);
   const owner = !!user && row.user_id === user.id, pub = isPublic(row);
   const mode = await clipMode(env, row.user_id);
   const out = { public: pub, talk: !!row.talk && mode !== 0, owner, ...(mode === 2 && user && !owner ? { can: await mayComment(env, row.user_id, user.id) } : {}), ...(owner ? { locked: row.public < 0, gate: !!row.gate, title: titleOf(row), about: row.about || "", game: row.game ?? folderGame(row.key), thumb: !!row.thumb, dur: row.dur || 0 } : {}) };
   if (!pub) return out;
-  return { ...out, likes: row.likes, liked: !!user && !!(await env.DB.prepare("SELECT 1 AS x FROM likes WHERE share_id = ? AND user_id = ?").bind(id, user.id).first()),
+  return { ...(await withStop(env, user, row.user_id, out, lapsed)), likes: row.likes, liked: !!user && !!(await env.DB.prepare("SELECT 1 AS x FROM likes WHERE share_id = ? AND user_id = ?").bind(id, user.id).first()),
     comments: out.talk ? await commentList(env, id, user, row.user_id) : [] };
 }
 /// the comments at a clip or a wall, as clip.js / talk.js show them; the writer sees their own taken-down ones
@@ -335,7 +355,7 @@ export async function dropSocial(env, userId) {
       "DELETE FROM likes WHERE user_id = ?1",
       "DELETE FROM comment_likes WHERE user_id = ?1",
       "DELETE FROM blocks WHERE user_id = ?1 OR blocked = ?1",
-      "UPDATE shares SET public = 0 WHERE user_id = ?1 AND public = 1",
+      "UPDATE shares SET public = 0 WHERE user_id = ?1 AND public = 1", ...ALBUM_DROPS,
     ].map((q) => env.DB.prepare(q).bind(userId)),
   ]);
 }

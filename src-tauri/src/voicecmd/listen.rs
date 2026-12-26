@@ -148,7 +148,7 @@ impl Vad {
         }
         if self.silent > HANGOVER {
             let keep = self.last_loud.min(self.active.len());
-            let frames: Vec<Vec<i16>> = self.active.drain(..).collect();
+            let frames: Vec<Vec<i16>> = std::mem::take(&mut self.active);
             let voiced = self.voiced;
             self.silent = 0;
             self.last_loud = 0;

@@ -3,6 +3,7 @@
 // echoWrite(call, path, body) asks for the age when the server wants to know it, then does it again.
 // echoTell(button, text) says next to a button why its press didn't work, and goes away by itself.
 // echoSignedOut() forgets a session the server no longer knows and opens the sign-in page.
+// The press at the end of the file: every button of these pages gives a little and springs back, like in Echo.
 // echoMenu(button) -> the "more" menu of a clip, a profile, a comment or a link: everything that isn't one of the few
 // buttons in view lives there, always in the same order (the thing itself, yours, report and block, moderation).
 (() => {
@@ -80,12 +81,12 @@
 .mb__menu p{margin:0;padding:4px 12px 8px;font-size:14px;line-height:1.4;color:#a0a0ab;overflow-wrap:anywhere}.mb__menu p b{color:#efefef;font-weight:500}.mb__menu p .bad{color:#ff8b84}
 .mb__menu :is(a,button){display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:0 12px;border:0;border-radius:10px;background:transparent;transition:background-color .15s ease,color .15s ease;color:#efefef;font:inherit;font-size:15px;text-align:left;text-decoration:none!important;cursor:pointer}
 .mb__menu :is(a,button) svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:#a0a0ab;transition:color .15s ease}.mb__menu :is(a,button):hover svg{color:#d4d4d8}
-.mb__menu [aria-checked] i{margin-left:auto;width:32px;height:18px;border-radius:10px;background:#ffffff26;position:relative;flex:none}.mb__menu [aria-checked] i::after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#efefef;transition:transform .15s}
-.mb__menu [aria-checked="true"] i{background:#6a4cf5}.mb__menu [aria-checked="true"] i::after{transform:translateX(14px)}
+.mb__menu [aria-checked] i{margin-left:auto;width:40px;height:22px;border-radius:6px;background:#ffffff1a;position:relative;flex:none;transition:background-color .15s}.mb__menu [aria-checked] i::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:3px;background:#a3a3a3;transition:transform .15s ease-out,background-color .15s}
+.mb__menu [aria-checked="false"]:hover i{background:#ffffff24}.mb__menu [aria-checked="true"] i{background:var(--p-accent,#7c5cff)}.mb__menu [aria-checked="true"] i::after{transform:translateX(18px);background:#fff}
 .mb__menu :is(a,button):hover,.mb__menu :is(a,button):focus-visible{background:#ffffff0f;outline:none}.mb__menu .danger,.mb__menu .danger svg{color:#ff8b84}
 .mb__menu :is(a,button):disabled{opacity:.5;cursor:default}
 .mb :focus-visible{outline:2px solid #a996ff;outline-offset:2px}
-@media(prefers-reduced-motion:reduce){.mb__menu [aria-checked] i::after,.mb__menu :is(a,button),.mb__menu svg,.mb__btn{transition:none}}`;
+@media(prefers-reduced-motion:reduce){.mb__menu [aria-checked] i,.mb__menu [aria-checked] i::after,.mb__menu :is(a,button),.mb__menu svg,.mb__btn{transition:none}}`;
   // the styles go in at once, so a "more" button drawn by a page looks right before its menu is made
   if (!document.getElementById("mb-css")) { const st = document.createElement("style"); st.id = "mb-css"; st.textContent = MCSS; document.head.append(st); }
   const DOTS = '<svg viewBox="0 0 24 24" aria-hidden="true" style="stroke-width:3"><path d="M5 12h.1 M12 12h.1 M19 12h.1"/></svg>';
@@ -156,4 +157,24 @@
     draw();
     return btn._menu;
   };
+})();
+
+// ----- the press: a button goes down to 95 % under the finger and springs back when it's let go, as in Echo
+// (prototype-native/ui/community_clip.slint, Pill). The start page's own buttons have their own movement. -----
+(() => {
+  const WHICH = ":is(.btn, .cl-btn, .fbtn, .cz-b, .mb__btn, .ask button, .talk button):not([class*='btn--'], [disabled], header *, .ep *)";
+  const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "off";
+  let down = null;
+  const back = () => {
+    if (!down) return;
+    const { el, move } = down;
+    down = null;
+    el.animate({ scale: [0.95, 1] }, { duration: 260, easing: "cubic-bezier(.34, 1.7, .64, 1)" });
+    move.cancel();
+  };
+  const press = (el) => { back(); if (el.animate && !still()) down = { el, move: el.animate({ scale: [1, 0.95] }, { duration: 90, easing: "ease-out", fill: "forwards" }) }; };
+  addEventListener("pointerdown", (e) => { const el = e.button === 0 && e.target.closest && e.target.closest(WHICH); if (el) press(el); }, { passive: true });
+  for (const k of ["pointerup", "pointercancel", "blur"]) addEventListener(k, back);
+  // pressed with Enter or the space bar: there is no pointer, so both halves come with the click
+  addEventListener("click", (e) => { const el = e.detail === 0 && e.isTrusted && e.target.closest && e.target.closest(WHICH); if (el) { press(el); back(); } });
 })();

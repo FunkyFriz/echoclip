@@ -38,8 +38,6 @@ fn fmt_mb(mb: f64) -> String {
 thread_local! {
     /// clips being copied right now (Echo's `sizing`: a 2nd start used to fight the 1st one)
     static SIZING: std::cell::RefCell<std::collections::HashSet<PathBuf>> = Default::default();
-    /// Home's "Share a clip" step is written once per run, not on every click
-    static COPIED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 fn sizing_end(p: &Path) {
@@ -62,10 +60,6 @@ pub fn copy_clip_ui(a: &AppWindow, path: PathBuf, thumbs: PathBuf, key: &str) {
     if SIZING.with(|s| s.borrow().contains(&path)) {
         toast(a, "This clip is already being copied - one moment");
         return;
-    }
-    // Home's Get started "Share a clip" counts a copy as done (Echo's echo_copied)
-    if !COPIED.with(|c| c.replace(true)) {
-        crate::lib_fx::ui_set("gs_copied", serde_json::json!(true));
     }
     let mb = size_mb(key);
     SIZING.with(|s| s.borrow_mut().insert(path.clone()));
@@ -218,7 +212,7 @@ pub fn shrink(ff: &Path, src: &Path, thumbs: &Path, target_mb: f64, progress: &d
     let _ = std::fs::remove_file(&sig_file);
     let dur = probe_len(src).or_else(|| crate::pl_media::duration(ff, src)).ok_or("could not read the clip length")?;
     let (_, h, audio, _) = crate::edrender::probe(ff, src);
-    let mk = || crate::edrender::hidden_cmd(ff);
+    let mk = || crate::edrender::long_cmd(ff);
     fit_to_size(&mk, src, &echo_core::recorder::shrink_tmp(&out), &out, limit, dur, h.max(2), audio, &FIT_ENCS, &|_| None, fit, progress).map_err(|e| {
         let mut c = e.chars();
         c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
@@ -370,7 +364,6 @@ pub fn fill_menu(a: &AppWindow) {
     c.set_free(f("free").into());
     c.set_basic(f("basic").into());
     c.set_nitro(f("nitro").into());
-    c.set_custom(f("custom").into());
     // the numbers too, for the "· fits" hints and the Custom box
     c.set_free_mb(size_mb("free") as f32);
     c.set_basic_mb(size_mb("basic") as f32);
@@ -435,13 +428,14 @@ pub fn wire(a: &AppWindow) {
 }
 
 // ---------- before a share link (link_gate.rs decides) ----------
-/// runs `go` when a link can be made now; otherwise a box first (or only the box)
-pub fn link_gate(a: &AppWindow, go: impl FnOnce(&AppWindow) + 'static) {
+/// runs `go` when a link can be made now; otherwise a box first (or only the box). `clip` waits for the sign-in
+pub fn link_gate(a: &AppWindow, clip: PathBuf, go: impl FnOnce(&AppWindow) + 'static) {
     let providers: Vec<String> = crate::rec_core::rec().map(|r| r.settings().cloud_accounts.into_iter().map(|x| x.provider).collect()).unwrap_or_default();
     match crate::link_gate::decide(&providers, !crate::lib_fx::ui_get("ownlink_ok").is_null()) {
         crate::link_gate::Gate::Go => go(a),
-        crate::link_gate::Gate::NoCloud => crate::ask(a, "Sign in to make share links", "Share links need Echo Cloud or a cloud of your own, and you aren't signed in to either. Echo Cloud is free.", &[("Cancel", "", ""), ("Sign in", "in", "primary")], None, "in", |a, v, _| {
+        crate::link_gate::Gate::NoCloud => crate::ask(a, "Sign in to make share links", "Share links need Echo Cloud or a cloud of your own, and you aren't signed in to either. Echo Cloud is free.", &[("Cancel", "", ""), ("Sign in", "in", "primary")], None, "in", move |a, v, _| {
             if v == "in" {
+                crate::link_gate::remember(clip);
                 crate::cloud::open_settings(a)
             }
         }),
@@ -453,6 +447,7 @@ pub fn link_gate(a: &AppWindow, go: impl FnOnce(&AppWindow) + 'static) {
                     crate::lib_fx::ui_set("ownlink_ok", serde_json::json!(true));
                     go(a)
                 } else if v == "in" {
+                    crate::link_gate::remember(clip);
                     crate::cloud::open_settings(a)
                 }
             });
@@ -643,6 +638,7 @@ pub mod home {
     use crate::community::acts::{parse, Act};
     use crate::community::pages::{View, What};
     use crate::community::state::{with, FRONT, ME};
+    use crate::community::hold::{self, Next};
     use crate::community::{draw, feed, mode, pics};
     use crate::{AppWindow, Co};
     use slint::{ComponentHandle, VecModel};
@@ -662,8 +658,9 @@ pub mod home {
     pub fn wire(a: &AppWindow) {
         crate::home_inbox::clip::wire(a);
         crate::lib_profile_look::card::wire(a);
-        crate::lib_profile_look::wall::wire(a);
+        { crate::lib_profile_look::wall::wire(a); crate::lib_profile_look::team::wire(a); }
         super::post::wire(a);
+        crate::pl_actions::gamepick::wire(a); crate::cloud_live::invites::wire(a);
         crate::home_inbox::choice::wire(a);
         let g = a.global::<Co>();
         g.set_pics(pics::places().into());
@@ -751,7 +748,7 @@ pub mod home {
     fn beat(a: &AppWindow) {
         changed(a);
         if a.window().is_visible() && !a.window().is_minimized() { pics::wake(); } // a person's page has faces without Community too
-        crate::home_inbox::choice::beat(a);
+        crate::home_inbox::choice::beat(a); crate::cloud_live::invites::beat(a);
         if !with(|s| s.on) {
             return;
         }
@@ -770,10 +767,7 @@ pub mod home {
             if with(|s| s.asked.is_none()) && a.window().is_visible() && !a.window().is_minimized() {
                 ask(a);
             }
-            if !with(|s| s.stack.is_empty()) {
-                close(a);
-            }
-            return;
+            return close(a);
         }
         crate::home_inbox::clip::beat(a);
         a.global::<Co>().set_live(!a.global::<Co>().get_page().is_empty() && crate::hover_vid::may_play(a) && a.global::<crate::T>().get_motion());
@@ -793,13 +787,13 @@ pub mod home {
 
     fn ask(a: &AppWindow) {
         with(|s| s.asked = Some(Instant::now()));
-        crate::lib_net::call_ui(a, "GET", "/app/community", String::new(), None, |a, r| {
+        // the daily total of how many use it tells a page that is open from Home (cloud/src/comuse.js)
+        let path = if a.global::<Co>().get_page().is_empty() { "/app/community" } else { "/app/community?open=1" };
+        crate::lib_net::call_ui(a, "GET", path, String::new(), None, |a, r| {
             let f = r.ok().as_ref().and_then(feed::front);
             with(|s| {
                 s.came(FRONT, f.is_some());
-                if let Some(f) = f {
-                    s.front = Some(f);
-                }
+                s.front = f.or(s.front.take());
             });
             if with(|s| !s.failed(FRONT)) { pics::again() }
             refresh(a);
@@ -842,6 +836,7 @@ pub mod home {
         // from my picture in the top bar, over the Library or Settings: these pages are part of Home
         if a.get_view() != "home" && matches!(x, Act::Open(_) | Act::Person(_) | Act::Me | Act::Clip(_)) {
             close(a);
+            with(|s| s.let_go());
             a.invoke_page("Home".into());
         }
         match x {
@@ -856,9 +851,9 @@ pub mod home {
                 crate::lib_fx::ui_set("community_fold", g.get_folded().into());
             }
             Act::Tab(t) => {
-                with(|s| if let Some(o) = s.stack.last_mut() { o.tab = t.min(1) });
+                with(|s| if let Some(o) = s.stack.last_mut() { o.tab = t.min(3) });
                 load(a, false);
-                refresh(a);
+                hold(a, Next::Tab);
             }
             Act::Find(q) => {
                 if with(|s| s.is_open(|w| *w == What::Games)) {
@@ -889,6 +884,7 @@ pub mod home {
                 }
             }
             Act::Links => crate::web_hand::open("/links"),
+            Act::Invite => crate::web_hand::open("/invite"),
             Act::Account => crate::cloud::open_settings_at(a, "cloud"),
             Act::SignOut => a.global::<crate::S>().invoke_act("ecsignout".into()),
             Act::Follow(h) => follow(a, h),
@@ -926,7 +922,7 @@ pub mod home {
             g.set_jump(g.get_jump() + 1);
             return;
         }
-        let y = g.get_at();
+        let y = hold::depth(g.get_at());
         let mem = with(|s| {
             s.push(what, y, fresh);
             s.mem.save()
@@ -936,18 +932,26 @@ pub mod home {
     }
 
     /// the page on top of the stack, from its beginning or from where it was left
-    fn show(a: &AppWindow, y: f32) {
+    pub fn show(a: &AppWindow, y: f32) {
+        load(a, false);
+        hold(a, Next::Page(y));
+    }
+    /// opens it as soon as its clips are here (hold.rs), at once when they already are
+    fn hold(a: &AppWindow, next: Next) {
+        let (nth, w) = (hold::begin(next), a.as_weak());
+        if with(|s| s.waits()) { a.global::<Co>().set_row(with(|s| s.row()).into()) } else { return come(a) }
+        slint::Timer::single_shot(hold::AT_MOST, move || if let Some(a) = w.upgrade().filter(|_| hold::is(nth)) { come(&a) });
+    }
+    fn come(a: &AppWindow) {
+        let Some(Next::Page(y)) = hold::end() else { return refresh(a) };
         pics::turn();
         draw::with(|d| d.view = None);
-        let row = with(|s| {
-            s.stack.last().map(|o| (s.row(), format!("{:?}", o.what)))
-        });
+        let row = with(|s| s.stack.last().map(|o| (s.row(), format!("{:?}", o.what))));
         let Some((row, page)) = row else { return close(a) };
         let g = a.global::<Co>();
         g.set_row(row.into());
         g.set_page(page.into());
         g.set_go_to(y);
-        load(a, false);
         let what = with(|s| s.stack.last().map(|o| o.what.clone()));
         if !matches!(what, Some(What::Clip(_))) {
             crate::home_inbox::clip::stop(a);
@@ -970,7 +974,7 @@ pub mod home {
         crate::cloud::open_settings_at(a, "profile");
     }
 
-    /// back to the own Home
+    /// back to the own Home, or away from it (then `State::come_back` has the page for the next time)
     pub fn close(a: &AppWindow) {
         let g = a.global::<Co>();
         if g.get_page().is_empty() && with(|s| s.stack.is_empty()) {
@@ -979,13 +983,15 @@ pub mod home {
         if with(|s| s.is_open(|w| matches!(w, What::Person(_)))) {
             crate::lib_profile::page::close(a);
         }
+        let y = hold::depth(g.get_at());
+        hold::end();
         let mem = with(|s| {
-            s.leave(g.get_at());
-            s.stack.clear();
+            s.shut(y, a.get_view() != "home" && mode::wants("co_stay"));
             s.mem.save()
         });
         crate::lib_fx::ui_set("community", mem);
         draw::with(|d| d.clear());
+        if with(|s| s.on) { side(a) } // the games opened most climb now, with nothing under the mouse
         crate::home_inbox::clip::stop(a);
         pics::turn();
         g.set_page("".into());
@@ -1018,6 +1024,7 @@ pub mod home {
         // pressed so soon after leaving for Settings that the page wasn't closed yet: it's emptied already, so it's shown anew
         if a.get_view() != "home" {
             close(a);
+            with(|s| s.let_go());
         }
         let open = g.get_page();
         a.set_view("home".into());
@@ -1059,14 +1066,15 @@ pub mod home {
             return;
         }
         side(a);
-        page(a);
+        if !hold::on() { page(a) } else if !with(|s| s.waits()) { come(a) }
     }
     fn side(a: &AppWindow) {
         let bell = with(|s| draw::with(|d| draw::side(s, d)));
         let g = a.global::<Co>();
         g.set_bell(bell);
         g.set_signed(!token().is_empty());
-        g.set_me(with(|s| s.mine.as_ref().and_then(|m| m.me.as_ref()).map(draw::by)).unwrap_or_default());
+        with(|s| s.mine.as_ref().map(|m| m.team.clone())).into_iter().for_each(|(l, n)| crate::lib_profile_look::team::role(a, &l, n));
+        crate::cloud_live::invites::show(a); g.set_me(with(|s| s.mine.as_ref().and_then(|m| m.me.as_ref()).map(draw::by)).unwrap_or_default());
     }
 
     fn page(a: &AppWindow) {
@@ -1075,10 +1083,7 @@ pub mod home {
         let own = crate::LIB.with(|l| l.borrow().clone()).map(|l| l.game_names()).unwrap_or_default();
         let Some((v, state)) = with(|s| s.view(signed, &own)) else { return };
         g.set_state(state.into());
-        with(|s| {
-            g.set_can_back(s.stack.len() > 1);
-            g.set_busy(s.busy.is_some());
-        });
+        with(|s| g.set_busy(s.busy.is_some()));
         g.set_more(v.more);
         if state == "clip" {
             crate::home_inbox::clip::draw(a);
@@ -1086,21 +1091,21 @@ pub mod home {
         if draw::with(|d| d.view.as_ref() == Some(&v)) {
             return;
         }
-        head(&g, &v);
+        head(&g, &v, state == "clip" || state == "loading");
         with(|s| draw::with(|d| draw::body(s, d, &v)));
         draw::with(|d| d.view = Some(v));
     }
 
-    fn head(g: &Co, v: &View) {
+    fn head(g: &Co, v: &View, clip: bool) {
         g.set_title(v.title.clone().into());
         g.set_sub(v.sub.clone().into());
         g.set_up(v.up.clone().into());
         g.set_up_do(v.up_do.clone().into());
         g.set_tabs(Rc::new(VecModel::from(v.tabs.iter().map(|t| t.into()).collect::<Vec<slint::SharedString>>())).into());
         g.set_tab(v.tab as i32);
-        g.set_back_pic(pics::at(&v.back, 480, 26.0));
         g.set_games_only(v.games_only);
         let b = v.game.clone().unwrap_or_default();
+        g.set_back_pic(if v.game.is_some() { pics::sheet(&b.icon, true) } else { pics::back(&v.back, if clip { 900 } else { 560 }) });
         g.set_banner(v.game.is_some());
         g.set_game(draw::tile(&b, 960));
         g.set_game_sub(v.game_sub.clone().into());
@@ -1364,7 +1369,11 @@ pub mod post {
         let here = c.cloud.is_none() && !l.in_cloud(idx);
         let days = crate::cloud::cfg().link_days;
         let hist = (l.thumbs_dir.clone(), rel.clone());
+        // this box shows it: no second one for the same upload
+        let (key, own) = (rel.to_lowercase(), rel.clone());
+        crate::cloud::LINKING.with(|s| s.borrow_mut().insert(key.clone()));
         let id = crate::cloud::job(a, "Posting your clip…", Some(rel.to_lowercase()), move |p| if here { r.upload_and_link(&path, None, p) } else { r.cloud_link(&rel, None, p) }, move |a, res| {
+            crate::cloud::LINKING.with(|s| s.borrow_mut().remove(&key));
             match res {
                 Ok(url) => {
                     crate::cleanup::link_made(&hist.0, &hist.1, &url, days, here);
@@ -1378,7 +1387,7 @@ pub mod post {
             crate::cloud::links_changed(a);
         });
         if here {
-            crate::cloud::cancel_upload_btn(id);
+            crate::cloud::cancel_upload_btn(id, own);
         }
     }
 

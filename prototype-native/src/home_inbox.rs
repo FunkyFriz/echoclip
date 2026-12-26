@@ -11,8 +11,11 @@
 //! dropped, so the list stays small. The first start with this Home marks everything older than a day as seen.
 //! A clip becomes seen by Keep, Delete, Next / → or by sending / editing / playing it.
 
+#[path = "home_later.rs"]
+pub mod later;
+
 use crate::library::{self, Clip, LibModel};
-use crate::{AppWindow, HomeState};
+use crate::{AppWindow, HomeState, Play};
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -64,7 +67,7 @@ thread_local! {
 }
 
 /// clips that arrive while you aren't paging: Home goes to the newest one
-const PAGING_QUIET: std::time::Duration = std::time::Duration::from_secs(60);
+pub const PAGING_QUIET: std::time::Duration = std::time::Duration::from_secs(60);
 
 fn secs(t: SystemTime) -> u64 {
     t.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
@@ -244,6 +247,7 @@ pub fn current(lib: &LibModel) -> Option<usize> {
 pub fn fill(a: &AppWindow, lib: &Rc<LibModel>, refill: Rc<dyn Fn()>) {
     // a slow Home (it felt laggy the first time after a while) shows in the log with where the time went
     let t0 = std::time::Instant::now();
+    later::fills(refill);
     //: the clips folder changed (Settings) -> its own seen state; this run's list starts over
     let root = lib.root().to_string_lossy().to_string();
     if ROOT.with(|r| *r.borrow() != root) {
@@ -266,7 +270,8 @@ pub fn fill(a: &AppWindow, lib: &Rc<LibModel>, refill: Rc<dyn Fn()>) {
         // new clips arrived (saved while Echo sat in the back): start at the newest one - was: the pager stayed
         // on the first one that came in ("3 of 3" = the oldest). Not while you are paging.
         let quiet = LAST_ACT.with(|t| t.get().is_none_or(|t| t.elapsed() > PAGING_QUIET));
-        let arrived = new_mode && quiet && keys.iter().any(|k| !prev_keys.contains(k));
+        let came = new_mode && keys.iter().any(|k| !prev_keys.contains(k));
+        let arrived = new_mode && later::now(came, !quiet || a.global::<Play>().get_inline_active());
         if ran_out || arrived {
             CUR.with(|c| c.borrow_mut().clear());
             CUR_POS.with(|p| p.set(0));
@@ -309,7 +314,7 @@ pub fn fill(a: &AppWindow, lib: &Rc<LibModel>, refill: Rc<dyn Fn()>) {
     h.set_dots(ModelRc::new(VecModel::from(dots)));
     let t1 = t0.elapsed();
     if let Some(i) = current(lib) {
-        details(a, lib, i, refill);
+        details(a, lib, i);
     }
     let t2 = t0.elapsed();
     shelves(a, lib);
@@ -322,13 +327,19 @@ pub fn fill(a: &AppWindow, lib: &Rc<LibModel>, refill: Rc<dyn Fn()>) {
     }
 }
 
-fn details(a: &AppWindow, lib: &LibModel, idx: usize, refill: Rc<dyn Fn()>) {
+/// another video took this clip's place (Replace): its length, size and format are asked again. Home kept showing the old ones
+pub fn new_file(path: &std::path::Path) {
+    DET.with(|d| d.borrow_mut().remove(path));
+    later::fill();
+}
+
+fn details(a: &AppWindow, lib: &LibModel, idx: usize) {
     let c = lib.clip(idx);
     let h = a.global::<HomeState>();
     let probe = DET.with(|d| d.borrow().get(&c.path).cloned());
     let local = c.cloud.is_none() || c.path.exists();
     if probe.is_none() && local {
-        start_probe(c.path.clone(), refill);
+        start_probe(c.path.clone());
     }
     let waiting = probe.is_none() && local;
     let p = probe.flatten();
@@ -393,11 +404,10 @@ fn codec_text(c: &str) -> String {
     }
 }
 
-fn start_probe(path: PathBuf, refill: Rc<dyn Fn()>) {
+fn start_probe(path: PathBuf) {
     if !PROBING.with(|p| p.borrow_mut().insert(path.clone())) {
         return;
     }
-    REFILL.with(|r| *r.borrow_mut() = Some(refill));
     std::thread::spawn(move || {
         // looked up here, not on the UI thread: the first lookup runs 'ffmpeg -version' (200-300 ms on Home's first fill)
         let Some(ff) = crate::sheets::ffmpeg() else {
@@ -435,16 +445,9 @@ fn start_probe(path: PathBuf, refill: Rc<dyn Fn()>) {
             DET.with(|d| d.borrow_mut().insert(path.clone(), found));
             PROBING.with(|p| p.borrow_mut().remove(&path));
             // fill Home again (the details show up); only if Home still shows this clip is not checked: a refill is cheap
-            if let Some(f) = REFILL.with(|r| r.borrow().clone()) {
-                f();
-            }
+            later::fill();
         });
     });
-}
-
-thread_local! {
-    /// fills Home again after a probe (set by the last fill that started one)
-    static REFILL: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
 }
 
 /// "Your games": every top folder with clips (the library's FOLDERS list), the most recently played first, each with
@@ -666,15 +669,16 @@ pub fn open_shelf(a: &AppWindow, id: &str) {
 /// The window side of an open clip: its player, asking for it and its comments, and everything that is pressed on its page.
 pub mod clip {
     use crate::copy::home::{refresh, sign_in, swap, token, SITE};
-    use crate::community::clip::{self, chat, clock, full, parse, Press};
+    use crate::community::clip::{self, chat, clock, door, full, parse, Press, Stop};
     use crate::community::play::{Do, Now, Player};
     use crate::community::state::{with, CLIP};
     use crate::community::turns::{self, After};
-    use crate::community::{clip_draw, draw};
+    use crate::community::{clip_draw, draw, onscreen};
+    use crate::hover_vid::shown;
     use crate::i18n::tr;
     use crate::{AppWindow, Cc, CcSaid, CcSide, Play};
     use serde_json::{json, Value};
-    use slint::{ComponentHandle, Image, Model, VecModel};
+    use slint::{ComponentHandle, Model, VecModel};
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
     use std::time::Instant;
@@ -729,10 +733,16 @@ pub mod clip {
             }
         });
         let w = a.as_weak();
-        g.on_wide(move |px| {
+        g.on_wide(move |px, round| {
             if let Some(a) = w.upgrade() {
-                go(Do::Wide((px * a.window().scale_factor()) as u32));
+                let real = a.window().scale_factor();
+                go(Do::Wide((px * real) as u32, (round * real) as u32));
+                go(Do::Screen(crate::hdr_home::screen_hz(&a)));
             }
+        });
+        g.on_sight(|on| {
+            SIGHT.set(on);
+            go(Do::Sight(on));
         });
     }
 
@@ -749,7 +759,7 @@ pub mod clip {
         });
         let g = a.global::<Cc>();
         g.set_has_frame(false);
-        g.set_frame(Image::default());
+        shown::clear(a, onscreen::Place::Page);
         for f in [Cc::set_paused, Cc::set_ended, Cc::set_failed, Cc::set_held, Cc::set_has_next, Cc::set_sending] {
             f(&g, false);
         }
@@ -770,16 +780,25 @@ pub mod clip {
         g.set_answer("".into());
         SAID.with(|s| s.set_vec(vec![]));
         SLEPT.set(None);
-        begin(a, gen, 0.0);
+        // back from the Library or Settings: it stands where it was
+        let from = with(|s| s.left_at.take()).filter(|l| l.0 == id).map(|l| l.1);
+        begin(a, gen, from.unwrap_or(0.0));
+        if from.is_some() { go(Do::Pause(true)) }
         load(a);
     }
+
+    thread_local!(static SIGHT: std::cell::Cell<bool> = const { std::cell::Cell::new(true) });
 
     fn begin(a: &AppWindow, gen: u64, from: f64) {
         let w = a.as_weak();
         let p = Player::start(move || {
             let _ = w.upgrade_in_event_loop(move |a| frame(&a, gen));
         });
+        crate::uistall::mark("a Community clip opened");
+        onscreen::begins();
         let (id, speed) = with(|s| (s.watch.id.clone(), s.watch.speed()));
+        p.go(Do::Sight(SIGHT.get()));
+        p.go(Do::Screen(crate::hdr_home::screen_hz(a)));
         p.go(Do::Volume(volume(a)));
         p.go(Do::Speed(speed));
         p.go(Do::From(from));
@@ -792,23 +811,22 @@ pub mod clip {
         let Some(p) = ON.with(|p| p.borrow_mut().take()) else { return };
         SLEPT.set(Some(p.take().1.at));
         if let Some(a) = crate::UI.with(|u| u.borrow().as_ref().and_then(|w| w.upgrade())) {
-            let g = a.global::<Cc>();
-            g.set_has_frame(false);
-            g.set_frame(Image::default());
+            a.global::<Cc>().set_has_frame(false);
+            shown::clear(&a, onscreen::Place::Page);
         }
     }
 
     pub fn stop(a: &AppWindow) {
-        if ON.with(|p| p.borrow_mut().take()).is_none() & SLEPT.take().is_none() {
-            return;
-        }
+        let at = ON.with(|p| p.borrow_mut().take()).map(|p| p.take().1).map(|n| if n.end { 0.0 } else { n.at });
+        let Some(at) = at.or(SLEPT.take()) else { return };
+        if a.get_view() != "home" { with(|s| s.left_at = Some((s.watch.id.clone(), at))) }
         GEN.with(|g| g.set(g.get() + 1));
         let g = a.global::<Cc>();
         if g.get_full() {
             screen(a, false);
         }
         g.set_has_frame(false);
-        g.set_frame(Image::default());
+        shown::clear(a, onscreen::Place::Page);
         with(|s| {
             s.watch.open("");
             // a new round: a clip may come up again the next time somebody watches
@@ -843,9 +861,10 @@ pub mod clip {
         let Some((pic, now)) = ON.with(|p| p.borrow().as_ref().map(|p| p.take())) else { return };
         let g = a.global::<Cc>();
         if let Some(b) = pic {
-            g.set_frame(Image::from_rgba8(b));
+            shown::put(a, onscreen::Place::Page, b);
             g.set_has_frame(true);
         }
+        if let Some(m) = ON.with(|p| p.borrow().as_ref().map(|p| p.made())) { onscreen::made(&m, !now.paused && !now.wait && !now.end && SIGHT.get()) }
         let Now { at, dur, ahead, paused, wait, end, failed } = now;
         if dur > 0.0 {
             g.set_dur(dur as f32);
@@ -872,7 +891,7 @@ pub mod clip {
                 g.set_next(clip_draw::mini(&n).c);
             }
             g.set_next_in(0.0);
-            g.set_held(a.global::<crate::Po>().get_step() > 0);
+            g.set_held(a.global::<crate::Po>().get_step() > 0 || !crate::community::mode::wants("co_next"));
         }
         g.set_ended(end);
         if with(|s| s.watch.seen(at)) {
@@ -974,9 +993,16 @@ pub mod clip {
             g.set_talk(if c.talk { "on" } else { "off" }.into());
             g.set_talk_on(c.talk);
             g.set_signed(signed);
-            g.set_can_write(signed && c.can);
+            let door = door(signed, c);
+            g.set_door(door.into());
+            g.set_can_write(door.is_empty());
             g.set_likes_first(s.watch.by_likes);
-            g.set_hint(tr(if signed { "Only people the clip's owner follows can comment here." } else { "Sign in to write a comment" }).into());
+            g.set_hint(match (door, &c.stop) {
+                ("signin", _) => tr("Sign in to write a comment"),
+                ("profile", _) => tr("Make a profile to write a comment"),
+                ("said", Stop::Said(s)) => tr(s),
+                _ => tr("Only people the clip's owner follows can comment here."),
+            }.into());
             g.set_count(clip_draw::count(c).into());
             let blocked = s.mine.as_ref().map(|m| m.blocked.clone()).unwrap_or_default();
             SAID.with(|m| draw::sync(m, clip_draw::said(c, signed, &blocked, s.watch.by_likes)));
@@ -1005,9 +1031,10 @@ pub mod clip {
             Press::Replay => {
                 g.set_ended(false);
                 if g.get_failed() {
-                    // it broke off in the middle: on from there
-                    go(Do::From(g.get_at() as f64 * g.get_dur() as f64));
-                    go(Do::Load(format!("{}/s/{id}.mp4", crate::lib_net::ec_api())));
+                    // it broke off in the middle: on from there, with a new player (the old one may never have started)
+                    let at = if g.get_has_frame() { g.get_at() as f64 * g.get_dur() as f64 } else { 0.0 };
+                    g.set_failed(false);
+                    begin(a, GEN.with(|g| g.get()), at);
                 } else {
                     go(Do::Seek(0.0, false));
                     go(Do::Pause(false));
@@ -1022,7 +1049,10 @@ pub mod clip {
             Press::Volume => go(Do::Volume(volume(a))),
             Press::Full => screen(a, !g.get_full()),
             Press::Next => {
-                if let Some(n) = with(|s| clip::next(&s.watch.sides, &s.watch.played).map(|c| c.id.clone())) {
+                // Echo went to the tray while it counted down: the next clip played there for a moment, with its sound
+                if !a.window().is_visible() {
+                    a.global::<Cc>().set_held(true);
+                } else if let Some(n) = with(|s| clip::next(&s.watch.sides, &s.watch.played).map(|c| c.id.clone())) {
                     swap(a, n);
                 }
             }
@@ -1066,7 +1096,8 @@ pub mod clip {
                 draw(a);
             }
             Press::Answer(n) => {
-                if token().is_empty() {
+                g.set_fail("".into());
+                if !g.get_can_write() {
                     return sign_in(a);
                 }
                 let shut = with(|s| {
@@ -1135,6 +1166,13 @@ pub mod clip {
         if still(gen) { crate::copy::home::back(a) } else { crate::copy::home::changed_there(a) }
     }
 
+    /// a moderator did something about clip `id` ("" = a comment under it); off = it isn't on the page any more
+    pub fn moderated(a: &AppWindow, id: &str, off: bool) {
+        if !off { return talk(a) }
+        with(|s| s.lapse());
+        if with(|s| s.watch.id == id) { leave(a, GEN.with(|g| g.get())) }
+    }
+
     /// shown at once; `turns` sends one at a time, and a no takes it back
     fn like(a: &AppWindow, id: String, on: bool) {
         show_like(a, &id, on);
@@ -1166,7 +1204,7 @@ pub mod clip {
     }
     /// a like on a comment, under a clip or on a wall; `show` puts it back, `again` asks for the comments anew
     pub fn send_word(n: i64, on: bool, a: &AppWindow, show: fn(&AppWindow, i64, bool), again: fn(&AppWindow)) {
-        write_then(a, format!("/c/{n}/like"), json!({ "on": on }), move |a, r| match turns::back(&n.to_string(), r.is_ok()) {
+        write_then(a, format!("/c/{n}/like"), json!({ "on": on }), true, move |a, r| match turns::back(&n.to_string(), r.is_ok()) {
             After::Send(on) => send_word(n, on, a, show, again),
             After::Undo(was) => show(a, n, was),
             After::Same => {}
@@ -1185,30 +1223,42 @@ pub mod clip {
             }
             let g = a.global::<Cc>();
             g.set_sending(false);
+            g.set_fail(r.as_ref().err().map(|e| tr(e)).unwrap_or_default().into());
             if r.is_ok() {
-                if parent > 0 {
-                    with(|s| s.watch.answer = 0);
-                    g.set_answer("".into());
-                    g.set_reply("".into());
-                } else {
-                    g.set_draft("".into());
-                }
+                sent(a, Some(parent > 0));
                 crate::focus::back(a);
                 talk(a);
             }
         });
     }
 
+    /// the words are on the page now: their field is empty again, the other one keeps what's in it
+    fn sent(a: &AppWindow, answer: Option<bool>) {
+        let g = a.global::<Cc>();
+        match answer {
+            Some(true) => {
+                with(|s| s.watch.answer = 0);
+                g.set_answer("".into());
+                g.set_reply("".into());
+            }
+            Some(false) => g.set_draft("".into()),
+            None => {}
+        }
+    }
+
     /// asks the server to keep something of mine. What it says no to is shown here; the two questions it may have (a profile, 13 or
     /// older) are asked, and after a yes it goes once more
     fn write(a: &AppWindow, path: String, body: Value, done: impl FnOnce(&AppWindow, Result<Value, String>) + 'static) {
-        write_then(a, path, body, done, |a| {
-            a.global::<Cc>().set_draft("".into());
+        // what was written says so itself, under the words that weren't taken
+        let loud = !path.ends_with("/comment");
+        let answer = clip::is_answer(&body);
+        write_then(a, path, body, loud, done, move |a| {
+            sent(a, answer);
             talk(a);
         });
     }
-    /// `again` = after the yes to a question it went once more and the server took it
-    pub fn write_then(a: &AppWindow, path: String, body: Value, done: impl FnOnce(&AppWindow, Result<Value, String>) + 'static, again: fn(&AppWindow)) {
+    /// `loud` = a no is shown at the bottom of the window; `again` = after the yes to a question it went once more and the server took it
+    pub fn write_then(a: &AppWindow, path: String, body: Value, loud: bool, done: impl FnOnce(&AppWindow, Result<Value, String>) + 'static, again: impl Fn(&AppWindow) + Clone + 'static) {
         let t = token();
         if t.is_empty() {
             done(a, Err(String::new()));
@@ -1223,7 +1273,7 @@ pub mod clip {
                     if v != "ok" {
                         return;
                     }
-                    let (p, b, t) = (p.clone(), b.clone(), t.clone());
+                    let (p, b, t, again) = (p.clone(), b.clone(), t.clone(), again.clone());
                     crate::lib_net::call_ui(a, "POST", "/my/age", t.clone(), Some(json!({})), move |a, r| match r {
                         Ok(_) => crate::lib_net::call_ui(a, "POST", &p, t, Some(b), move |a, r| match r {
                             Ok(_) => again(a),
@@ -1242,7 +1292,7 @@ pub mod clip {
                 });
             }
             r => {
-                if let Err(e) = &r {
+                if let (Err(e), true) = (&r, loud) {
                     crate::toast(a, tr(e));
                 }
                 done(a, r);
@@ -1255,7 +1305,7 @@ pub mod clip {
 /// "Do you want Community in Echo?" over Home, once, for people who had Echo before it. community/choice.rs decides when.
 pub mod choice {
     use crate::community::{choice, mode};
-    use crate::{AppWindow, Ch, Dlg, Ed, Play, Po, Su, Tidy, Tour, Upd};
+    use crate::{AppWindow, Ch, Dlg, DropG, Ecm, Ed, Play, Po, Shots, Su, Tour, Upd, S};
     use slint::ComponentHandle;
     use std::cell::Cell;
 
@@ -1263,29 +1313,46 @@ pub mod choice {
         static CALM: Cell<u32> = const { Cell::new(0) };
         /// what the open setup knew about it
         static OFFERED: Cell<bool> = const { Cell::new(false) };
+        /// and how many games its Auto-clips step has (Valorant comes with the server's answer)
+        static GAMES: Cell<usize> = const { Cell::new(0) };
+        /// "What's new" had its turn at this start
+        static NEWS: Cell<bool> = const { Cell::new(false) };
+    }
+    pub fn after_news() {
+        NEWS.with(|n| n.set(true));
     }
 
     pub fn wire(a: &AppWindow) {
         let w = a.as_weak();
         a.global::<Ch>().on_done(move |yes| {
             let Some(a) = w.upgrade() else { return };
+            // a yes that can't be written leaves the window open, so the click isn't lost (a no is what Echo does anyway)
+            if let (Err(e), true) = (keep(yes), yes) {
+                crate::edui::elog(format!("community: the answer couldn't be saved: {e}"));
+                return crate::toast(&a, crate::i18n::tr("Couldn't save that. Try again in a moment."));
+            }
             a.global::<Ch>().set_open(false);
-            keep(yes);
             super::super::copy::home::changed(&a);
             crate::cloud::redraw();
             crate::focus::back(&a);
         });
     }
 
-    fn keep(yes: bool) {
-        if let Some(st) = crate::setup::store() {
-            let _ = st.borrow_mut().write(&[("community", yes.into())]);
-        }
+    fn keep(yes: bool) -> Result<(), String> {
+        let Some(st) = crate::setup::store() else { return Err(String::new()) };
+        st.borrow_mut().write(&[("community", yes.into())])?;
+        // the recorder writes the same file: a save of its own in the same moment could have put the old one back
+        slint::Timer::single_shot(std::time::Duration::from_secs(2), move || {
+            if !mode::chosen(crate::library::echo_settings().as_ref()) {
+                let _ = st.borrow_mut().write(&[("community", yes.into())]);
+            }
+        });
+        Ok(())
     }
     /// the setup is done or was skipped: its step counts as an answer, so the question never comes on top of it
     pub fn setup_done() {
         if mode::offered() && !mode::chosen(crate::library::echo_settings().as_ref()) {
-            keep(false);
+            let _ = keep(false);
         }
     }
 
@@ -1300,7 +1367,9 @@ pub mod choice {
             game: !a.get_rec_game().is_empty(),
             playing: open && !play.get_paused(),
             other: su.get_open() || su.get_pick_open() || a.global::<Tour>().get_step() >= 0 || upd.get_on() && upd.get_btn() == "Got it"
-                || a.global::<Dlg>().get_open() || a.global::<Ed>().get_open() || a.global::<Tidy>().get_open() || a.global::<Po>().get_step() > 0 || open && !play.get_inline(),
+                || a.global::<Dlg>().get_open() || a.global::<Ed>().get_open() || a.global::<Po>().get_step() > 0
+                || open && (!play.get_inline() || play.get_full()) || !NEWS.with(|n| n.get()) || a.global::<S>().get_listening() || a.global::<Ecm>().get_open()
+                || a.global::<Shots>().get_view_open() || a.global::<DropG>().get_on() || crate::over::any_menu(a),
         }
     }
 
@@ -1308,8 +1377,12 @@ pub mod choice {
     pub fn beat(a: &AppWindow) {
         let offered = mode::offered();
         // the server's answer came while the setup is open: its step comes too
-        if a.global::<Su>().get_open() && OFFERED.with(|o| o.replace(offered)) != offered {
-            crate::setup::redraw();
+        if a.global::<Su>().get_open() {
+            let games = crate::autopick::offered().count();
+            let (o, g) = (OFFERED.with(|o| o.replace(offered)) != offered, GAMES.with(|g| g.replace(games)) != games);
+            if o || g {
+                crate::setup::redraw();
+            }
         }
         if !offered || a.global::<Ch>().get_open() {
             return;

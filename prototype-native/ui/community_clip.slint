@@ -1,11 +1,14 @@
 // A clip on the Community pages: its player, what it's called and whose it is, the comments, and other clips next to it.
 // src/community/clip.rs decides, src/community/play.rs plays it. Its name, person and lists are in Cc, filled by copy.rs.
-import { T, Icon, Ic, Btn, MenuRow, TipArea } from "theme.slint";
+import { EdgeLight } from "edgelight.slint";
+import { T, MenuIn, Closing, Twice, Icon, Ic, Btn, MenuRow, TipArea } from "theme.slint";
 import { EmoOver } from "emoji.slint";
 import { FeedPlay, Fp } from "feed_play.slint";
 import { MeIc } from "me_icons.slint";
+import { Md } from "mod_box.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { Play } from "player.slint";
+import { Over } from "over.slint";
 import { Around, Co, CoBy, CoClip, CoFace, CoImg, CoName, Under } from "community_parts.slint";
 import { PfBadge, BadgeSpot } from "badge_tip.slint";
 import { CcSaid, CoTalkBox } from "community_talk.slint";
@@ -27,6 +30,7 @@ export global Cc {
     in property <[CcSide]> sides;
     // the player
     in property <image> frame;
+    in-out property <bool> tick;         // flips with each new picture in the same texture
     in property <bool> has-frame;
     in property <float> at;              // 0..1
     in property <float> ahead;
@@ -49,6 +53,8 @@ export global Cc {
     in property <bool> can-write;
     in property <string> hint;           // why there is no field to write in
     in property <bool> signed;
+    in property <string> door;           // see clip::door
+    in property <string> fail;
     in property <string> count;
     in property <[CcSaid]> said;
     in property <string> answer;         // the comment whose answer field is open
@@ -61,7 +67,8 @@ export global Cc {
     // see src/community/clip.rs
     callback act(string, string);
     callback seek(float, bool);          // 0..1, still dragging
-    callback wide(length);               // how wide the picture is
+    callback sight(bool);                // is the player in the window, or scrolled away
+    callback wide(length, length);       // how wide the picture is, and how round its corners are
 }
 
 // the player's keys, the same as on the website: Space or K, the arrows, J and L for 10 s, 0 to 9, M, < and > for the speed
@@ -152,25 +159,21 @@ component Pill inherits Rectangle {
 }
 
 // a menu that hangs under the button it came from, its right edge at `right`
-component Drop inherits Rectangle {
+component Drop inherits MenuIn {
     in property <length> right;
     in property <length> top;
     x: root.right - self.width;
-    y: root.top - (1 - root.here) * 6px;
+    y: root.top + self.dy;
     width: clamp(dl.preferred-width, 230px, 380px);
     height: dl.preferred-height;
     border-radius: T.r-m;
     border-width: 1phx;
     border-color: T.line;
-    background: T.panel;
+    background: T.panel.with-alpha(0.9);
     drop-shadow-blur: 24px;
     drop-shadow-offset-y: 8px;
     drop-shadow-color: #000000a0;
-    // it comes from its button: 6 px down into its place while it fades in
-    property <float> here: 0;
-    init => { self.here = 1; }
-    opacity: self.here;
-    animate here { duration: 130ms; easing: ease-out; enabled: T.motion; }
+    EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
     TouchArea { }
     dl := VerticalLayout { padding: 5px; @children }
 }
@@ -206,17 +209,20 @@ component Bubble inherits Rectangle {
 }
 
 // the speeds to pick from, the same as on the website
-component Speeds inherits Rectangle {
+component Speeds inherits MenuIn {
+    up: true;
     callback picked(float);
+    callback typed(string);
     width: 200px;
     height: spl.preferred-height;
     border-radius: T.r-l;
     border-width: 1phx;
     border-color: #26262c;
-    background: #16161a;
+    background: #16161ae6;
     drop-shadow-blur: 40px;
     drop-shadow-offset-y: 14px;
     drop-shadow-color: #000000aa;
+    EdgeLight { radius: parent.border-radius; panel: #16161a; accent: T.accent; }
     TouchArea { }
     spl := VerticalLayout {
         padding: 6px;
@@ -230,6 +236,34 @@ component Speeds inherits Rectangle {
             Text { x: 32px; height: 100%; text: s + "×"; font-family: "JetBrains Mono"; font-size: T.fs-s; color: Cc.speed == s ? white : #d4d4d8; vertical-alignment: center; }
             if s == 1: Text { x: parent.width - self.width - 10px; height: 100%; text: Tr.t("Normal"); font-size: T.fs-s; color: #a0a0ab; vertical-alignment: center; }
         }
+        Rectangle { height: 9px; Rectangle { height: 1phx; background: #26262c; } }
+        // any other speed, typed: 0.1 to 4 (clip.rs parse drops the rest)
+        Rectangle {
+            height: 30px;
+            sela := Timer { interval: 10ms; running: false; triggered => { self.running = false; oth.select-all(); } }   // after the click put its caret there
+            Text { x: 10px; height: 100%; text: Tr.t("Other"); font-size: T.fs-s; color: #a0a0ab; vertical-alignment: center; }
+            Rectangle {
+                x: parent.width - self.width - 4px;
+                width: 64px;
+                border-radius: T.r-s;
+                border-width: 1phx;
+                border-color: oth.has-focus ? T.accent2 : ota.has-hover ? #ffffff52 : #26262c;
+                ota := TouchArea { mouse-cursor: text; clicked => { oth.focus(); oth.select-all(); } }
+                oth := TextInput {
+                    x: 4px;
+                    width: parent.width - 8px;
+                    single-line: true;
+                    text: Cc.speed + "×";
+                    font-family: "JetBrains Mono";
+                    font-size: T.fs-s;
+                    color: white;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    changed has-focus => { if (self.has-focus) { sela.running = true; } }
+                    accepted => { root.typed(self.text); }
+                }
+            }
+        }
     }
 }
 
@@ -242,14 +276,18 @@ component Screen inherits Rectangle {
     pure function clock(t: float) -> string { floor(t / 60) + ":" + (mod(floor(t), 60) < 10 ? "0" : "") + mod(floor(t), 60) }
     function woke() { root.still = false; rest.running = false; rest.running = true; }
     background: black;
-    clip: true;
+    // no `clip` here: it cut everything out again for each picture of the clip. The pictures come with round corners (play.rs), and what lies
+    // over the whole player has the same ones
     border-radius: root.big ? 0px : 20px;
-    init => { Cc.wide(self.width); }
-    changed width => { Cc.wide(self.width); }
+    // scrolled down to the comments, or under the lower edge of a small window: no pictures are made then
+    property <bool> seen: root.big || (root.absolute-position.y + root.height > 52px && root.absolute-position.y < Over.win-h);
+    changed seen => { Cc.sight(self.seen); }
+    init => { Cc.wide(self.width, self.border-radius); Cc.sight(self.seen); }
+    changed width => { Cc.wide(self.width, self.border-radius); }
     // the bar goes away when the mouse rests, and at once when it leaves the picture
     rest := Timer { interval: 2200ms; running: false; triggered => { self.running = false; root.still = true; } }
     if !Cc.has-frame: CoImg { width: 100%; height: 100%; round: root.border-radius; i: Cc.c.pic; }
-    if Cc.has-frame: Image { width: 100%; height: 100%; source: Cc.frame; image-fit: contain; }
+    if Cc.has-frame: Image { width: parent.width - (Cc.tick ? 0px : 0.01px); height: 100%; source: Cc.frame; image-fit: contain; }
     // everything on the picture lies inside this one, so it knows of the mouse over the buttons too: next to them it lost the mouse
     // there, and the bar went away under it
     ta := TouchArea {
@@ -257,12 +295,15 @@ component Screen inherits Rectangle {
         height: 100%;
         mouse-cursor: root.show ? pointer : MouseCursor.none;
         clicked => { if (root.speeds) { root.speeds = false; } else { Cc.act(Cc.ended ? "replay" : "play", ""); } }
-        double-clicked => { Cc.act("full", ""); }
+        double-clicked => { if (tw.quick) { Cc.act("full", ""); } }
+        pointer-event(e) => { if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) { tw.down(); } }
+        tw := Twice { }
         changed mouse-x => { root.woke(); }
         changed mouse-y => { root.woke(); }
         changed has-hover => { if (!self.has-hover) { root.still = true; } }
         if Cc.wait && !Cc.paused && !Cc.failed: Text { text: Tr.t("Loading…"); font-size: T.fs-m; color: white; }
         if Cc.failed: Rectangle {
+            border-radius: root.border-radius;
             background: #000000b0;
             VerticalLayout {
                 alignment: center;
@@ -272,7 +313,7 @@ component Screen inherits Rectangle {
             }
         }
         // at the end the last picture stays, darker, with Replay in the middle and the next clip in the corner
-        if Cc.ended && !Cc.failed: Rectangle { background: #0a0a0a73; }
+        if Cc.ended && !Cc.failed: Rectangle { border-radius: root.border-radius; background: #0a0a0a73; }
         // the middle button: play while it's paused, Replay at the end
         if !Cc.failed: Rectangle {
             property <bool> on: Cc.ended || (Cc.paused && !seek.pressed);
@@ -294,6 +335,7 @@ component Screen inherits Rectangle {
             y: parent.height - self.height;
             height: 104px;
             opacity: root.show ? 1 : 0;
+            visible: self.opacity > 0.01;   // see-through it was still drawn for each picture, into a layer of its own
             animate opacity { duration: root.show ? 100ms : 250ms; enabled: T.motion; }
             background: @linear-gradient(0deg, #000000cc 0%, #00000000 100%);
             border-bottom-left-radius: root.border-radius;
@@ -411,12 +453,16 @@ component Screen inherits Rectangle {
                 Ctl { icon: Cc.full ? "M9 4v2.5A2.5 2.5 0 0 1 6.5 9H4 M15 4v2.5A2.5 2.5 0 0 0 17.5 9H20 M20 15h-2.5a2.5 2.5 0 0 0-2.5 2.5V20 M4 15h2.5A2.5 2.5 0 0 1 9 17.5V20" : "M4 9V6.5A2.5 2.5 0 0 1 6.5 4H9 M15 4h2.5A2.5 2.5 0 0 1 20 6.5V9 M20 15v2.5a2.5 2.5 0 0 1-2.5 2.5H15 M9 20H6.5A2.5 2.5 0 0 1 4 17.5V15"; tip: Cc.full ? Tr.t("Leave fullscreen") : Tr.t("Fullscreen"); clicked => { Cc.act("full", ""); } }
             }
         }
-        if root.speeds: Speeds { x: parent.width - self.width - 16px; y: max(8px, parent.height - self.height - 72px); picked(s) => { root.speeds = false; Cc.act("speed", s); } }
+        Closing { open: root.speeds; }
+        if root.speeds: Speeds { x: parent.width - self.width - 16px; y: self.dy + max(8px, parent.height - self.height - 72px); picked(s) => { root.speeds = false; Cc.act("speed", s); } typed(t) => { root.speeds = false; Cc.act("speed", t); Co.take-keys += 1; } }
         // the next clip: its picture and name, and a line that fills in 5 s. It waits while the mouse is on it
         if Cc.ended && Cc.has-next && !Cc.failed && !root.speeds: Rectangle {
             x: parent.width - self.width - 16px;
             y: parent.height - self.height - 108px;
-            width: nc.width + (Cc.held ? 0px : 34px);
+            // after the x the card glides to where the x was, the x fades meanwhile (22 Dec 2026: it jumped)
+            property <float> held: Cc.held ? 1 : 0;
+            animate held { duration: 220ms; easing: ease-in-out; enabled: T.motion; }
+            width: nc.width + (1 - self.held) * 34px;
             height: 81px;
             Timer {
                 interval: 100ms;
@@ -438,7 +484,7 @@ component Screen inherits Rectangle {
                     alignment: center;
                     spacing: 1px;
                     Text { text: Tr.t("NEXT"); font-size: T.fs-xs; font-weight: 600 + T.fw; letter-spacing: 1.4px; color: #a3a3a3; }
-                    Text { text: Cc.next.title; font-size: T.fs-l; font-weight: 500 + T.fw; color: white; overflow: elide; }
+                    Text { text: Cc.next.title; font-size: T.fs-l; font-weight: 500 + T.fw; color: white; overflow: elide; EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; wide: parent.width; } }
                     Text { text: Cc.next.by.name; font-size: T.fs-s; color: Cc.next.by.a == transparent ? #d6d6dd : @linear-gradient(90deg, Cc.next.by.a 0%, Cc.next.by.b 50%, Cc.next.by.c 100%); overflow: elide; }
                 }
                 if !Cc.held: Rectangle { x: 0; y: parent.height - 3px; width: parent.width * Cc.next-in; height: 3px; background: T.accent; animate width { duration: 100ms; enabled: T.motion; } }
@@ -449,7 +495,8 @@ component Screen inherits Rectangle {
                 y: 0;
                 width: 28px;
                 height: 28px;
-                visible: !Cc.held;
+                enabled: !Cc.held;
+                opacity: 1 - parent.held;
                 mouse-cursor: pointer;
                 clicked => { Cc.held = true; }
                 Rectangle { border-radius: self.height / 2; background: xt.has-hover ? #262626 : #141414e6; }
@@ -465,6 +512,8 @@ component Screen inherits Rectangle {
 // a clip in the list at the side
 component Mini inherits Rectangle {
     in property <CcMini> m;
+    // what the mouse is on shows it: the ring around the picture, else the name lights up
+    property <bool> over-pic: ta.has-hover && ta.mouse-x < 148px;
     height: 84px;
     pic := CoImg {
         x: 0;
@@ -474,7 +523,7 @@ component Mini inherits Rectangle {
         property <bool> ico: root.m.icon >= 0 && root.m.icon < Co.pics.length && Co.pics[root.m.icon].has;
         background: #1e1e23;
         i: root.m.c.pic;
-        fp := FeedPlay { width: 100%; height: 100%; round: T.r-m; id: root.m.c.id; over: ta.has-hover && ta.mouse-x < 148px; }
+        fp := FeedPlay { width: 100%; height: 100%; round: T.r-m; id: root.m.c.id; over: root.over-pic; }
         Rectangle { border-radius: T.r-m; border-width: 1phx; border-color: #ffffff14; }
         // which game it is, with its icon when it has one
         if root.m.c.game != "": Rectangle {
@@ -491,7 +540,7 @@ component Mini inherits Rectangle {
     }
     // asks for the icon, which stands on the picture only once it's here
     CoImg { width: 1phx; height: 1phx; opacity: 0; i: root.m.icon; }
-    Rectangle { x: 0; width: 148px; height: 83px; Around { on: ta.has-hover; round: T.r-m; } }
+    Rectangle { x: 0; width: 148px; height: 83px; Around { on: root.over-pic; round: T.r-m; } }
     ta := TouchArea { mouse-cursor: pointer; clicked => { Co.act("clip", root.m.c.id); } }
     VerticalLayout {
         x: 160px;
@@ -500,7 +549,7 @@ component Mini inherits Rectangle {
         alignment: center;
         spacing: 2px;
         // two lines at most
-        Text { text: root.m.c.title; height: min(self.preferred-height, 40px); font-size: T.fs-l; font-weight: 500 + T.fw; color: T.text; wrap: word-wrap; overflow: elide; EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; wide: parent.width; wraps: true; tall: 40px; } }
+        Text { text: root.m.c.title; height: min(self.preferred-height, 40px); font-size: T.fs-l; font-weight: 500 + T.fw; color: ta.has-hover && !root.over-pic ? T.accent.mix(T.text, 0.55) : T.text; animate color { duration: 120ms; enabled: T.motion; } wrap: word-wrap; overflow: elide; EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; wide: parent.width; wraps: true; tall: 40px; } }
         HorizontalLayout { CoName { by: root.m.c.by; plain: T.muted; max-width: parent.width; } Rectangle { horizontal-stretch: 1; } }
         Text { text: root.m.c.views; font-size: T.fs-s; color: T.muted; overflow: elide; }
     }
@@ -516,6 +565,8 @@ export component CoClipView inherits Rectangle {
     property <CcSaid> on;
     property <length> mx;
     property <length> my;
+    property <int> sized: Over.sized;
+    changed sized => { root.menu = ""; }
     height: max(l.preferred-height, root.wide ? r.preferred-height : 0px) + (root.wide ? 0px : r.preferred-height + 36px);
     l := VerticalLayout {
         x: 0;
@@ -559,6 +610,7 @@ export component CoClipView inherits Rectangle {
         Rectangle { height: 18px; }
         rowb := HorizontalLayout {
             property <bool> tight: root.main < 720px;
+            property <bool> all: root.main > 640px + 28px * Cc.badges.length;   // room for every badge without cutting the name
             height: 48px;
             spacing: 8px;
             VerticalLayout { alignment: center; CoFace { width: 44px; by: Cc.c.by; opens: true; } }
@@ -570,7 +622,9 @@ export component CoClipView inherits Rectangle {
                     alignment: start;
                     spacing: 6px;
                     CoName { by: Cc.c.by; font-size: T.fs-l; font-weight: 500 + T.fw; max-width: rowb.tight ? 150px : 260px; }
-                    if !rowb.tight: HorizontalLayout { spacing: 4px; for b in Cc.badges: BadgeSpot { size: 20px; b: b; live: Co.live; } }
+                    if rowb.all: HorizontalLayout { spacing: 4px; for b in Cc.badges: BadgeSpot { size: 20px; b: b; live: Co.live; } }
+                    // little room: the first one stays, so somebody with a badge is never shown without it
+                    if !rowb.all && Cc.badges.length > 0: BadgeSpot { size: 20px; b: Cc.badges[0]; live: Co.live; }
                 }
                 Text { text: Cc.fans; font-size: T.fs-m; color: T.muted; }
             }
@@ -604,6 +658,8 @@ export component CoClipView inherits Rectangle {
                 can-write: Cc.can-write;
                 why: Cc.hint;
                 signed: Cc.signed;
+                door: Cc.door;
+                fail: Cc.fail;
                 count: Cc.count;
                 said: Cc.said;
                 answer: Cc.answer;
@@ -633,6 +689,7 @@ export component CoClipView inherits Rectangle {
         }
     }
     if root.menu != "": TouchArea { x: -2000px; y: -4000px; width: 6000px; height: 20000px; clicked => { root.menu = ""; } }
+    Closing { open: root.menu != ""; }
     if root.menu == "clip": Drop {
         right: root.mx;
         top: root.my;
@@ -642,6 +699,7 @@ export component CoClipView inherits Rectangle {
         MenuRow { icon: Ic.globe; text: Tr.t("Open in browser"); clicked => { root.menu = ""; Cc.act("web", ""); } }
         if Cc.mine: MenuRow { icon: Ic.del; red: true; text: Tr.t("Stop sharing"); clicked => { root.menu = ""; Cc.act("end", ""); } }
         if !Cc.mine: MenuRow { icon: MeIc.flag; text: Tr.t("Report this clip"); clicked => { root.menu = ""; Cc.act("report", ""); } }
+        if Md.on && !Cc.mine: MenuRow { icon: MeIc.team; text: Tr.t("Moderation"); clicked => { root.menu = ""; Md.act("clip", Cc.c.id); } }
     }
     if root.menu != "" && root.menu != "clip": Drop {
         right: root.mx;
@@ -649,6 +707,7 @@ export component CoClipView inherits Rectangle {
         if root.on.can-delete: MenuRow { icon: Ic.del; red: true; text: Tr.t("Delete"); clicked => { root.menu = ""; Cc.act("delete", root.on.id); } }
         if root.on.can-block: MenuRow { icon: MeIc.block; red: true; text: Tr.t("Block"); clicked => { root.menu = ""; Cc.act("block", root.on.by.h); } }
         if root.on.can-report: MenuRow { icon: MeIc.flag; text: Tr.t("Report"); clicked => { root.menu = ""; Cc.act("report", root.on.id); } }
+        if Md.on && root.on.can-report: MenuRow { icon: MeIc.team; text: Tr.t("Moderation"); clicked => { root.menu = ""; Md.act("word", root.on.id); } }
     }
 }
 

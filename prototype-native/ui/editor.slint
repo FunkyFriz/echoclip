@@ -2,7 +2,7 @@
 // hit testing; this file only draws, following Echo's CSS (.ebar, .etools/.tgrp/.tb, .etl/.eruler/.etrack/.eseg/
 // .etb, .einsp). The video itself is mpv's (Windows: its own window at the stage rectangle); texts, captions,
 // boxes, selection handles, gaps and fades over it are an ASS overlay drawn by mpv.
-import { T, Ic, Icon, TipArea, Btn, Kbd, HoverC, SSwitch } from "theme.slint";
+import { T, MenuIn, Closing, Ic, Icon, TipArea, Btn, Kbd, HoverC, SSwitch } from "theme.slint"; import { EdIc } from "ctxmenu.slint";
 import { Mark, MarkBadge } from "marks.slint"; // auto-clip marks: icon + colour per event kind
 import { Play } from "player.slint";
 import { Over, OverStill } from "over.slint"; // menus over the video, clicks that go on
@@ -10,6 +10,8 @@ import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { ESlider, SwitchRow, Val, AddList, KeyList, KeysFoot, MuteBtn } from "edpanel.slint"; // the side panel's own parts
 import { EdClips, ClipPanel } from "ed_clips.slint"; // Media: your clips + "From a file…" in the side panel (src/lib_cards.rs)
 import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
+import { EdKeys, KeysBox } from "ed_keys.slint"; // keys on clips in the Clip panel (src/ed_keys.rs)
+import { EdVert, VertBox, PlaceBox } from "ed_vertical.slint"; // 9:16 in the Clip panel (src/ed_vertical.rs)
 
 export struct EdSeg {
     at: float,
@@ -66,6 +68,7 @@ export struct EdMenu {
     label: string,
     key: string,
     act: string,
+    icon: string,   // which drawing (EdIc)
     off: bool,      // disabled
     sep: bool,      // a line instead of an item
 }
@@ -173,6 +176,7 @@ export global Ed {
     in-out property <float> pick-v: 1;
     in-out property <string> pick-hex;
     in-out property <float> export-pct;     // the Export button fills (Echo)
+    in property <bool> can-over;            // the edit may take its clip's place (ed_session.rs may_replace)
     in-out property <string> dc-text: "One export that fits your Discord size";
     in-out property <bool> normalize;
     // Export menu: the clip's frame rate and the lower ones (empty = nothing to pick), and the picked one
@@ -354,9 +358,13 @@ component Group inherits Rectangle {
 }
 
 component Field inherits Rectangle {
+    // the text to show. Not a binding of the box: typing removes it, and the next text you picked kept the words of the last one
+    in property <string> value;
     in-out property <string> text;
     in property <int> focus-seq;
     callback edited(string);
+    init => { root.text = root.value; }
+    changed value => { if (root.text != root.value) { root.text = root.value; } }
     background: T.bg;
     border-radius: T.r-m;
     border-width: 1phx;
@@ -1075,6 +1083,8 @@ export component EditorView inherits Rectangle {
                     MuteBtn { on: Ed.mute; clicked => { Ed.set("mute", Ed.mute ? "0" : "1"); } }
                 }
                 if Ed.vertical: Chip { text: Tr.t("Centre the 9:16 frame"); clicked => { Ed.act("align:across"); } }
+                if Ed.vertical: VertBox { set(k, v) => { Ed.set(k, v); } }
+                if EdKeys.has: KeysBox { set(k, v) => { Ed.set(k, v); } }
                 Rectangle { height: 6px; }
                 AddList { listening: Ed.listening; act(c) => { fs.focus(); Ed.act(c); } }
                 Rectangle { height: 6px; }
@@ -1113,7 +1123,7 @@ export component EditorView inherits Rectangle {
                     HorizontalLayout {
                         spacing: 4px;
                         Chip { text: Tr.t("None"); on: Ed.cap-anim == ""; clicked => { Ed.set("cap-anim", ""); } }
-                        Chip { text: "Fade"; on: Ed.cap-anim == "fade"; clicked => { Ed.set("cap-anim", "fade"); } }
+                        Chip { text: Tr.t("Fade"); on: Ed.cap-anim == "fade"; clicked => { Ed.set("cap-anim", "fade"); } }
                         Chip { text: Tr.t("Pop"); on: Ed.cap-anim == "pop"; clicked => { Ed.set("cap-anim", "pop"); } }
                     }
                     HorizontalLayout {
@@ -1133,6 +1143,7 @@ export component EditorView inherits Rectangle {
             if Ed.sel-kind == "seg": VerticalLayout {
                 spacing: 8px;
                 H3 { text: Tr.t(Ed.sel-freeze ? "Freeze frame" : "Clip piece"); }
+                if EdVert.own-can: PlaceBox { set(k, v) => { Ed.set(k, v); } }
                 if Ed.sel-freeze: VerticalLayout {
                     spacing: 8px;
                     Val { text: Tr.t("Hold"); value: round(Ed.sel-hold * 10) / 10 + " s"; }
@@ -1161,7 +1172,7 @@ export component EditorView inherits Rectangle {
                         Chip { text: "2x"; on: abs(Ed.sel-speed - 2) < 0.01; clicked => { Ed.set("speed", "2"); } }
                     }
                 }
-                Label { text: Ed.sel-info; wrap: word-wrap; }
+                Label { text: Tr.t(Ed.sel-info); wrap: word-wrap; }
                 if !Ed.sel-freeze: SwitchRow { text: Tr.t("Play backwards"); on: Ed.sel-rev; toggled => { Ed.set("rev", Ed.sel-rev ? "0" : "1"); } }
                 Val { text: Tr.t("Fade in"); value: round(Ed.sel-fi * 10) / 10 + " s"; }
                 ESlider {
@@ -1290,7 +1301,7 @@ export component EditorView inherits Rectangle {
                 ESlider { value: Ed.sel-fi; hi: Ed.sel-fmax; step: 0.1; moved(v) => { Ed.set("fi-live", v); } commit(v) => { Ed.set("fi", v); } }
                 Val { text: Tr.t("Fade out"); value: round(Ed.sel-fo * 10) / 10 + " s"; }
                 ESlider { value: Ed.sel-fo; hi: Ed.sel-fmax; step: 0.1; moved(v) => { Ed.set("fo-live", v); } commit(v) => { Ed.set("fo", v); } }
-                Label { text: Ed.sel-info; wrap: word-wrap; }
+                Label { text: Tr.t(Ed.sel-info); wrap: word-wrap; }
                 Label { text: Tr.t("Drag it to move it (it sticks to piece edges), drag its ends to trim. S cuts it at the playhead."); wrap: word-wrap; color: T.dim; }
                 Btn { text: Tr.t("Delete audio"); clicked => { Ed.act("del"); } }
             }
@@ -1320,7 +1331,7 @@ export component EditorView inherits Rectangle {
                     Chip { text: "2x"; on: abs(Ed.sel-speed - 2) < 0.01; clicked => { Ed.set("speed", "2"); } }
                 }
                 AlignRow { }
-                Label { text: Ed.sel-info; wrap: word-wrap; }
+                Label { text: Tr.t(Ed.sel-info); wrap: word-wrap; }
                 Label { text: Tr.t("Drag it on the video to move it, scroll on it to resize. Drag its block down onto the main track to put it back."); wrap: word-wrap; color: T.dim; }
                 Btn { text: Tr.t("Delete layer piece"); clicked => { Ed.act("del"); } }
             }
@@ -1329,7 +1340,7 @@ export component EditorView inherits Rectangle {
             if Ed.sel-kind == "multi": VerticalLayout {
                 spacing: 8px;
                 H3 { text: Tr.t("Selection"); }
-                Label { text: Ed.sel-info; wrap: word-wrap; }
+                Label { text: Tr.t(Ed.sel-info); wrap: word-wrap; }
                 Label { text: Tr.t("Drag one of them to move them all together."); wrap: word-wrap; }
                 HorizontalLayout {
                     spacing: 6px;
@@ -1378,7 +1389,7 @@ export component EditorView inherits Rectangle {
                     ESlider { value: Ed.box-opacity; lo: 0.1; hi: 1; step: 0.05; moved(v) => { Ed.set("box-opacity-live", v); } commit(v) => { Ed.set("box-opacity", v); } }
                 }
                 if Ed.box-kind != "zoom": AlignRow { }
-                Label { text: Ed.sel-info; wrap: word-wrap; }
+                Label { text: Tr.t(Ed.sel-info); wrap: word-wrap; }
                 Btn { text: Ed.box-kind == "image" ? Tr.t("Delete image") : Tr.t("Delete box"); clicked => { Ed.act("del"); } }
             }
             // ----- a text (a caption is edited in the captions list above) -----
@@ -1386,7 +1397,7 @@ export component EditorView inherits Rectangle {
                 spacing: 8px;
                 H3 { text: Tr.t("Text"); }
                 Field {
-                    text: Tr.t(Ed.sel-text);
+                    value: Ed.sel-text;
                     focus-seq: Ed.text-focus;
                     edited(s) => { Ed.set("text", s); }
                 }
@@ -1444,7 +1455,7 @@ export component EditorView inherits Rectangle {
                     HorizontalLayout {
                         spacing: 4px;
                         Chip { text: Tr.t("None"); on: Ed.sel-anim == ""; clicked => { Ed.set("anim", ""); } }
-                        Chip { text: "Fade"; on: Ed.sel-anim == "fade"; clicked => { Ed.set("anim", "fade"); } }
+                        Chip { text: Tr.t("Fade"); on: Ed.sel-anim == "fade"; clicked => { Ed.set("anim", "fade"); } }
                         Chip { text: Tr.t("Pop"); on: Ed.sel-anim == "pop"; clicked => { Ed.set("anim", "pop"); } }
                         Chip { text: Tr.t("Bounce"); on: Ed.sel-anim == "bounce"; clicked => { Ed.set("anim", "bounce"); } }
                     }
@@ -2003,9 +2014,10 @@ export component EditorView inherits Rectangle {
             }
         }
     }
-    if Ed.export-menu: Rectangle {
+    Closing { open: Ed.export-menu || Ed.sticker-menu || Ed.menu-open; }
+    if Ed.export-menu: MenuIn {
         x: root.width - 12px - root.win-pad - self.width;
-        y: 54px;
+        y: 54px + self.dy;
         width: 350px; // room for "Vertical 1080×1920 (centre crop - use 9:16 to place it)"
         height: em.preferred-height;
         background: T.panel;
@@ -2028,8 +2040,10 @@ export component EditorView inherits Rectangle {
                 { k: "dc", n: "Discord", d: Ed.dc-text },
                 { k: "mp3", n: Tr.t("Sound only - MP3"), d: Tr.t("Just the audio, into the Audio folder") },
                 { k: "wav", n: Tr.t("Sound only - WAV"), d: Tr.t("16-bit 48 kHz, for sound effects") },
+                { k: "over", n: Tr.t("Replace the original"), d: Tr.t("The edited video takes the clip's place") },
             ]: Rectangle {
-                height: 48px;
+                visible: p.k != "over" || Ed.can-over;
+                height: self.visible ? 48px : 0px;
                 border-radius: T.r-m;
                 background: pa.has-hover ? T.panel2 : transparent;
                 pa := TouchArea {
@@ -2040,11 +2054,11 @@ export component EditorView inherits Rectangle {
                     }
                 }
                 VerticalLayout {
-                    padding-left: 12px;
+                    padding-left: 12px; padding-right: 10px;
                     alignment: center;
                     spacing: 2px;
                     Text { text: p.n; font-size: T.fs-m; font-weight: 600 + T.fw; color: T.text; }
-                    Text { text: p.d; font-size: T.fs-xs; color: T.muted; }
+                    Text { text: p.d; font-size: T.fs-xs; color: T.muted; overflow: elide; }
                 }
             }
             if Ed.fps-opts.length > 1: Rectangle {
@@ -2123,10 +2137,11 @@ export component EditorView inherits Rectangle {
             }
         }
     }
-    if Ed.sticker-menu: Rectangle {
+    if Ed.sticker-menu: MenuIn {
+        up: true;
         // Echo's #estk - above the Sticker button, at its left edge, kept inside the window
         x: max(8px, min(stkbtn.absolute-position.x - root.absolute-position.x, root.width - self.width - 8px));
-        y: max(8px, stkbtn.absolute-position.y - root.absolute-position.y - self.height - 8px);
+        y: self.dy + max(8px, stkbtn.absolute-position.y - root.absolute-position.y - self.height - 8px);
         width: 9 * 40px + 2 * 10px;
         height: 4 * 40px + 2 * 10px + 46px;
         background: T.panel;
@@ -2178,9 +2193,9 @@ export component EditorView inherits Rectangle {
             }
         }
     }
-    if Ed.menu-open: Rectangle {
+    if Ed.menu-open: MenuIn {
         x: min(Ed.menu-x, root.width - self.width - 8px);
-        y: min(root.height - root.tl-h + Ed.menu-y, root.height - self.height - 8px);
+        y: self.dy + min(root.height - root.tl-h + Ed.menu-y, root.height - self.height - 8px);
         width: 230px;
         height: ml.preferred-height;
         background: T.panel;
@@ -2202,7 +2217,9 @@ export component EditorView inherits Rectangle {
                 if !it.sep: HorizontalLayout {
                     padding-left: 10px;
                     padding-right: 10px;
+                    spacing: 10px;
                     opacity: it.off ? 0.35 : 1;
+                    Rectangle { width: 16px; Icon { width: 16px; height: 16px; commands: EdIc.of(it.icon); stroke: T.muted; } }
                     Text { text: it.label; font-size: T.fs-s; color: T.text; vertical-alignment: center; horizontal-stretch: 1; }
                     if it.key != "": Kbd { y: 6px; text: it.key; }
                 }

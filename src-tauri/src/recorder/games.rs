@@ -9,10 +9,13 @@ use super::*;
 /// load files), from a clip file stem like "FiveM 2026-11-04 15-50-51 (Echo)".
 pub fn toast_game(stem: &str) -> (Option<String>, String) {
     let Some(g) = game_of_name(stem) else { return (None, String::new()) };
-    let icon = fs::read(app_dir().join("icons").join(format!("{}.png", safe_name(&g)))).ok()
-        .filter(|b| !b.is_empty() && b.len() < 200_000)
-        .map(|b| format!("data:image/png;base64,{}", base64(&b))).unwrap_or_default();
+    let icon = toast_icon(&g);
     (Some(g), icon)
+}
+pub(super) fn toast_icon(game: &str) -> String {
+    fs::read(app_dir().join("icons").join(format!("{}.png", safe_name(game)))).ok()
+        .filter(|b| !b.is_empty() && b.len() < 200_000)
+        .map(|b| format!("data:image/png;base64,{}", base64(&b))).unwrap_or_default()
 }
 
 /// "Valorant 2026-10-31 23-39-26 (edit)" -> Some("Valorant"); "Clip ..." / other names -> None.
@@ -95,7 +98,7 @@ pub fn game_in_front() -> Option<(String, u32, String)> {
         return Some((name, pid, crate::winutil::exe_path(pid).unwrap_or_default()));
     }
     #[cfg(target_os = "linux")]
-    return linux_game();
+    return super::gamelook::game(false);
     #[allow(unreachable_code)]
     None
 }
@@ -257,6 +260,45 @@ pub(super) fn window_game(instance: &str, class: &str, title: &str, fullscreen: 
 }
 
 #[cfg(test)]
+mod one_name_tests {
+    use super::{game_name_raw, same_game, seen_as};
+    fn seen(l: &[(&str, &str)]) -> Vec<(String, String)> { l.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect() }
+
+    /// 23 Dec 2026: a game whose window is called "SCPSL" while it loads and by its real name later had two folders
+    #[test]
+    fn a_maximised_drawing_or_video_program_is_no_game() {
+        for (exe, title) in [("PaintDotNet", "photo.png - paint.net 5.1"), ("Photoshop", "Untitled-1"), ("Resolve", "DaVinci Resolve"), ("blender", "Blender 5.0")] {
+            assert_eq!(game_name_raw(exe, title, true), None, "{exe}");
+        }
+        assert_eq!(game_name_raw("PaintTheTown", "Paint The Town Red", true).as_deref(), Some("Paint The Town Red"), "a game with a name like that");
+    }
+    #[test]
+    fn a_program_name_never_beats_the_name_seen_before() {
+        let s = seen(&[("TinyGame-Win64-Shipping", "Tiny Game"), ("TinyGame-Win64-Shipping", "TinyGame"), ("other", "Other Game")]);
+        assert_eq!(seen_as(&s, "tinygame-win64-shipping").as_deref(), Some("Tiny Game"));
+        assert_eq!(seen_as(&s, "new"), None);
+        // an emulator shows each game's title, two games can both be a Game.exe, and osu! shows the song
+        assert_eq!(seen_as(&seen(&[("emu", "Kart Race"), ("emu", "Space Jump")]), "emu"), None);
+        assert_eq!(seen_as(&seen(&[("Game", "Kart Story")]), "game"), None);
+        assert_eq!(seen_as(&seen(&[("osu!", "osu! - Artist - Song")]), "osu!"), None);
+        assert!(same_game("NewOne", "New One") && !same_game("osu!", "osu! - Artist - Song"));
+        // only the file name is known: nothing better to say
+        assert_eq!(seen_as(&seen(&[("emu", "emu")]), "emu"), None);
+        assert_eq!(game_name_raw("SCPSL", "SCPSL", true).as_deref(), Some("SCP Secret Laboratory"));
+        assert_eq!(game_name_raw("SCPSL", "SCP: Secret Laboratory", true).as_deref(), Some("SCP Secret Laboratory"));
+        // its title carries the edition and a version, too long for a name
+        assert_eq!(game_name_raw("isaac-ng", "Binding of Isaac: Repentance+ v1.9.7.12", false).as_deref(), Some("The Binding of Isaac"));
+        // unknown programs as before: the title, else the tidied file name
+        assert_eq!(game_name_raw("NewOne-Win64-Shipping", "New One", true).as_deref(), Some("New One"));
+        assert_eq!(game_name_raw("NewOne-Win64-Shipping", "", true).as_deref(), Some("NewOne"));
+        // GeForce NOW: the game's own name, also one longer than a title may be; its menu as before
+        assert_eq!(game_name_raw("GeForceNOW", "Resident Evil 4 on GeForce NOW", true).as_deref(), Some("Resident Evil 4"));
+        assert_eq!(game_name_raw("GeForceNOW", "The Elder Scrolls V: Skyrim Special Edition on GeForce NOW", true).as_deref(), Some("The Elder Scrolls V Skyrim Special Edition"));
+        assert_eq!(game_name_raw("GeForceNOW", "GeForce NOW", true).as_deref(), Some("GeForce NOW"));
+    }
+}
+
+#[cfg(test)]
 mod window_game_tests {
     use super::window_game;
     #[test]
@@ -374,6 +416,7 @@ pub(super) fn games_seen() -> std::collections::BTreeMap<String, String> {
         let _ = fs::write(&p, serde_json::to_string_pretty(&m).unwrap_or_default());
         log_line(&format!("games: dropped {} from the game list (copies of Echo, not games)", bad.join(", ")));
     }
+    keep_seen(&m);
     m
 }
 
@@ -411,15 +454,27 @@ pub fn remember_game_pid(name: &str, exe: &str, pid: u32) {
     let p = app_dir().join("games.json");
     let mut m: std::collections::BTreeMap<String, String> = games_seen();
     let icon = app_dir().join("icons").join(format!("{}.png", safe_name(name)));
-    if m.get(name).map_or(false, |e| e == exe) {
+    // the same name in one word, from while the game was loading: out of the list (its clips stay)
+    let stem = exe_stem(exe);
+    let bare: Vec<String> = m.iter().filter(|(k, e)| *e == exe && !k.eq_ignore_ascii_case(name) && k.eq_ignore_ascii_case(tidy_stem(&stem)) && same_game(k, name)).map(|(k, _)| k.clone()).collect();
+    if bare.is_empty() && m.get(name).map_or(false, |e| e == exe) {
         // Linux: a game seen before still without an icon gets another try (once per run)
         #[cfg(target_os = "linux")]
-        linux_game_icon(name, exe, pid, &icon);
+        if super::streamed::own_icon(exe) {
+            linux_game_icon(name, exe, pid, &icon);
+        }
         return;
     }
+    for k in &bare {
+        m.remove(k);
+    }
     m.insert(name.into(), exe.into());
+    keep_seen(&m);
     let _ = fs::create_dir_all(app_dir());
     let _ = fs::write(&p, serde_json::to_string_pretty(&m).unwrap_or_default());
+    if !super::streamed::own_icon(exe) {
+        return; // the streaming program's icon isn't the game's: the folder keeps its letter
+    }
     #[cfg(target_os = "linux")]
     linux_game_icon(name, exe, pid, &icon);
     // exe icon -> png (once)
@@ -462,7 +517,7 @@ pub fn backfill_game_icons() {
     #[cfg(target_os = "linux")]
     {
         let games: std::collections::BTreeMap<String, String> = games_seen();
-        for (name, exe) in &games {
+        for (name, exe) in games.iter().filter(|(_, e)| super::streamed::own_icon(e)) {
             linux_game_icon(name, exe, 0, &app_dir().join("icons").join(format!("{}.png", safe_name(name))));
         }
     }
@@ -500,6 +555,9 @@ pub(super) fn game_name_raw(stem: &str, title: &str, fullscreen: bool) -> Option
         "xalia", "plasmashell", "kwin_wayland", "kwin_x11", "krunner", "konsole", "dolphin", "kate", "gwenview", "okular",
         "systemsettings5", "gnome-shell", "nautilus", "gnome-terminal-server", "kitty", "alacritty", "wezterm", "foot",
         "vesktop", "webcord", "legcord", "lutris", "heroic", "bottles", "steam_webhelper", "xdg-desktop-portal-kde",
+        // drawing, video and 3D programs: maximised they fill the screen like a game (26 Dec 2026: "Clipping paintdotnet" in Discord)
+        "paintdotnet", "photoshop", "illustrator", "gimp", "gimp-3", "gimp-3.0", "krita", "inkscape", "clipstudiopaint", "affinity",
+        "adobe premiere pro", "afterfx", "resolve", "capcut", "shotcut", "kdenlive", "blender", "figma", // English for everybody
     ];
     if IGNORE.contains(&s.as_str()) || is_call_app(&s) || VOICE_OTHER.contains(&s.as_str()) || super::myapps::my_app(&s).is_some() {
         return None;
@@ -514,6 +572,7 @@ pub(super) fn game_name_raw(stem: &str, title: &str, fullscreen: bool) -> Option
         ("eft", "Escape from Tarkov"), ("project8", "Deadlock"), ("deadlock", "Deadlock"), ("bf2042", "Battlefield 2042"),
         ("rdr2", "Red Dead Redemption 2"), ("minecraft", "Minecraft"), ("thefinals", "The Finals"), ("discovery", "The Finals"),
         ("palworld", "Palworld"), ("sotgame", "Sea of Thieves"), ("warframe", "Warframe"), ("forzahorizon5", "Forza Horizon 5"),
+        ("scpsl", "SCP Secret Laboratory"), ("isaac-ng", "The Binding of Isaac"),
     ];
     for (k, name) in KNOWN {
         if s.starts_with(k) {
@@ -527,22 +586,58 @@ pub(super) fn game_name_raw(stem: &str, title: &str, fullscreen: bool) -> Option
     if s == "javaw" || s == "java" || !fullscreen || !super::mygames::fullscreen_games() {
         return None;
     }
+    let streamed = super::streamed::game(stem, title);
+    let title = streamed.as_deref().unwrap_or(title);
     // unknown: short window title if it looks like a name, else a tidied exe name
     let clean = |x: &str| -> String {
         x.chars().filter(|c| !r#"\/:*?"<>|"#.contains(*c)).collect::<String>().trim().to_string()
     };
     let t = clean(title);
-    if !t.is_empty() && t.chars().count() <= 32 && t.chars().any(|c| c.is_alphabetic()) {
-        return Some(t);
-    }
-    let mut n = stem.to_string();
-    for suf in ["-Win64-Shipping", "-WinGDK-Shipping", "_x64", "-Shipping", "Win64", "_dx12", "_dx11", "_BE"] {
-        if let Some(i) = n.find(suf) {
-            n.truncate(i);
+    let untitled = t.is_empty();
+    let t = if (t.chars().count() <= 32 || streamed.is_some()) && t.chars().any(|c| c.is_alphabetic()) { t } else { String::new() };
+    let n = clean(tidy_stem(stem));
+    // no title, or one that is only the program's file name ("NewOne" while it loads): the same name written out, as
+    // it was seen before ("New One"), wins, so one game never gets two folders
+    if untitled || t.eq_ignore_ascii_case(&n) {
+        if let Some(name) = seen_as(&SEEN.lock().unwrap(), stem) {
+            return Some(name);
         }
     }
-    let n = clean(&n);
-    if n.is_empty() { None } else { Some(n) }
+    [t, n].into_iter().find(|x| !x.is_empty())
+}
+
+/// a program's file name without the endings game engines add ("MyGame-Win64-Shipping" -> "MyGame")
+fn tidy_stem(stem: &str) -> &str {
+    let mut n = stem;
+    for suf in ["-Win64-Shipping", "-WinGDK-Shipping", "_x64", "-Shipping", "Win64", "_dx12", "_dx11", "_BE"] {
+        if let Some(i) = n.find(suf) {
+            n = &n[..i];
+        }
+    }
+    n
+}
+
+/// (program file name, game name) of the games seen so far: games.json without reading it for every look at the window in front
+static SEEN: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+
+fn keep_seen(m: &std::collections::BTreeMap<String, String>) {
+    *SEEN.lock().unwrap() = m.iter().map(|(name, exe)| (exe_stem(exe), name.clone())).collect();
+}
+
+pub(super) fn exe_stem(exe: &str) -> String {
+    Path::new(&exe.replace('\\', "/")).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// two names of one game: the same letters and digits ("NewOne", "New One")
+pub fn same_game(a: &str, b: &str) -> bool {
+    let bare = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
+    bare(a) == bare(b)
+}
+
+/// The name this program's file name was seen written out as. Any other name it had says nothing: every RPG Maker game
+/// is a Game.exe, an emulator shows each game's title, and osu! the song that plays.
+fn seen_as(seen: &[(String, String)], stem: &str) -> Option<String> {
+    seen.iter().find(|(s, n)| s.eq_ignore_ascii_case(stem) && !n.eq_ignore_ascii_case(tidy_stem(s)) && same_game(n, tidy_stem(s))).map(|(_, n)| n.clone())
 }
 
 /// names you said are not games (Settings > Games > remove)
@@ -621,14 +716,11 @@ impl Recorder {
         names.retain(|n| !not.iter().any(|x| x.eq_ignore_ascii_case(n)));
         names.into_iter().map(|name| {
             // the file's path (the window loads it like a thumbnail) instead of the whole picture as base64
-            // in every library refresh; the change time makes a new icon show up straight away
+            // in every library refresh
             let p = app_dir().join("icons").join(format!("{}.png", safe_name(&name)));
-            let (icon, icon_v) = match fs::metadata(&p).and_then(|m| m.modified()) {
-                Ok(t) => (p.to_string_lossy().to_string(), t.duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)),
-                Err(_) => (String::new(), 0),
-            };
+            let icon = if p.exists() { p.to_string_lossy().to_string() } else { String::new() };
             let game = is_game(&name) || !icon.is_empty();
-            GameInfo { name, icon, icon_v, game }
+            GameInfo { name, icon, game }
         }).collect()
     }
 

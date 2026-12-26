@@ -9,7 +9,8 @@
 //!
 //! Only AMD's driver gets it: NVIDIA and Intel share their bits out in another way and weren't seen doing this. AV1 counts
 //! its QP on another scale and keeps its own. A gpu-screen-recorder that doesn't know the option, or that ends before its
-//! first picture with it, is started again without it. The server switch `off:gsr_qp` turns it off. Tests run everywhere.
+//! first picture with it, is started again without it. When that second try gives no picture either, the limit had nothing to do with it
+//! (a desktop that isn't up yet at login, a driver that crashes once) and the next start has it again. The server switch `off:gsr_qp` turns it off. Tests run everywhere.
 
 use crate::gsrwatch::End;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,6 +20,8 @@ pub static OFF: AtomicBool = AtomicBool::new(false);
 /// a start with the limit ended before its first picture: not again until Echo restarts
 static FAILED: AtomicBool = AtomicBool::new(false);
 static AGAIN: AtomicBool = AtomicBool::new(false);
+/// the try without the limit hasn't shown yet whether it helps
+static OPEN: AtomicBool = AtomicBool::new(false);
 
 /// the highest QP for this recording, None = the encoder decides as before
 pub fn limit(codec: &str, kbps: u32, w: u32, h: u32, fps: u32) -> Option<u32> {
@@ -90,16 +93,40 @@ fn biggest_mode(modes: &[String]) -> Option<(u32, u32)> {
     }).max_by_key(|(w, h): &(u32, u32)| w * h)
 }
 
+/// gpu-screen-recorder's words when it finds no screen, or not the one it was told
+pub const NO_SCREEN: [&str; 2] = [r"no usable output found", r"not found, expected one of"];
+
+/// A full drive ended it, in the system's words: also with the limit's option there it would have ended the same way
+const NO_ROOM: &str = r"No space left on device";
+
 /// is the limit to blame? Only when it was set, no picture came, and it stopped by itself: a driver without the encoder
 /// or a closed "share your screen" question has nothing to do with it.
 pub fn blame(limited: bool, pictures: bool, end: Option<&End>) -> bool {
-    limited && !pictures && matches!(end, Some(End::Stopped(_)))
+    // a monitor that sleeps isn't its fault either: Echo tries again until it's on, and would record without the limit all evening
+    limited && !pictures && matches!(end, Some(End::Stopped(t)) if !NO_SCREEN.iter().any(|m| t.contains(m)) && !t.contains(NO_ROOM))
 }
 
 /// the limit is to blame: from now on without it, and the same start is tried once more
 pub fn failed() {
     FAILED.store(true, Ordering::Relaxed);
     AGAIN.store(true, Ordering::Relaxed);
+    OPEN.store(true, Ordering::Relaxed);
+}
+
+/// A gpu-screen-recorder that ran without the limit ended by itself. The first one after `failed` decides: also without a picture = the
+/// limit wasn't to blame.
+pub fn ran_without(pictures: bool) {
+    if OPEN.swap(false, Ordering::Relaxed) && !pictures {
+        FAILED.store(false, Ordering::Relaxed);
+    }
+}
+
+/// Pictures come from a start with or without the limit. Without it that decides at once: Echo mostly ends that recorder itself (a saved
+/// setting, a pause), and then a later one that ends for another reason, a monitor that sleeps, put the limit back.
+pub fn pictures(limited: bool) {
+    if !limited {
+        ran_without(true);
+    }
 }
 
 /// try this start again without the limit? (true once after `failed`)
@@ -120,16 +147,16 @@ fn cards() -> Vec<(String, String)> {
         .collect()
 }
 
-/// older versions stop at an option they don't know, so I ask once
+/// older versions stop at an option they don't know, so I ask once. No answer in time isn't kept: this start goes without the limit
 #[cfg(target_os = "linux")]
 fn knows_it() -> bool {
-    static KNOWS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *KNOWS.get_or_init(|| {
-        std::process::Command::new("gpu-screen-recorder")
-            .arg("--help")
-            .output()
-            .is_ok_and(|o| [o.stdout, o.stderr].iter().any(|t| String::from_utf8_lossy(t).contains("-ffmpeg-video-opts")))
-    })
+    use crate::gsrask::{ask, late, LIMIT};
+    static KNOWS: std::sync::Mutex<Option<bool>> = std::sync::Mutex::new(None);
+    let mut kept = KNOWS.lock().unwrap_or_else(|e| e.into_inner());
+    if kept.is_none() && !late() {
+        *kept = ask("gpu-screen-recorder", &["--help"], LIMIT).ok().map(|s| [s.out, s.err].iter().any(|t| t.contains("-ffmpeg-video-opts")));
+    }
+    kept.unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -174,8 +201,28 @@ mod tests {
         assert!(!blame(true, true, Some(&stopped)), "it recorded: a crash later has another reason");
         assert!(!blame(false, false, Some(&stopped)), "it ran without the limit");
         assert!(!blame(true, false, Some(&End::Cancelled)) && !blame(true, false, Some(&End::NoEncoder)) && !blame(true, false, None));
+        for t in ["exit status: 51: no usable output found", "exit status: 51: display \"eDP-1\" not found, expected one of:",
+            "exit status: 1: Failed to write file: write() failed: No space left on device"] {
+            assert!(!blame(true, false, Some(&End::Stopped(t.into()))), "{t}");
+        }
         failed();
         assert!(again() && !again(), "one more try, not a loop");
+        // the try without it records: the limit stays off, whatever ends a later one
+        ran_without(true);
+        ran_without(false);
+        assert!(FAILED.load(Ordering::Relaxed));
+        // the same when Echo itself ends the good one: its pictures decided already
+        failed();
+        pictures(true);
+        assert!(OPEN.load(Ordering::Relaxed), "an old one with the limit says nothing");
+        pictures(false);
+        ran_without(false);
+        assert!(FAILED.load(Ordering::Relaxed));
+        // the try without it fails the same way: the limit is back at the next start
+        failed();
+        ran_without(false);
+        assert!(!FAILED.load(Ordering::Relaxed));
+        let _ = again();
     }
 
     #[test]

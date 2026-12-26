@@ -30,10 +30,11 @@ impl Pics {
     }
 }
 
-/// an address on Echo's server for a picture, a clip or a song; anything else is dropped
+/// an address on Echo's server for a picture, a clip or a song; anything else is dropped. /glow/ and echo-card.png: what a
+/// link's card shows of somebody without a banner or a picture
 pub fn path(v: &Value) -> Option<String> {
     let p = v.as_str()?;
-    let ok = p.len() < 200 && ["/u/", "/s/", "/g/"].iter().any(|x| p.starts_with(x)) && !p.contains("..");
+    let ok = p.len() < 200 && (p == "/echo-card.png" || ["/u/", "/s/", "/g/", "/glow/"].iter().any(|x| p.starts_with(x))) && !p.contains("..");
     (ok && p.bytes().all(|c| c.is_ascii_alphanumeric() || b"/_-.?=&".contains(&c))).then(|| p.to_string())
 }
 
@@ -112,7 +113,6 @@ pub fn look(l: &Value, z: &Value, pics: &mut Pics) -> PgLook {
         show: num(&page["show"], 0.0, 1.0),
         veil: color(&page["veil"]),
         full: page["full"] == true,
-        fixed: page["fixed"] == true,
         col: color(&page["col"]),
         head_min: num(&head["h"][0], 60.0, 400.0),
         head_vw: num(&head["h"][1], 1.0, 60.0),
@@ -288,7 +288,13 @@ fn part(p: &Value, l: &Value, pics: &mut Pics, icons: &Icons) -> Option<PgPart> 
             PgPart {
                 sub: joined(&[&big.game, &crate::badge_when::short(p["at"].as_i64().unwrap_or(0))]).into(),
                 tag: facts.into(),
-                title: tr(if liked { "Most liked" } else { "Newest clip" }).into(),
+                title: match s(&side["tag"]) {
+                    "liked" => tr("Most liked"),
+                    "newest" => tr("Newest clip"),
+                    "watched" => tr("Most watched clip"),
+                    _ => tr("Another clip"),
+                }
+                .into(),
                 text: text(&p["about"], 240),
                 clip: big,
                 clips: model(sides),

@@ -15,7 +15,7 @@ mod clouddl; // downloads from the cloud into the clips folder
 /// mic gate: hotkey mute + push-to-talk (live, read by the audio thread)
 /// cloud download progress: (rel, bytes so far, total)
 /// cloud downloads running now: rel -> (bytes so far, total); also stops the same clip downloading twice at once
-static DL_PROGRESS: std::sync::LazyLock<Mutex<std::collections::HashMap<String, (u64, u64)>>> = std::sync::LazyLock::new(|| Mutex::new(std::collections::HashMap::new()));
+pub(super) static DL_PROGRESS: std::sync::LazyLock<Mutex<std::collections::HashMap<String, (u64, u64)>>> = std::sync::LazyLock::new(|| Mutex::new(std::collections::HashMap::new()));
 
 /// renames / moves of cloud clips in the last few minutes: (old rel, new rel, new cloud path, when). A cloud listing
 /// that was made before the move finished still has the old name; cloud_refresh puts the new one in its place.
@@ -206,7 +206,7 @@ fn migrate_cloud(cfg: &mut crate::settings::Settings) {
         let want = cfg.cloud_accounts.iter().map(union_upstream).collect::<Vec<_>>().join(" ");
         let t = rclone_out(&["config", "show", "echo"]).unwrap_or_default();
         let have = t.lines().find_map(|l| l.trim().strip_prefix("upstreams").map(|v| v.trim_start_matches([' ', '=']).trim().to_string()));
-        if have.as_deref().map_or(false, |h| h != want) {
+        if have.as_deref().is_some_and(|h| h != want) {
             match rebuild_echo_remote(&cfg.cloud_accounts) {
                 Ok(()) => log_line("cloud: the combined cloud was rebuilt (Echo Cloud read-only, folders with a space quoted)"),
                 Err(e) => log_line(&format!("cloud: couldn't update the combined cloud: {e}")),
@@ -237,7 +237,7 @@ fn cloud_conf() -> PathBuf {
 
 /// Older rclone downloads may miss newer backends (Filen needs 1.73+): fetch the current rclone if so.
 fn rclone_supports(backend: &str) -> Result<(), String> {
-    let ok = |p: &Path| hidden(&p.to_string_lossy()).args(["help", "backend", backend]).output().map_or(false, |o| o.status.success());
+    let ok = |p: &Path| hidden(&p.to_string_lossy()).args(["help", "backend", backend]).output().is_ok_and(|o| o.status.success());
     let exe = ensure_rclone()?;
     if ok(&exe) {
         return Ok(());
@@ -268,6 +268,7 @@ fn rclone_cmd() -> Result<Command, String> {
 
 pub(super) fn rclone_cmd_raw() -> Result<Command, String> {
     let mut c = hidden(&ensure_rclone()?.to_string_lossy());
+    super::save::maybe_behind(&mut c);
     c.arg("--config").arg(cloud_conf());
     // encrypted cloud config (Windows): the password goes in the child's environment, never on the command line;
     // without it rclone must fail instead of waiting for someone to type a password into a hidden window
@@ -338,8 +339,8 @@ fn secure_cloud_conf(cfg: &mut crate::settings::Settings) -> bool {
         .args(["config", "encryption", "set", "--password-command"]).arg(format!("\"{}\" --rclone-pass", exe.to_string_lossy()))
         .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).output().ok())
         .map_or(false, |o| o.status.success())
-        && fs::read_to_string(&conf).map_or(false, |t| t.starts_with("# Encrypted"))
-        && rclone_out(&["listremotes"]).map_or(false, |l| t.contains('[') == !l.trim().is_empty());
+        && fs::read_to_string(&conf).is_ok_and(|t| t.starts_with("# Encrypted"))
+        && rclone_out(&["listremotes"]).is_ok_and(|l| t.contains('[') == !l.trim().is_empty());
     if ok {
         log_line("cloud: cloud logins are now stored encrypted");
     } else {
@@ -577,12 +578,11 @@ pub(super) fn remote(rel: &str) -> String {
 
 impl Recorder {
     pub(super) fn cloud_state(&self) -> CloudState {
-        fs::read_to_string(self.thumbs_dir().join("cloud.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+        super::listfile::read(&self.thumbs_dir().join("cloud.json"))
     }
 
     pub(super) fn save_cloud_state(&self, st: &CloudState) {
-        let _ = fs::create_dir_all(self.thumbs_dir());
-        let _ = write_patient(&self.thumbs_dir().join("cloud.json"), &serde_json::to_string(st).unwrap_or_default());
+        super::listfile::save(&self.thumbs_dir().join("cloud.json"), &serde_json::to_string(st).unwrap_or_default());
     }
 
     /// Where a clip lives in the cloud (with its date folder), from the last listing; rel itself if unknown.
@@ -817,7 +817,7 @@ impl Recorder {
         st.files.clear();
         self.save_cloud_state(&st);
         drop(held);
-        let _ = fs::remove_file(self.thumbs_dir().join("links.json"));
+        super::listfile::remove(&self.thumbs_dir().join("links.json"));
         let mut c = self.cfg.lock().unwrap();
         c.cloud.clear();
         c.cloud_accounts.clear();
@@ -923,10 +923,11 @@ impl Recorder {
                 path,
             })
         }).collect();
-        let files = apply_recent_moves(files, &root);
+        let files = apply_recent_moves(super::cloudsilent::whole(files, &self.cloud_state().files, &accs), &root);
         let held = super::statelock::hold();
         let mut st = self.cloud_state();
         st.files = files.clone();
+        st.seen = now_unix();
         self.save_cloud_state(&st);
         drop(held);
         Ok(files)
@@ -945,12 +946,13 @@ impl Recorder {
     pub fn cloud_remove_local(&self, path: &str) -> Result<(), String> {
         let rel = self.rel_of(path).ok_or("not a clip")?;
         let size = fs::metadata(path).map_err(err)?.len();
+        let _one = super::cloudlimit::TAKING.lock().unwrap_or_else(|e| e.into_inner());
         let j = rclone_out(&["lsjson", &remote(&self.cpath(&rel))]).map_err(|_| "This clip isn't in the cloud yet - upload it first".to_string())?;
         let v: Vec<serde_json::Value> = serde_json::from_str(&j).unwrap_or_default();
         // cloud-savings: Echo Cloud may hold the smaller copy Echo made of exactly this file
         let cloud_size = v.first().and_then(|f| f["Size"].as_u64());
         // an AV1 clip uploaded before Echo remembered its H.264 copy - check that copy on this PC
-        if !cloud_size.map_or(false, |c| self.same_clip(&self.cloud_state(), &rel, c, size) || self.h264_copy_matches(path, &rel, c, size)) {
+        if !cloud_size.is_some_and(|c| self.same_clip(&self.cloud_state(), &rel, c, size) || self.h264_copy_matches(path, &rel, c, size)) {
             return Err("The cloud copy isn't complete yet - upload it first".into());
         }
         // uploaded only for a share link: Echo Cloud must keep it now (it's the only copy left)
@@ -967,11 +969,20 @@ impl Recorder {
             self.save_cloud_state(&st);
         }
         drop(held);
+        // asked last: it can be opened while the cloud answers
+        if super::autodel::is_edited(path) {
+            return Err("This clip is open in the editor".into());
+        }
+        // ... or be another video by now
+        if fs::metadata(path).map_err(err)?.len() != size {
+            return Err("The clip changed meanwhile - try again".into());
+        }
         fs::remove_file(path).map_err(err)?;
         self.remove_if_empty(Path::new(path).parent());
         let held = super::statelock::hold();
         let mut st = self.cloud_state();
         st.keep_remote.insert(rel.clone());
+        st.own.by_hand(&rel); // the ones that free up space say otherwise right after
         self.save_cloud_state(&st);
         drop(held);
         log_line(&format!("cloud: removed PC copy of {rel}"));
@@ -979,6 +990,11 @@ impl Recorder {
     }
 
     pub fn cloud_delete(&self, rel: &str) -> Result<(), String> {
+        self.cloud_delete_by(rel, false)
+    }
+    /// `limit`: the Cloud limit takes it. It waits for every cloud's answer (up to 100 in a row, next to a game), and a clip still on this PC
+    /// goes on a list of its own: a star or an upload by hand sends it up again
+    pub(super) fn cloud_delete_by(&self, rel: &str, limit: bool) -> Result<(), String> {
         // a link that plays a share copy (Echo/.shared/…) keeps working after the clip's cloud copy is deleted
         // (the server only ends links of the deleted file) - so remember it, or "Shared" + "Stop sharing" vanished
         // while the link still worked
@@ -995,7 +1011,15 @@ impl Recorder {
                 Some(serde_json::json!({ "paths": [format!("Echo/{}", cp.trim_start_matches('/'))] }))).is_ok();
         }
         let only_ec = cfg.cloud_accounts.len() == 1 && cfg.cloud_accounts[0].provider == "echocloud";
-        if server_ok && !only_ec {
+        if limit && !server_ok && cfg.cloud_accounts.iter().any(|a| a.provider == "echocloud") {
+            return Err("Echo Cloud didn't delete it".into()); // gone from the other cloud alone, it would count as gone here and stay there
+        }
+        if server_ok && !only_ec && limit {
+            // most clips are in one of the clouds only: not there = gone
+            if let Err(e) = rclone_out(&["deletefile", "--retries", "1", &remote(&cp)]) {
+                if !e.contains("not found") { return Err(e); }
+            }
+        } else if server_ok && !only_ec {
             // Echo Cloud's copy is gone; a copy on the other clouds (Google Drive answers slowly) is removed in the
             // background, so the button doesn't wait ~10 s for a copy that usually isn't there
             let cp2 = cp.clone();
@@ -1012,28 +1036,13 @@ impl Recorder {
         st.h264.remove(rel);
         st.dups.retain(|k, v| k != rel && v != rel);
         // still on this PC: the background sync must not upload it straight back
-        if self.clips_dir().join(rel).exists() { st.no_upload.insert(rel.to_string()); }
+        let here = self.clips_dir().join(rel).exists();
+        if limit { st.own.taken(rel, here); } else { st.own.gone(rel); }
+        if here && !limit { st.no_upload.insert(rel.to_string()); }
         self.save_cloud_state(&st);
         drop(held);
         log_line(&format!("cloud: deleted {rel}"));
         Ok(())
-    }
-
-    /// A local clip was deleted from this PC only: don't download it again from the cloud.
-    pub fn cloud_forget_local(&self, path: &str) {
-        if let Some(rel) = self.rel_of(path) {
-            let held = super::statelock::hold();
-            let mut st = self.cloud_state();
-            if st.files.iter().any(|f| f.rel == rel) {
-                let so = st.share_only.contains(&rel);
-                st.keep_remote.insert(rel.clone());
-                self.save_cloud_state(&st);
-                drop(held); // not across ec_keep's network call
-                // cloud-savings: uploaded only for a share link, and now its only copy - Echo Cloud must keep it
-                // (if this fails, the next sync tries again: it keeps share-link uploads that aren't on this PC)
-                if so { if let Err(e) = self.ec_keep(std::slice::from_ref(&rel)) { log_line(&format!("echo cloud: couldn't keep {rel} yet: {e}")); } }
-            }
-        }
     }
 
     /// Keep the cloud copy in step when a clip is renamed / moved on this PC.
@@ -1067,6 +1076,7 @@ impl Recorder {
         if st.share_only.remove(&old_rel) { st.share_only.insert(new_rel.clone()); }
         if let Some(v) = st.smaller.remove(&old_rel) { st.smaller.insert(new_rel.clone(), v); }
         if st.h264.remove(&old_rel) { st.h264.insert(new_rel.clone()); }
+        st.own.renamed(&old_rel, &new_rel);
         if let Some(v) = st.dups.remove(&old_rel) { st.dups.insert(new_rel.clone(), v); }
         for v in st.dups.values_mut().filter(|v| **v == old_rel) { *v = new_rel.clone(); }
         // a cloud listing still running (or made while the server copies the clip over) has the old name: it gets
@@ -1164,7 +1174,8 @@ impl Recorder {
                 continue; // another program has this port: its "yes" below would look like rclone's
             }
             let t0 = Instant::now();
-            let mut c = rclone_cmd()?;
+            // at normal priority also when the round that comes by itself starts it: a clip opened later plays from this same server
+            let mut c = super::save::aloud(rclone_cmd)?;
             // --dir-cache-time 10s (26 Nov 2026): rclone remembers a folder's list for 5 min by default - a clip that
             // reached the cloud after that (a share-first original moved into place, an upload from another PC) was
             // "not found" for minutes: "Couldn't stream this clip" + a full download on every open
@@ -1236,10 +1247,25 @@ impl Recorder {
         }
     }
 
+    /// Something waits for the round every 5 minutes: clips from other PCs, a round that didn't get through, uploads that failed or free up
+    /// space, a server somebody watches from
+    pub fn cloud_has_work(&self) -> bool {
+        let c = self.settings();
+        LEFT.load(Ordering::Relaxed) || c.cloud_download || c.cloud_free_after || uphold::waiting() > 0 || self.cloud_serve.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+    }
+
+    /// the round that comes by itself: its rclone runs behind a game (24 Dec 2026, it ran at normal priority every 5 minutes)
+    pub fn cloud_sync_behind(&self) -> bool {
+        super::save::quietly(|| self.cloud_sync())
+    }
+
     pub fn cloud_sync(&self) -> bool {
         if !self.cloud_on() {
+            uphold::none();
+            LEFT.store(false, Ordering::Relaxed);
             return false;
         }
+        LEFT.store(true, Ordering::Relaxed); // until this round got through
         let Ok(_one) = self.cloud_lock.try_lock() else { return false };
         // Echo Cloud keys renewed: a running streaming server gets them too (restarted on the same port)
         ec_ensure();
@@ -1249,16 +1275,23 @@ impl Recorder {
         }
         let cfg = self.settings();
         let mut changed = false;
-        let Ok(files) = self.cloud_refresh() else { return false };
+        let files = self.cloud_refresh();
+        if self.cloud_on() { uphold::listed(files.is_ok(), self.cloud_state().seen, now_unix()); }
+        let Ok(files) = files else { return false };
         self.tidy_cloud_folders(&cfg);
         // expired own-cloud links take their share copies with them
         self.sweep_own_share_copies();
         let in_cloud: std::collections::HashSet<String> = files.iter().map(|f| f.rel.clone()).collect();
+        changed |= self.free_waiting(cfg.cloud_free_after, &in_cloud);
+        changed |= self.cloud_limit_keep(cfg.cloud_max_gb, &files);
+        { let root = self.clips_dir(); uphold::keep(|rel| cfg.cloud_upload != "off" && !in_cloud.contains(rel) && root.join(rel).exists()); }
         // 1) uploads
+        let mut through = true;
         if cfg.cloud_upload != "off" {
             let favs = self.favorites();
             let st0 = self.cloud_state();
             let no_up = st0.no_upload.clone();
+            let taken = st0.own.over_the_limit(&self.clips_dir());
             // "game": like "all", but only once the game is closed (no upload traffic while playing)
             let game_running = self.last_game.lock().unwrap().as_ref().map_or(false, |(_, t)| t.elapsed().as_secs() < 15);
             let every = cfg.cloud_upload == "all" || (cfg.cloud_upload == "game" && !game_running);
@@ -1281,35 +1314,44 @@ impl Recorder {
                     // the same clip twice on this PC: Echo Cloud has it once, as the other name
                     && !st0.dups.get(&rel).map_or(false, |o| in_cloud.contains(o))
                     && !UP_SKIPPED.lock().unwrap().contains(&rel) // cancelled by hand: not again on its own
+                    && !uphold::waits(&rel, ec_space_left()) // couldn't go up a while ago
                     && !up_busy(&rel) // a share link is sending it right now (it'll be in the cloud after that)
                     && !no_up.contains(&rel) // its cloud copy was deleted on purpose (cloud space manager)
-                    && now_unix().saturating_sub(c.modified) > 20 // not still being written
+                    && (favs.contains(&c.name) || !taken(&rel)) // the Cloud limit took it
+                    && { let done = now_unix().saturating_sub(c.modified) > 20; through &= done; done } // not still being written; last, it says so for the next round
             }).collect();
+            let mut round = uphold::Round::default();
             for (i, c) in todo.iter().enumerate() {
+                if round.too_big(fs::metadata(&c.path).map_or(0, |m| m.len())) { continue; }
                 // a share link started on it meanwhile: that one sends it (the next sync sees it in the cloud)
                 if up_busy(&rel_of(c)) { continue; }
                 self.set_busy(&format!("Uploading {} of {}…", i + 1, todo.len()));
                 { let mut p = UP_PROGRESS.lock().unwrap(); p.idx = i as u32 + 1; p.count = todo.len() as u32; }
-                match self.upload_inner(&c.path, false, false) {
-                    Ok(None) => {}
+                match save::quietly(|| self.upload_inner(&c.path, false, false)) {
+                    Ok(None) => round.sent(),
                     // the same clip is already in Echo Cloud under its other name: skip this one, go on with the rest
-                    Ok(Some(_)) => continue,
-                    Err(_) => {
-                        let mut p = UP_PROGRESS.lock().unwrap(); p.idx = 0; p.count = 0;
-                        break;
+                    Ok(Some(_)) => { round.sent(); continue }
+                    Err(e) if round.failed(&rel_of(c), &e, ec_space_left()) => {
+                        log_line(&format!("cloud: {} didn't go up ({e}), on with the next clip", rel_of(c)));
+                        through = false;
+                        continue;
                     }
+                    Err(_) => { through = false; break }
                 }
-                if cfg.cloud_free_after && self.cloud_remove_local(&c.path).is_ok() {
-                    changed = true;
-                }
+                if cfg.cloud_free_after { changed |= self.free_or_later(&rel_of(c), &c.path); }
             }
+            round.end();
+            // however it ended: "2 of 3" stood at the next upload by hand
+            { let mut p = UP_PROGRESS.lock().unwrap(); p.idx = 0; p.count = 0; }
         }
         // 2) downloads from other PCs
         if cfg.cloud_download {
             let st = self.cloud_state();
             let root = self.clips_dir();
+            // `files` is from the start of the round: one the Cloud limit took since can't be fetched
+            let still: std::collections::HashSet<&str> = st.files.iter().map(|f| f.rel.as_str()).collect();
             let todo: Vec<&CloudFile> = files.iter().filter(|f| {
-                !root.join(&f.rel).exists() && !st.keep_remote.contains(&f.rel) && f.modified >= cfg.cloud_since
+                still.contains(f.rel.as_str()) && !root.join(&f.rel).exists() && !st.keep_remote.contains(&f.rel) && f.modified >= cfg.cloud_since
             }).collect();
             for (i, f) in todo.iter().enumerate() {
                 self.set_busy(&format!("Downloading {} of {} from the cloud…", i + 1, todo.len()));
@@ -1321,9 +1363,14 @@ impl Recorder {
             }
         }
         self.set_busy("");
+        LEFT.store(!through, Ordering::Relaxed);
         changed
     }
 }
+
+/// The last round didn't get through: no answer from the cloud, a clip that failed or was still too new, another cloud job in its way. It comes again after 5 minutes,
+/// also in the tray (gamecheck.rs `sync_due`). True at the start: what waits from last time isn't known yet
+static LEFT: AtomicBool = AtomicBool::new(true);
 
 /// the cloud list's entry for a clip that is in the cloud at `path` (where it really is under Echo/), made here instead of
 /// waiting for the next read of the whole cloud. None = `rel` isn't a clip path.
@@ -1341,7 +1388,7 @@ fn cloud_file_for(rel: &str, path: String, size: u64, modified: u64) -> Option<C
 }
 
 /// the clip file's own time (seconds), so its cloud-only card keeps its place in the list
-fn local_modified(path: &str) -> u64 {
+pub(super) fn local_modified(path: &str) -> u64 {
     fs::metadata(path).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs())
 }
 

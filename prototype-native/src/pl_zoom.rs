@@ -9,9 +9,11 @@ thread_local! {
 
 fn apply(m: &crate::mpv::Mpv, z: f64, px: f64, py: f64) {
     Z.with(|c| c.set((z, px, py)));
-    m.set("video-zoom", &format!("{:.4}", z.log2()));
-    m.set("video-pan-x", &format!("{px:.4}"));
-    m.set("video-pan-y", &format!("{py:.4}"));
+    // without waiting for an answer: while a clip plays mpv gives it only after the current picture, up to 31 ms per step of the
+    // wheel at 30 fps, and the zoom stuttered (22 Dec 2026)
+    for (k, v) in [("video-zoom", z.log2()), ("video-pan-x", px), ("video-pan-y", py)] {
+        m.command_async(&["set", k, &format!("{v:.4}")]);
+    }
 }
 /// keeps the picture covering the view: pan at most (1 - 1/z) / 2 either way
 fn clamp_pan(z: f64, p: f64) -> f64 {

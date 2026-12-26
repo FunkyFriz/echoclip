@@ -3,7 +3,7 @@
 //! 10 Nov 2026: the card's right-click menu is Echo's own (ui/library.slint CardMenu) + Echo's clip jobs: Convert to
 //! AV1 / Make smaller, asked first, run one at a time with one progress box (Echo's queueJobs / runJobs).
 use crate::library::{self, Clip, LibModel};
-use crate::{AppWindow, EdClips, EdLib, Flip, Lib, Play};
+use crate::{AppWindow, EdClips, EdLib, Lib, Play};
 use echo_core::recorder;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::{Cell, RefCell};
@@ -250,7 +250,6 @@ fn next_job(a: &AppWindow) {
 /// the player holds the file open (mpv): Windows then refuses to replace it - close it first (not the editor)
 fn let_go(a: &AppWindow) -> u64 {
     crate::hover_vid::stop(a);
-    a.global::<Flip>().set_row(-1);
     if a.get_player_open() && !a.global::<crate::Ed>().get_open() {
         a.global::<Play>().invoke_close();
         250
@@ -295,15 +294,6 @@ fn shrink_one(a: &AppWindow, c: Rc<Clip>, what: &str) {
             }
         });
     });
-}
-
-/// the old card action "smaller" / "smaller3" (lib_set::smaller) goes through the same confirm + queue
-pub fn shrink_at(a: &AppWindow, idx: usize, factor: f64) {
-    if let Some(l) = crate::LIB.with(|l| l.borrow().clone()) {
-        if idx < l.len() {
-            shrink_one(a, l.clip(idx), if factor < 0.4 { "third" } else { "half" });
-        }
-    }
 }
 
 /// Echo's #pickav1: the picked clips (on this PC) to AV1, asked once for all of them
@@ -378,8 +368,7 @@ pub fn move_ui(a: &AppWindow, lib: &Rc<LibModel>, ids: Vec<usize>, folder: Strin
         crate::cloud::when_free(a, busy, msg, move |a| move_ui(a, &lib, todo, folder, sync));
         return;
     }
-    // the hover flipbook doesn't hold the file, but the player (mpv) does: let go of it first
-    a.global::<Flip>().set_row(-1);
+    // the player (mpv) holds the file: let go of it first
     let wait = if a.get_player_open() && !a.global::<crate::Ed>().get_open() {
         a.global::<Play>().invoke_close();
         250
@@ -452,8 +441,8 @@ fn snap_hook(app: &AppWindow) {
                     }
                 });
             } else if let ("key", Some(k)) = (verb, m.split_whitespace().nth(1)) {
-                // 12 Dec 2026: "key l" = a key press + release (Home's one-letter keys without real input)
-                let text: slint::SharedString = k.into();
+                // 12 Dec 2026: "key l" = a key press + release (Home's one-letter keys without real input), "key enter" = Enter
+                let text: slint::SharedString = if k == "enter" { "\n" } else { k }.into();
                 win.dispatch_event(slint::platform::WindowEvent::KeyPressed { text: text.clone() });
                 win.dispatch_event(slint::platform::WindowEvent::KeyReleased { text });
             } else if let ("clickback", [x, y, ms]) = (verb, &v[..]) {
@@ -464,6 +453,15 @@ fn snap_hook(app: &AppWindow) {
                 win.dispatch_event(E::PointerPressed { position, button: B::Left });
                 win.dispatch_event(E::PointerReleased { position, button: B::Left });
                 slint::Timer::single_shot(Duration::from_millis(*ms as u64), move || w2.upgrade().iter().for_each(|a| crate::focus::step(a, true)));
+            } else if let ("hover", [x, y]) = (verb, &v[..]) {
+                win.dispatch_event(slint::platform::WindowEvent::PointerMoved { position: slint::LogicalPosition::new(*x, *y) });
+            } else if let ("twice", [x, y, ms]) = (verb, &v[..]) {
+                // "twice x y ms" = two clicks with ms between them
+                use slint::platform::{PointerEventButton as B, WindowEvent as E};
+                let (position, w2) = (slint::LogicalPosition::new(*x, *y), w.clone());
+                let one = move |win: &slint::Window| [E::PointerMoved { position }, E::PointerPressed { position, button: B::Left }, E::PointerReleased { position, button: B::Left }].into_iter().for_each(|e| win.dispatch_event(e));
+                one(win);
+                slint::Timer::single_shot(Duration::from_millis(*ms as u64), move || w2.upgrade().iter().for_each(|a| one(a.window())));
             } else if let ("step", Some(k)) = (verb, m.split_whitespace().nth(1)) {
                 // "step back" / "step forward" = the mouse's side buttons
                 crate::focus::step(&a, k == "back");
@@ -495,20 +493,39 @@ fn snap_hook(app: &AppWindow) {
     });
 }
 
+/// the clips list's scrollbar asks how high its rows really are (lib_bar.rs)
+fn wire_bar(app: &AppWindow) {
+    use slint::Model;
+    let g = app.global::<crate::ListPos>();
+    let w = app.as_weak();
+    g.on_top(move |n, card, gap| w.upgrade().map_or(0.0, |a| crate::lib_bar::top(a.get_rows().iter(), n.max(0) as usize, card, gap)));
+    let w = app.as_weak();
+    g.on_row_at(move |p, card, gap| w.upgrade().map_or(0, |a| crate::lib_bar::row_at(a.get_rows().iter(), p, card, gap) as i32));
+}
+
+/// A start into the tray asks once somebody sees the window: the answer is only for menus, and it starts up to six programs (24 Dec 2026)
+fn ask_av1(w: slint::Weak<AppWindow>) {
+    slint::Timer::single_shot(Duration::from_secs(15), move || {
+        let Some(a) = w.upgrade() else { return };
+        if !crate::on_screen(&a) {
+            return ask_av1(w);
+        }
+        crate::lib_net::bg(recorder::av1_ready, move |ok| {
+            if let Some(a) = w.upgrade() {
+                a.global::<Lib>().set_av1_ok(ok);
+            }
+        });
+    });
+}
+
 pub fn wire(app: &AppWindow, lib: Rc<LibModel>, sync: Rc<dyn Fn(bool)>) {
     snap_hook(app);
+    wire_bar(app);
     wire_clips(app, &lib);
     // Echo's av1_support, 15 s after start like Echo: does this PC's graphics card encode AV1? (a tiny test encode,
     // once) - only then the menus offer "Convert to AV1". rec_core sets AV1_PLAYS (mpv decodes it in hardware).
     {
-        let w = app.as_weak();
-        slint::Timer::single_shot(Duration::from_secs(15), move || {
-            crate::lib_net::bg(recorder::av1_ready, move |ok| {
-                if let Some(a) = w.upgrade() {
-                    a.global::<Lib>().set_av1_ok(ok);
-                }
-            });
-        });
+        ask_av1(app.as_weak());
     }
     {
         // the menu is about to show: how many clips it works on + whether this one is AV1 already
@@ -570,22 +587,25 @@ pub fn wire(app: &AppWindow, lib: Rc<LibModel>, sync: Rc<dyn Fn(bool)>) {
                 Some(SelAct::Clear) => a.invoke_pick_clear(),
                 Some(SelAct::Av1) => av1_picked(&a, &lib),
                 Some(SelAct::Together) => together(&a, &lib),
+                Some(SelAct::Montage) => crate::pl_actions::montage_start(&a, &lib),
                 None => {}
             }
         });
     }
+    // the card being dragged, by its file: a clip saved in the middle of it moves every card by one, and the neighbour was moved
+    let dragged: Rc<RefCell<Option<PathBuf>>> = Rc::default();
     {
         let (w, lib) = (app.as_weak(), lib.clone());
+        let dragged = dragged.clone();
         app.global::<Lib>().on_drag_start(move |row| {
             let Some(a) = w.upgrade() else { return };
             // a hover preview keeps the file open - Windows then refuses rename / move / delete (Echo: stopPreviews)
             crate::hover_vid::stop(&a);
             let Some(idx) = lib.index_at(row as usize) else { return };
+            *dragged.borrow_mut() = Some(lib.clip(idx).path.clone());
             let ids = targets(&lib, idx);
             let label = if ids.len() > 1 { format!("{} clips", ids.len()) } else { lib.clip(idx).shown.clone() };
             a.global::<crate::CDrag>().set_label(label.into());
-            // Echo: the hover preview keeps the file open - Windows then refuses the move
-            a.global::<Flip>().set_row(-1);
             a.invoke_ctrl_off();
         });
     }
@@ -595,7 +615,8 @@ pub fn wire(app: &AppWindow, lib: Rc<LibModel>, sync: Rc<dyn Fn(bool)>) {
             let Some(a) = w.upgrade() else { return };
             // a hover preview keeps the file open - Windows then refuses rename / move / delete (Echo: stopPreviews)
             crate::hover_vid::stop(&a);
-            let Some(idx) = lib.index_at(row as usize) else { return };
+            let picked = dragged.borrow_mut().take();
+            let Some(idx) = picked.map_or_else(|| lib.index_at(row as usize), |p| lib.index_of_path(&p)) else { return };
             move_ui(&a, &lib, targets(&lib, idx), folder.to_string(), sync.clone());
         });
     }
@@ -623,11 +644,16 @@ pub fn wire(app: &AppWindow, lib: Rc<LibModel>, sync: Rc<dyn Fn(bool)>) {
     }
     {
         let (w, lib, sync) = (app.as_weak(), lib.clone(), sync.clone());
+        // the clip whose name is edited. A clip saved meanwhile moves every card by one, and the neighbour got the name (23 Dec 2026)
+        let from: Rc<RefCell<Option<PathBuf>>> = Rc::default();
+        let (l2, f2) = (lib.clone(), from.clone());
+        app.global::<Lib>().on_rename_from(move |row| *f2.borrow_mut() = l2.index_at(row as usize).map(|i| l2.clip(i).path.clone()));
         app.global::<Lib>().on_rename(move |row, name| {
             let Some(a) = w.upgrade() else { return };
             // a hover preview keeps the file open - Windows then refuses rename / move / delete (Echo: stopPreviews)
             crate::hover_vid::stop(&a);
-            let Some(idx) = lib.index_at(row as usize) else { return };
+            let picked = from.borrow_mut().take();
+            let Some(idx) = picked.map_or_else(|| lib.index_at(row as usize), |p| lib.index_of_path(&p)) else { return };
             let c = lib.clip(idx);
             let v = name.trim();
             if v.is_empty() || v == c.name || v == c.shown {
@@ -693,6 +719,7 @@ fn together(a: &AppWindow, lib: &Rc<LibModel>) {
 
 /// edui.rs: the editor finished opening
 pub fn after_editor_open(a: &AppWindow) {
+    crate::pl_actions::montage_after_open(a);
     let rest = crate::ed_library::take_queue();
     if !rest.is_empty() {
         add_files(a, rest);

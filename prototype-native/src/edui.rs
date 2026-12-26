@@ -1,6 +1,6 @@
 //! Editor wiring: opening / closing, the Ed global (models + inspector), mouse + keys, the 60 Hz playback tick,
 //! captions and export jobs. The edit itself lives in editor.rs / edrender.rs.
-use crate::editor::{fmt_t, Editor, Proj, Sel, LP};
+use crate::editor::{fmt_t, Editor, Sel, LP};
 use crate::{confirm_box, library, log_to, prog_box, prog_done, prog_set, sheets, toast, AppWindow, Ed, EdAud, EdCap, EdMenu, EdSeg, EdTick, EdTxt, Play, Player, LIB};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
@@ -20,8 +20,6 @@ thread_local! {
     /// video layers (PiP): EdSeg rows with `row` = rows from the top of the Layers track
     static LAYS: Rc<VecModel<EdSeg>> = Rc::new(VecModel::default());
     static MENU: Rc<VecModel<EdMenu>> = Rc::new(VecModel::default());
-    /// the edit before a slider / text-box burst started (one undo step per burst)
-    static LIVE: RefCell<Option<(Proj, Instant)>> = const { RefCell::new(None) };
     static PL: RefCell<Option<Rc<RefCell<Player>>>> = const { RefCell::new(None) };
     static TICK_KEY: std::cell::Cell<Option<(u64, i64)>> = const { std::cell::Cell::new(None) };
     static PLAY: RefCell<Option<Rc<dyn Fn(i32)>>> = const { RefCell::new(None) };
@@ -219,7 +217,9 @@ fn src_pics(e: &Editor, src: Option<&str>) -> (ModelRc<slint::Image>, f32) {
 
 /// everything in the Ed global from the edit (after any change)
 pub fn push(a: &AppWindow, e: &Editor) {
+    crate::ed_session::holds(e);
     let g = a.global::<Ed>();
+    g.set_can_over(crate::ed_session::may_replace(&e.clip, &e.other_files()));
     MODELS.with(|(ms, mt, mk)| {
         let dragging = match &e.drag {
             Some(crate::editor::Drag::Piece { i, mode: 'm', pushed: true, .. }) => Some(*i),
@@ -286,6 +286,8 @@ pub fn push(a: &AppWindow, e: &Editor) {
         g.set_tl_content(lay.h as f32);
     });
     crate::pl_zoom::ed_marks(&g, e); // bookmarks on the ruler
+    crate::pl_actions::keys_panel(a, e); // keys on clips in the Clip panel
+    crate::pl_actions::vertical_panel(a, e); // what belongs to 9:16 there
     g.set_total(e.total() as f32);
     g.set_pps(e.pps as f32);
     g.set_scroll(e.scroll as f32);
@@ -416,7 +418,7 @@ pub fn push(a: &AppWindow, e: &Editor) {
         Some(Sel::Txt(i)) if i < e.p.texts.len() => {
             let t = &e.p.texts[i];
             g.set_sel_kind(if t.cap { "cap" } else { "txt" }.into());
-            if g.get_sel_text().as_str() != t.raw && !LIVE.with(|l| l.borrow().is_some()) {
+            if g.get_sel_text().as_str() != if t.cap { &t.raw } else { &t.text } {
                 g.set_sel_text(if t.cap { t.raw.clone() } else { t.text.clone() }.into());
             }
             g.set_sel_color(t.color.clone().into());
@@ -534,15 +536,18 @@ pub fn overlay_frame(a: &AppWindow, m: &crate::mpv::Mpv) {
         // the picture inside the OSD from the clip's shape (not mpv's margins: they move with the zoom preview)
         let ar = if e.h > 0 { e.w as f64 / e.h as f64 } else { 16.0 / 9.0 };
         let (cw, ch) = if ow / oh > ar { (oh * ar, oh) } else { (ow, ow / ar) };
-        e.geo = crate::editor::Geo { ow, oh, cx: (ow - cw) / 2.0, cy: (oh - ch) / 2.0, cw, ch, sf: if vw > 0.0 { ow / vw } else { 1.0 } };
+        e.geo = e.cam_layout(crate::editor::Geo { ow, oh, cx: (ow - cw) / 2.0, cy: (oh - ch) / 2.0, cw, ch, sf: if vw > 0.0 { ow / vw } else { 1.0 }, out: None }, crate::blur_gpu::gpu());
         if e.preview_fx(m) {
             OV_NEW.with(|o| o.set(true));
         }
         // separated audio: mpv mixes the tracks (applied when nothing is being dragged - each change reloads it)
-        if e.drag.is_none() && LIVE.with(|l| l.borrow().is_none()) && e.loaded.is_none() {
+        if e.drag.is_none() && !crate::ed_burst::on() && e.loaded.is_none() {
             let af = e.audio_lavfi();
             if af != e.last_af {
                 m.set("lavfi-complex", &af);
+                // the picture once went black after this (Windows, 21 Dec 2026): what decodes and in which format, for the next log
+                let v = |k: &str| m.val(k).unwrap_or_default();
+                elog(format!("editor: sound mix of {} pieces, picture {}x{}, decoder {} {}", e.p.audio.len(), v("osd-width"), v("osd-height"), v("hwdec-current"), v("video-params/pixelformat")));
                 e.last_af = af;
                 e.seek_out(m, true);
             }
@@ -576,7 +581,7 @@ pub fn open(a: &AppWindow, p: &Rc<RefCell<Player>>, idx: usize, play: &Rc<dyn Fn
     if ask_project {
         if let Some(pj) = find_project(&c.path) {
             let orig = pj.get("clip").and_then(|v| v.as_str()).map(PathBuf::from);
-            let oidx = orig.as_ref().and_then(|o| lib.index_of_path(o));
+            let oidx = orig.as_ref().and_then(|o| lib.index_moved(o));
             if let Some(oi) = oidx.filter(|&oi| oi != idx) {
                 let (w, p2, play2) = (a.as_weak(), p.clone(), play.clone());
                 crate::ask(a, "Edit the project?", &format!("\"{}\" was made in the editor. Open its project to change the pieces, texts and captions again - or edit the exported video as it is.", c.shown),
@@ -759,11 +764,9 @@ fn open_rest(a: &AppWindow, p: &Rc<RefCell<Player>>, idx: usize, pj: Option<serd
     e.normalize = crate::lib_fx::ui_get("ed_normalize").as_bool().unwrap_or(false);
     // how loud each track is (for U: only rows that have sound) - measured in the background like Echo's track_levels
     if let (Some(ff), true) = (ff.clone(), tracks >= 2) {
-        let (clip, w) = (c.path.clone(), a.as_weak());
+        let (clip, kept, w) = (c.path.clone(), c.scrub().with_extension("").with_extension("edsound.json"), a.as_weak());
         std::thread::spawn(move || {
-            let apps = crate::edrender::track_apps(&ff, &clip);
-            let lv = crate::edrender::track_levels(&ff, &clip, tracks);
-            let other = crate::edrender::other_sound(&ff, &clip, &lv);
+            let crate::ed_sound::Sound { levels: lv, apps, other, .. } = crate::ed_sound::of(&ff, &clip, tracks, &kept);
             let _ = slint::invoke_from_event_loop(move || {
                 let Some(a) = w.upgrade() else { return };
                 let mut note = None;
@@ -874,8 +877,24 @@ fn open_rest(a: &AppWindow, p: &Rc<RefCell<Player>>, idx: usize, pj: Option<serd
     crate::ed_bench::arm(a); // test hook ECHO_TL_BENCH
 }
 
+/// (there are edits that nobody exported, an export runs)
+pub fn unsaved() -> (bool, bool) {
+    with_ed(|e| {
+        crate::ed_burst::end(e); // typed words count too
+        (!e.hist.is_empty(), e.busy)
+    }).unwrap_or((false, false))
+}
+
+/// which edits those are: the clip and how many steps. None = there are none
+pub fn edits() -> Option<(PathBuf, usize)> {
+    if !unsaved().0 {
+        return None;
+    }
+    with_ed(|e| (e.clip.clone(), e.hist.len()))
+}
+
 pub fn close(a: &AppWindow, p: &Rc<RefCell<Player>>, force: bool) {
-    let dirty = with_ed(|e| !e.hist.is_empty() && !e.busy).unwrap_or(false);
+    let dirty = unsaved() == (true, false);
     if dirty && !force {
         let p2 = p.clone();
         confirm_box(a, "Leave editor?", "Your edits haven't been exported and will be lost.", "Leave", move |a| close(a, &p2, true));
@@ -885,8 +904,9 @@ pub fn close(a: &AppWindow, p: &Rc<RefCell<Player>>, force: bool) {
     let had_af = with_ed(|e| !e.last_af.is_empty()).unwrap_or(false);
     let other_loaded = with_ed(|e| e.loaded.is_some().then(|| e.clip.clone())).flatten();
     crate::pl_media::stop_sounds();
-    ED.with(|e| *e.borrow_mut() = None);
-    LIVE.with(|l| *l.borrow_mut() = None);
+    crate::ed_session::lets_go(ED.with(|e| e.borrow_mut().take()));
+    crate::ed_keys::forget();
+    crate::ed_burst::forget();
     crate::ed_session::drop_reversed(&crate::ed_session::reverse_dir(), false);
     if let Some(m) = p.borrow().mpv.as_ref() {
         // the player's own speed (the bar's SPEED menu) again - the editor ran at each piece's speed
@@ -896,6 +916,7 @@ pub fn close(a: &AppWindow, p: &Rc<RefCell<Player>>, force: bool) {
             m.set(k, "0");
         }
         crate::blur_gpu::off(m);
+        crate::ed_cam::keep_shape(None, m);
         if had_af {
             let pos = m.get_f64("time-pos").unwrap_or(0.0);
             m.set("lavfi-complex", "");
@@ -929,6 +950,7 @@ pub fn close(a: &AppWindow, p: &Rc<RefCell<Player>>, force: bool) {
         crate::ed_textbmp::clear(Some(m));
     }
     crate::pl_layer::clear(None); // the layers' picture strips in %TEMP% go too
+    crate::pl_sticker::forget();
     a.global::<Ed>().set_sticker_menu(false);
     a.global::<Ed>().set_open(false);
     a.global::<Ed>().set_opening(false);
@@ -966,6 +988,7 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
             let vw = view_w(&a);
             let tl_top = a.global::<Ed>().get_tl_top() as f64;
             let r = with_ed(|e| {
+                if kind.ends_with("down") { crate::ed_burst::end(e); }
                 e.tl_w = vw;
                 e.tl_top = tl_top;
                 let cx = x as f64 + e.scroll;
@@ -1003,7 +1026,7 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
                     "menu" => {
                         // right-click: Echo's timeline menu for what's under the mouse
                         let t = ((cx - LP) / e.pps).clamp(0.0, e.total());
-                        let item = |label: &str, key: &str, act: String, off: bool| EdMenu { label: label.into(), key: key.into(), act: act.into(), off, sep: false };
+                        let item = |label: &str, key: &str, act: String, off: bool| EdMenu { label: label.into(), key: key.into(), icon: crate::ed_lanes::menu_icon(&act).into(), act: act.into(), off, sep: false };
                         let sep = || EdMenu { sep: true, ..Default::default() };
                         let mut items: Vec<EdMenu> = vec![];
                         match e.tl_hit(cx, y as f64) {
@@ -1105,6 +1128,7 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
             let Some(a) = w.upgrade() else { return };
             let t0 = std::time::Instant::now();
             let changed = with_ed(|e| {
+                if kind.ends_with("down") { crate::ed_burst::end(e); }
                 let k = if e.geo.sf > 0.0 { e.geo.sf } else { a.window().scale_factor() as f64 };
                 if kind == "dbl" {
                     if e.sel_txt().is_some() {
@@ -1152,11 +1176,16 @@ pub fn setup(app: &AppWindow, player: Rc<RefCell<Player>>, play: Rc<dyn Fn(i32)>
             let Some(a) = w.upgrade() else { return };
             let pl = p.borrow();
             let Some(m) = pl.mpv.as_ref() else { return };
+            // Without an open editor there is nothing to do. It asked mpv below anyway, each time mpv started, and mpv answers only once it
+            // has opened its file: the window stood still for up to 9.5 s (a sent log, 24 Dec 2026)
+            if with_ed(|_| ()).is_none() {
+                return;
+            }
             let (gen, waiting) = ED_GEN.with(|g| g.get());
             if gen != pl.mpv_gen || waiting {
                 // mpv started again under the open editor (window closed to the tray on Wayland): once its file is
                 // in, it gets the edit's filters, sound mix, overlays and spot again
-                if m.get_f64("time-pos").is_none() {
+                if !m.first_frame_shown() {
                     ED_GEN.with(|g| g.set((pl.mpv_gen, true)));
                     return;
                 }
@@ -1342,8 +1371,11 @@ fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, cmd: &str, root: &Path, play: &Rc
         close(a, p, false);
         return;
     }
+    if cmd != "tiles" {
+        with_ed(crate::ed_burst::end); // undo, delete, split...: the typing before it is a step of its own
+    }
     if cmd == "blur" {
-        LIVE.with(|l| *l.borrow_mut() = None);
+        with_ed(crate::ed_burst::end);
         CAP_BASE.with(|c| *c.borrow_mut() = None);
         a.invoke_focus_editor();
         return;
@@ -1450,6 +1482,10 @@ fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, cmd: &str, root: &Path, play: &Rc
             set(a, p, "aud-mute", if m { "0" } else { "1" });
         }
         return;
+    }
+    if cmd == "export:over" {
+        let Some((clip, silent, p2, root)) = with_ed(|e| (e.clip.clone(), e.export_is_silent(), p.clone(), root.to_path_buf())).filter(|x| x.0.is_file()) else { return };
+        return crate::pl_actions::ask_over(a, &clip, silent, move |a| export(a, &p2, "over", &root));
     }
     if let Some(preset) = cmd.strip_prefix("export:") {
         // (a sound-only export has its own "no sound to save" message)
@@ -1754,24 +1790,10 @@ fn set(a: &AppWindow, p: &Rc<RefCell<Player>>, key: &str, val: &str) {
     let num = val.parse::<f64>().unwrap_or(0.0);
     let mut msg: Option<String> = None;
     with_ed(|e| {
-        // one undo step per slider drag / typing burst
-        let live = |e: &mut Editor| {
-            LIVE.with(|l| {
-                let mut l = l.borrow_mut();
-                match l.as_mut() {
-                    Some((_, t)) if t.elapsed() < Duration::from_millis(1200) => *t = Instant::now(),
-                    _ => *l = Some((e.p.clone(), Instant::now())),
-                }
-            });
-        };
-        let commit = |e: &mut Editor| {
-            if let Some((before, _)) = LIVE.with(|l| l.borrow_mut().take()) {
-                if before != e.p {
-                    e.hist.push(before);
-                    e.fut.clear();
-                }
-            }
-        };
+        // one undo step per slider drag / typing burst (ed_burst.rs)
+        crate::ed_burst::end_unless(e, key);
+        let live = |e: &mut Editor| crate::ed_burst::live(e, key);
+        let commit = crate::ed_burst::end;
         if key != "cap-text" {
             CAP_BASE.with(|c| *c.borrow_mut() = None);
         }
@@ -2018,6 +2040,7 @@ fn set(a: &AppWindow, p: &Rc<RefCell<Player>>, key: &str, val: &str) {
                         let t = &mut e.p.texts[i];
                         t.text = val.to_string();
                         t.raw = val.to_string();
+                        a.global::<Ed>().set_sel_text(val.into());
                     }
                 }
             }
@@ -2125,6 +2148,13 @@ fn set(a: &AppWindow, p: &Rc<RefCell<Player>>, key: &str, val: &str) {
                 }
                 preview_volume(p, e);
             }
+            k if crate::ed_keys::Part::parse(k).is_some() => {
+                let part = crate::ed_keys::Part::parse(k).unwrap_or(crate::ed_keys::Part::On);
+                live(e);
+                crate::ed_keys::set(e, part, val);
+                if part != crate::ed_keys::Part::SizeLive { commit(e); }
+            }
+            k if crate::ed_vertical::set(e, k, val) => {}
             "mute" => {
                 e.push_hist();
                 e.p.mute = val == "1";
@@ -2306,7 +2336,6 @@ fn export(a: &AppWindow, p: &Rc<RefCell<Player>>, preset: &str, root: &Path) {
         if range {
             let Some(rp) = e.range_proj() else { return Err("Highlight a part first".to_string()) };
             let re = e.with_proj(rp);
-            e.busy = true;
             return re.export_plan(&ff, "").map(|pl| (pl, re.project_json()));
         }
         e.busy = true;
@@ -2324,6 +2353,7 @@ fn export(a: &AppWindow, p: &Rc<RefCell<Player>>, preset: &str, root: &Path) {
     // 18 Nov 2026: Sound only (MP3 / WAV) goes into <clips>/Audio like the player's MP3 button
     let sound = plan.sound.clone();
     if let Some(ext) = sound.as_deref() {
+        with_ed(|e| e.busy = false); // like the highlighted part: the whole edit isn't saved by it, so Back asks
         let dir = root.join("Audio");
         if let Err(x) = std::fs::create_dir_all(&dir) {
             with_ed(|e| e.busy = false);
@@ -2340,7 +2370,7 @@ fn export(a: &AppWindow, p: &Rc<RefCell<Player>>, preset: &str, root: &Path) {
     a.global::<Ed>().set_export_pct(0.0);
     let (w, root2) = (a.as_weak(), root.to_path_buf());
     let tdir = proj_dir();
-    let dc = preset == "dc";
+    let (dc, over) = (preset == "dc", preset == "over");
     std::thread::spawn(move || {
         let last = std::sync::Mutex::new(Instant::now() - Duration::from_secs(1));
         let t0 = Instant::now();
@@ -2391,6 +2421,11 @@ fn export(a: &AppWindow, p: &Rc<RefCell<Player>>, preset: &str, root: &Path) {
                         Ok(()) => toast(&a, format!("{what} copied - saved in the Audio folder")),
                         Err(x) => toast(&a, format!("{what} saved in the Audio folder ({x})")),
                     }
+                }
+                Ok(out) if over && !with_ed(|e| crate::ed_session::stays_open(session, &e.project_json(), &proj)).unwrap_or(true) => {
+                    let (Some(p2), Some(clip)) = (PL.with(|x| x.borrow().clone()), with_ed(|e| e.clip.clone())) else { return };
+                    close(&a, &p2, true);
+                    crate::pl_actions::take_place(&a, &p2, out, clip, proj_dir(), proj);
                 }
                 Ok(out) => {
                     // the project next to the clip cache (Echo's save_project): "Edit" on the export finds it, in

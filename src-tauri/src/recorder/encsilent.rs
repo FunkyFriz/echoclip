@@ -9,6 +9,7 @@
 //! - ffmpeg or the disk is slow: the capture waits in the write then, not here (writewatch.rs);
 //! - the PC slept: looks are counted, not the clock, and nobody looks while it sleeps;
 //! - the backup modes and Linux never ask here; an encoder that gives nothing from the start is left to the start itself.
+//!
 //! A restart empties the buffer, so it never comes from a guess. An encoder that hangs again and again gets longer and
 //! longer pauses between restarts. Server switch: `off:enc_silent`.
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};

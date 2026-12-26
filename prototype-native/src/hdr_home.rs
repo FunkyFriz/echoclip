@@ -8,11 +8,12 @@
 use crate::library::LibModel;
 use crate::{AppWindow, Lib, Otd, S};
 use chrono::Datelike;
+use echo_core::recorder::recstart;
 use slint::ComponentHandle;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 // ---------- KDE shortcut portal (Linux): KDE decides the keys ----------
@@ -40,6 +41,19 @@ fn read_kde() -> Option<HashMap<String, String>> {
 /// Echo's keys go through KDE's portal (Settings shows "Keys are set in KDE")
 pub fn kde_on() -> bool {
     KDE.with(|k| k.borrow().is_some())
+}
+
+/// The first clip key in the settings file. A new Echo hasn't written its keys down yet: then it's the one it starts with, and the empty
+/// Home names it. Keys that were all taken out are a list with nothing in it.
+pub fn first_key(hotkeys: Option<&serde_json::Value>) -> Option<String> {
+    match hotkeys.and_then(|v| v.as_array()) {
+        Some(l) => l.first().and_then(|h| h["keys"].as_str()).filter(|k| !k.is_empty()).map(String::from),
+        None => echo_core::settings::Settings::default().hotkeys.first().map(|h| h.keys.clone()),
+    }
+}
+/// the key on the empty Home: the one KDE really uses, like the one in the header
+pub fn empty_key(key: Option<String>) -> String {
+    key.map(|k| kde_show(&k).unwrap_or_else(|| crate::settings::key_parts(&k)).join("+")).filter(|k| !k.is_empty()).unwrap_or_else(|| "your clip hotkey".into())
 }
 
 /// What one of Echo's key settings shows: None = Echo's own setting counts; Some(parts) = the key KDE uses
@@ -235,6 +249,8 @@ pub fn open_clip(a: &AppWindow, lib: &LibModel, idx: usize) {
 
 // ---------- the Record button (Echo's #longbtn) ----------
 static BUSY: AtomicBool = AtomicBool::new(false);
+/// the newest click on Record; the work of an older one leaves the button alone
+static CLICK: AtomicU32 = AtomicU32::new(0);
 /// the button's own stop: rec_core's "Clip saved" toast stays quiet (this says "Recording saved")
 static QUIET_SAVED: AtomicBool = AtomicBool::new(false);
 
@@ -257,6 +273,11 @@ pub fn rec_label(a: &AppWindow, secs: Option<u64>) {
     }
     match secs {
         Some(s) => a.set_rec_long(format!("Stop · {}:{:02}", s / 60, s % 60).into()),
+        // started with the key: the button says so too, since a click now calls it off
+        None if recstart::starting() => {
+            a.set_rec_long_on(true);
+            a.set_rec_long("Starting…".into());
+        }
         None => {
             a.set_rec_long_on(false);
             a.set_rec_long("Record".into());
@@ -297,13 +318,31 @@ pub fn open_rec_settings(a: &AppWindow) {
     crate::cloud::open_settings_at(a, "quality");
 }
 
+/// A Record that was starting was called off, by a click, the hotkey, the tray or privacy mode: the button is itself
+/// again, and the next click starts a new one.
+pub fn called_off() {
+    CLICK.fetch_add(1, Ordering::Relaxed);
+    BUSY.store(false, Ordering::Relaxed);
+    let _ = slint::invoke_from_event_loop(|| {
+        // pressed once more in the meantime: "Starting…" stays
+        let Some(a) = crate::UI.with(|u| u.borrow().as_ref().and_then(|w| w.upgrade())).filter(|_| !BUSY.load(Ordering::Relaxed)) else { return };
+        rec_label(&a, None);
+    });
+}
+
 /// Record / Stop clicked: "Saving recording…" -> "Recording saved" + the recording opens in the player, or
-/// "Recording - press Stop when you're done". A second click while it works does nothing.
+/// "Recording - press Stop when you're done". A second click while it starts calls it off, at once: the recorder goes back
+/// to the Clipping settings by itself, and a third click starts again. While it saves a click does nothing.
 pub fn record_click(a: &AppWindow) {
-    if BUSY.swap(true, Ordering::Relaxed) {
+    if BUSY.load(Ordering::Relaxed) || recstart::starting() {
+        if recstart::call_off() {
+            called_off();
+            crate::toast(a, "Recording cancelled");
+        }
         return;
     }
-    a.set_rec_busy(true); // Echo's #longbtn.disabled while it works
+    BUSY.store(true, Ordering::Relaxed);
+    let click = CLICK.fetch_add(1, Ordering::Relaxed) + 1;
     let stopping = crate::rec_core::rec().is_some_and(|r| r.session_secs().is_some());
     if stopping {
         QUIET_SAVED.store(true, Ordering::Relaxed);
@@ -318,12 +357,14 @@ pub fn record_click(a: &AppWindow) {
     std::thread::spawn(move || {
         let r = crate::rec_core::do_session();
         let _ = slint::invoke_from_event_loop(move || {
+            if CLICK.load(Ordering::Relaxed) != click {
+                return; // called off by a click, which put the button right (and may have started a new one)
+            }
             BUSY.store(false, Ordering::Relaxed);
             if !matches!(r, Ok(Some(_))) {
                 QUIET_SAVED.store(false, Ordering::Relaxed);
             }
             let Some(a) = w.upgrade() else { return };
-            a.set_rec_busy(false);
             // started: the running look now, not after the next once-a-second redraw
             if matches!(r, Ok(None)) && !stopping {
                 rec_label(&a, Some(0));
@@ -354,7 +395,10 @@ pub fn record_click(a: &AppWindow) {
                     }
                 }
                 Ok(None) => crate::toast(&a, "Recording - press Stop when you're done"),
-                Err(e) => crate::toast(&a, e),
+                Err(e) => {
+                    rec_label(&a, None);
+                    crate::toast(&a, e)
+                }
             }
         });
     });
@@ -375,11 +419,61 @@ pub fn in_front(a: &AppWindow) -> bool {
     crate::WIN_FOCUSED.with(|f| f.get()) && w.is_visible() && !w.is_minimized()
 }
 
+/// The window looks whether a clip's first picture is there: 40 times a second. It asked for a new drawing of the whole window at the
+/// screen's full rate, up to 180 of them for each clip that opens, which kept a slow PC busy at that very moment (24 Dec 2026).
+pub fn look_again(a: &AppWindow) {
+    thread_local!(static WAITS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+    if WAITS.replace(true) {
+        return;
+    }
+    let w = a.as_weak();
+    slint::Timer::single_shot(std::time::Duration::from_millis(25), move || {
+        WAITS.set(false);
+        if let Some(a) = w.upgrade() {
+            a.window().request_redraw();
+        }
+    });
+}
+
+/// how many pictures a second the screen Echo is on shows, 0 = nobody knows
+pub fn screen_hz(a: &AppWindow) -> f64 {
+    use slint::winit_030::WinitWindowAccessor;
+    a.window().with_winit_window(|w| w.current_monitor().and_then(|m| m.refresh_rate_millihertz())).flatten().map_or(0.0, |m| m as f64 / 1000.0)
+}
+
+/// Echo hasn't been in front for a minute: Home lets its paused clip go then (home_play.rs)
+pub fn long_behind(a: &AppWindow) -> bool {
+    thread_local!(static SINCE: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) });
+    if in_front(a) {
+        SINCE.set(None);
+        return false;
+    }
+    let t = SINCE.get().unwrap_or_else(std::time::Instant::now);
+    SINCE.set(Some(t));
+    t.elapsed() > std::time::Duration::from_secs(60)
+}
+
 /// what the stall watch (uistall.rs) asks the window on every tick: None = the window is gone, else whether it's in
 /// front and which page it shows
 pub fn stall_probe(a: &AppWindow) -> impl Fn() -> Option<(bool, String)> + 'static {
     let w = a.as_weak();
-    move || w.upgrade().map(|a| (crate::WIN_FOCUSED.with(|f| f.get()) && a.window().is_visible(), a.get_view().to_string()))
+    move || {
+        w.upgrade().map(|a| {
+            // Community lies over Home
+            let co = a.get_view() == "home" && a.global::<crate::Co>().get_page() != "";
+            (crate::WIN_FOCUSED.with(|f| f.get()) && a.window().is_visible(), if co { "community".into() } else { a.get_view().to_string() })
+        })
+    }
+}
+
+/// The moment Home shows of a clip: its still and the paused video wait on the same picture, the first one (0:00, since
+/// 12 Nov 2026). Until 23 Dec 2026 the still was taken half a second in while the video rested at 0:00, so the picture jumped
+/// when the video was ready. A clip that starts black shows black in both.
+pub const HOME_AT: f64 = 0.0;
+
+/// mpv's option for a clip that doesn't start at the beginning; under half a second it plays from the start
+pub fn start_opt(at: f64) -> Option<String> {
+    (at > 0.5).then(|| format!("start={at:.3}"))
 }
 
 thread_local! {
@@ -418,4 +512,25 @@ pub fn home_still_later(a: &AppWindow, p: &Rc<RefCell<crate::Player>>, path: std
 /// a clip is played for real: a waiting home_still_later does nothing
 pub fn home_still_cancel() {
     STILL_GEN.with(|x| x.set(x.get().wrapping_add(1)));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_empty_home_names_the_key_of_a_new_echo() {
+        assert_eq!(first_key(None).as_deref(), Some("Alt+F10"));
+        assert_eq!(first_key(Some(&serde_json::json!([{ "keys": "F8", "seconds": 30 }]))).as_deref(), Some("F8"));
+        assert_eq!(first_key(Some(&serde_json::json!([]))), None, "all taken out");
+        assert_eq!(first_key(Some(&serde_json::json!([{ "keys": "" }]))), None);
+    }
+    #[test]
+    fn homes_still_and_its_waiting_video_are_the_same_picture() {
+        // the still is taken at HOME_AT with ffmpeg; the video must really wait there, also when it plays from the start
+        let video = start_opt(HOME_AT).map_or(0.0, |s| s.trim_start_matches("start=").parse().unwrap());
+        assert_eq!(video, HOME_AT);
+        assert_eq!(start_opt(12.5).as_deref(), Some("start=12.500"));
+        assert_eq!(start_opt(0.2), None);
+    }
 }

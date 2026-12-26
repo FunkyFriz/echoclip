@@ -23,6 +23,9 @@ const N: usize = 6;
 static MAX_US: [AtomicU64; N] = [const { AtomicU64::new(0) }; N];
 static SUM_US: [AtomicU64; N] = [const { AtomicU64::new(0) }; N];
 static COUNT: [AtomicU64; N] = [const { AtomicU64::new(0) }; N];
+/// the longest single step since the last call of `held` (microseconds), and which one it was
+static HELD_US: AtomicU64 = AtomicU64::new(0);
+static HELD_STEP: AtomicU64 = AtomicU64::new(0);
 /// frames handed in / taken out, and the most that were inside the encoder at once this minute
 static IN: AtomicU64 = AtomicU64::new(0);
 static OUT: AtomicU64 = AtomicU64::new(0);
@@ -34,7 +37,9 @@ static WORST: std::sync::Mutex<(u64, String)> = std::sync::Mutex::new((0, String
 
 /// a finished minute line and its longest pause between two encoder outputs (microseconds)
 pub fn keep_worst(pause_us: u64, line: &str) {
-    if pause_us < 500_000 {
+    // a pause of a minute and more is a PC that slept: a recorder that hangs is started again after 15-30 s
+    // (22 Dec 2026: pauses of half an hour and of 2.8 hours stood on top of the list)
+    if !(500_000..60_000_000).contains(&pause_us) {
         return;
     }
     if let Ok(mut w) = WORST.lock() {
@@ -60,8 +65,18 @@ pub fn time<T>(s: Step, f: impl FnOnce() -> T) -> T {
 pub fn took(s: Step, us: u64) {
     let i = s as usize;
     MAX_US[i].fetch_max(us, Ordering::Relaxed);
+    if us > HELD_US.load(Ordering::Relaxed) { // only the encoder loop writes here
+        HELD_US.store(us, Ordering::Relaxed);
+        HELD_STEP.store(i as u64, Ordering::Relaxed);
+    }
     SUM_US[i].fetch_add(us, Ordering::Relaxed);
     COUNT[i].fetch_add(1, Ordering::Relaxed);
+}
+
+/// What held the loop longest since the last call: the step and its microseconds. The loop asks after every picture.
+pub fn held() -> (&'static str, u64) {
+    let us = HELD_US.swap(0, Ordering::Relaxed);
+    (NAMES[HELD_STEP.load(Ordering::Relaxed) as usize % N], us)
 }
 
 /// a frame went into the encoder
@@ -146,12 +161,21 @@ mod tests {
         let t2 = minute();
         assert_eq!(t2, "", "no step ran this minute: {t2}");
         assert_eq!(MOST_INSIDE.load(Ordering::Relaxed), 3);
+        // (here too: the numbers are shared)
+        held();
+        took(Step::Grab, 2_000);
+        took(Step::Wait, 5_003_000);
+        took(Step::Write, 1_000);
+        assert_eq!(held(), ("waiting for the encoder", 5_003_000));
+        assert_eq!(held().1, 0, "the next picture starts from nothing");
     }
 
     #[test]
     fn only_the_worst_bad_minute_is_kept_for_the_report() {
         keep_worst(120_000, "gpu: a normal minute");
         assert_eq!(take_worst(), "", "pauses under half a second aren't worth sending");
+        keep_worst(1_798_192_000, "gpu: the PC slept for half an hour");
+        assert_eq!(take_worst(), "", "sleep isn't a slow recorder");
         keep_worst(2_500_000, "gpu: last 60 s - pause 2500 ms");
         keep_worst(8_400_000, "gpu: last 60 s - pause 8400 ms");
         keep_worst(1_000_000, "gpu: last 60 s - pause 1000 ms");

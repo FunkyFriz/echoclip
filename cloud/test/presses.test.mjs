@@ -118,6 +118,36 @@ test("a comment's like: one press at a time, and right also when the list was lo
   assert.match(no.el.innerHTML, />Like · 2</);
 });
 
+test("a comment's like shows at once on its own button and goes back when the server says no", async () => {
+  let go; const p = talkPage(() => new Promise((r) => { go = r; }));
+  const span = { textContent: "" }, cls = new Set(), was = p.el.innerHTML;
+  p.el.querySelector = (s) => (s === '[data-c="7"] [data-a="like"]' ? { classList: { toggle: (c, v) => (v ? cls.add(c) : cls.delete(c)) }, querySelector: () => span } : null);
+  p.btn.like.onclick();
+  assert.equal(span.textContent, "Liked · 3");
+  assert.ok(cls.has("on"));
+  go({ no: "Not now", status: 500 });
+  await until(() => p.said.length, "the reason");
+  assert.equal(span.textContent, "Like · 2");
+  assert.ok(!cls.has("on"));
+  assert.equal(p.el.innerHTML, was, "the list isn't drawn again");
+});
+
+test("a button's new word moves only when it is a new word and motion is wanted", () => {
+  const run = (reduced, word) => {
+    const moves = [], word1 = { textContent: "Like", animate: (k) => moves.push(Object.keys(k).join()) };
+    const b = { offsetWidth: 99, classList: { add() {} }, querySelector: () => word1, animate: (k) => moves.push(Object.keys(k).join()) };
+    const ctx = vm.createContext({ document: { createElement: () => ({}), head: { append() {} }, documentElement: { dataset: {} } }, matchMedia: () => ({ matches: reduced }) });
+    ctx.window = ctx;
+    vm.runInContext(src("followfx.js"), ctx);
+    ctx.echoWordFx(b, "span", () => { word1.textContent = word; b.offsetWidth = word === "Like" ? 99 : 82; });
+    assert.equal(word1.textContent, word);
+    return moves;
+  };
+  assert.deepEqual(run(false, "1"), ["width", "opacity,translate"]);
+  assert.deepEqual(run(false, "Like"), []);
+  assert.deepEqual(run(true, "1"), []);
+});
+
 test("blocking somebody loads the comments again, without theirs", async () => {
   const p = talkPage(async () => ({ y: { ok: true } }));
   p.btn.more.onclick();

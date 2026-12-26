@@ -3,15 +3,13 @@
 //! /profile/avatar (picture, remove), /profile/pin, /profile/delete. Pictures (avatar, share thumbnails) are
 //! fetched in the background and filled in when they arrive. UI: ui/lib_profile.slint (global Pf).
 use crate::rec_core::rec;
-use crate::{AppWindow, PfBadge, PfClip, PfSwatch};
+use crate::{AppWindow, PfBadge, PfClip};
 use serde_json::{json, Value};
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-
-const PF_COLORS: [&str; 8] = ["#7c5cff", "#2fa8e0", "#2fbf86", "#f07a1a", "#e0609e", "#d0505a", "#ffd23f", "#8a96a8"];
 
 pub fn hex(s: &str) -> slint::Color {
     let h = s.trim_start_matches('#');
@@ -104,23 +102,8 @@ fn local_idx(key: &str, title: &str) -> Option<usize> {
 
 pub fn wire(app: &AppWindow) {
     let p = app.global::<crate::Pf>();
-    p.set_swatches(ModelRc::new(VecModel::from(PF_COLORS.iter().map(|c| PfSwatch { hex: (*c).into(), c: hex(c) }).collect::<Vec<_>>())));
     // Echo: @name = lower case, a-z 0-9 _ only, max 20
     p.on_clean(|t| t.to_lowercase().chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(20).collect::<String>().into());
-    // the rainbow "+" swatch: the same colour picker as Appearance, writing into this form (lib_color.rs "pf_color")
-    let w = app.as_weak();
-    p.on_pick_color(move |x, y| {
-        if let Some(a) = w.upgrade() {
-            a.global::<crate::Cp>().invoke_open_at("pf_color".into(), x, y);
-        }
-    });
-    let w = app.as_weak();
-    p.on_pick_color2(move |x, y| {
-        if let Some(a) = w.upgrade() {
-            a.global::<crate::Cp>().invoke_open_at("pf_color2".into(), x, y);
-        }
-    });
-    crate::lib_profile_look::wire(app);
     // the same confirm box (type your email) as Settings > Cloud's Delete account…
     let w = app.as_weak();
     p.on_delete_account(move || {
@@ -243,11 +226,7 @@ fn fill(a: &AppWindow, v: &Value, keep: bool) {
             p.set_bio(s("bio").into());
             p.set_color(color.clone().into());
             p.set_col(hex(&color));
-            p.set_own(!PF_COLORS.iter().any(|c| c.eq_ignore_ascii_case(&color)));
-            let second = s("color2");
-            p.set_col2(if second.is_empty() { slint::Color::default() } else { hex(&second) });
-            p.set_own2(!second.is_empty() && !PF_COLORS.iter().any(|c| c.eq_ignore_ascii_case(&second)));
-            p.set_color2(second.into());
+            p.set_color2(s("color2").into());
             p.set_ring(pr["ring"].as_bool().unwrap_or(false));
         }
         p.set_premium(v["premium"].as_bool().or(v["supporter"].as_bool()).unwrap_or(false));
@@ -290,8 +269,6 @@ fn fill(a: &AppWindow, v: &Value, keep: bool) {
         }
         p.set_numbers(ModelRc::new(VecModel::from(numbers.into_iter().map(slint::SharedString::from).collect::<Vec<_>>())));
         p.set_letter(name.chars().next().or_else(|| handle.chars().next()).unwrap_or('?').to_uppercase().to_string().into());
-        let n = v["followers"].as_u64().unwrap_or(0);
-        p.set_followers(format!("{n} follower{}", if n == 1 { "" } else { "s" }).into());
         p.set_pin_max(v["pin_max"].as_i64().unwrap_or(6) as i32);
         // picture
         let av = s("avatar");
@@ -334,11 +311,6 @@ fn fill(a: &AppWindow, v: &Value, keep: bool) {
             tags: link_tags(x).into(),
             locked: x["password"].as_bool().unwrap_or(false) || !x["views_left"].is_null(),
         };
-        // Your page: the links that can be featured or be a Best moment (no password, no view limit, not taken down)
-        let showable: Vec<PfClip> = shares.iter().filter(|x| {
-            !x["password"].as_bool().unwrap_or(false) && x["views_left"].is_null() && !x["hidden"].as_bool().unwrap_or(false) && x["kind"].as_str() != Some("image")
-        }).map(|x| clip(x)).collect();
-        crate::lib_profile_look::fill(a, v, keep, showable);
         let on: Vec<&Value> = shares.iter().filter(|x| x["pinned"].as_bool().unwrap_or(false)).collect();
         let off: Vec<&Value> = shares.iter().filter(|x| !x["pinned"].as_bool().unwrap_or(false)).collect();
         let on_m = Rc::new(VecModel::from(on.iter().map(|x| clip(x)).collect::<Vec<_>>()));
@@ -349,10 +321,8 @@ fn fill(a: &AppWindow, v: &Value, keep: bool) {
                 let model = model.clone();
                 // 10 Nov: a share link without a picture on the server (made on another PC / an older Echo)
                 // shows the clip's own picture from this PC - found by its cloud key ("Echo/<path>") or its name
-                let id = x["id"].as_str().unwrap_or("").to_string();
                 if x["thumb"].as_str().unwrap_or("").is_empty() {
                     if let Some(img) = local_thumb(x["key"].as_str().unwrap_or(""), x["title"].as_str().unwrap_or("")) {
-                        crate::lib_profile_look::thumb(&id, &img);
                         if let Some(mut c) = model.row_data(i) {
                             c.thumb = img;
                             c.has_thumb = true;
@@ -362,7 +332,6 @@ fn fill(a: &AppWindow, v: &Value, keep: bool) {
                     continue;
                 }
                 fetch(x["thumb"].as_str().unwrap_or("").to_string(), move |img| {
-                    crate::lib_profile_look::thumb(&id, &img);
                     if let Some(mut c) = model.row_data(i) {
                         c.thumb = img;
                         c.has_thumb = true;
@@ -395,11 +364,6 @@ pub fn icon_path(d: &str) -> String {
     if d.len() < 600 && d.chars().all(|c| c.is_ascii_digit() || " .,-MmLlHhVvCcSsQqTtAaZz".contains(c)) { d.into() } else { String::new() }
 }
 
-/// a call without a body, then a toast and the profile again (Your page: Unlink Discord)
-pub fn call_then_reload(a: &AppWindow, path: &'static str, done: &'static str) {
-    call(a, "POST", path, json!({}), move |a, _| crate::toast(a, done));
-}
-
 /// one profile call on a worker thread; ok = toast (if any) + reload
 fn call(a: &AppWindow, method: &'static str, path: &'static str, body: Value, ok: impl FnOnce(&AppWindow, &Value) + 'static) {
     let Some(rc) = rec() else { return };
@@ -426,19 +390,14 @@ fn act(a: &AppWindow, what: &str, arg: String) {
                 crate::toast(a, "Profile made. Now add a picture and some clips.")
             });
         }
-        // the profile and Your page in one go: the profile first (a taken @name stops it there)
         "save" => {
             let Some(rc) = rec() else { return };
             let prof = p.get_dirty().then(|| json!({ "handle": p.get_handle().as_str(), "name": p.get_name().as_str(), "bio": p.get_bio().as_str(), "color": p.get_color().as_str(), "color2": p.get_color2().as_str(), "ring": p.get_ring() }));
-            let look = crate::lib_profile_look::save_body();
             let w = a.as_weak();
             crate::lib_net::bg(
                 move || -> Result<(), String> {
                     if let Some(b) = prof {
                         rc.ec_profile("POST", "/profile", Some(b))?;
-                    }
-                    if let Some(b) = look {
-                        rc.ec_profile("POST", "/profile/look", Some(b))?;
                     }
                     Ok(())
                 },
@@ -446,7 +405,6 @@ fn act(a: &AppWindow, what: &str, arg: String) {
                     let Some(a) = w.upgrade() else { return };
                     match res {
                         Ok(()) => {
-                            crate::lib_profile_look::saved();
                             crate::toast(&a, "Profile saved");
                             load(&a);
                         }
@@ -457,17 +415,12 @@ fn act(a: &AppWindow, what: &str, arg: String) {
         }
         // back to what's saved (the page keeps it in its saved-* values)
         "discard" => {
-            crate::lib_profile_look::discard(a);
             p.set_name(p.get_saved_name());
             p.set_handle(p.get_saved_handle());
             p.set_bio(p.get_saved_bio());
-            let (c1, c2) = (p.get_saved_color().to_string(), p.get_saved_color2().to_string());
-            p.set_col(hex(&c1));
-            p.set_own(!PF_COLORS.iter().any(|c| c.eq_ignore_ascii_case(&c1)));
-            p.set_color(c1.into());
-            p.set_col2(if c2.is_empty() { slint::Color::default() } else { hex(&c2) });
-            p.set_own2(!c2.is_empty() && !PF_COLORS.iter().any(|c| c.eq_ignore_ascii_case(&c2)));
-            p.set_color2(c2.into());
+            p.set_col(hex(&p.get_saved_color()));
+            p.set_color(p.get_saved_color());
+            p.set_color2(p.get_saved_color2());
             p.set_ring(p.get_saved_ring());
         }
         "pic" => {
@@ -544,7 +497,7 @@ fn link_tags(x: &Value) -> String {
 }
 
 fn link_sub(x: &Value) -> String {
-    let day = |t: i64| chrono::DateTime::from_timestamp(t, 0).map(|d| d.with_timezone(&chrono::Local).format("%-d %b").to_string()).unwrap_or_default();
+    let day = |t: i64| crate::badge_when::brief_at(t, false);
     let mut parts = vec![];
     let created = x["created"].as_i64().unwrap_or(0);
     if created > 0 {
@@ -563,7 +516,7 @@ fn day_of(t: i64) -> String {
     if t <= 0 {
         return String::new();
     }
-    chrono::DateTime::from_timestamp(t, 0).map(|d| d.with_timezone(&chrono::Local).format("%-d %b").to_string()).unwrap_or_default()
+    crate::badge_when::brief_at(t, false)
 }
 
 /// A person's page inside Echo: fetches the server's list (GET /app/page), hands it to ui/page_view.slint through
@@ -741,7 +694,7 @@ pub mod page {
         g.set_mine(a.global::<Pf>().get_saved_handle() == u);
         g.set_edit(crate::community::mode::shows("prof"));
         g.set_signed_in(!token().is_empty());
-        g.set_live(crate::hover_vid::may_play(a));
+        g.set_live(moves(a));
         let (pics, clips) = (Rc::new(VecModel::default()), Rc::new(VecModel::default()));
         g.set_pics(pics.clone().into());
         g.set_clips(clips.clone().into());
@@ -863,6 +816,7 @@ pub mod page {
             let (Some(true), Ok(v)) = (with(|p| p.u == of), r) else { return };
             let g = a.global::<Pg>();
             g.set_mine(v["handle"].as_str().is_some_and(|h| g.get_handle() == h));
+            crate::lib_profile_look::team::role(a, v["level"].as_str().unwrap_or(""), v["open"].as_u64().unwrap_or(0));
             // Follow or Block pressed meanwhile: the answer is from before that
             if !busy && !turns::busy(&key) && was == (g.get_follows(), g.get_blocked()) {
                 g.set_follows(v["follows"] == true);
@@ -1002,7 +956,7 @@ pub mod page {
                 p.busy += 1;
                 p.slots[i].busy = true;
                 let blur = if p.blur.0 == i as i32 { p.blur.1 } else { 0.0 };
-                Some((p.gen, i, p.slots[i].path.clone(), p.slots[i].most, p.files.get(&p.slots[i].path).cloned(), blur))
+                Some((p.gen, i, p.slots[i].path.clone(), p.slots[i].most, p.files.get(&p.slots[i].path).cloned().or_else(|| crate::community::pics::file(&p.slots[i].path)), blur))
             })
             .flatten();
             let Some((gen, i, path, most, have, blur)) = next else { return };
@@ -1067,7 +1021,7 @@ pub mod page {
             return;
         }
         let g = a.global::<Pg>();
-        let live = crate::hover_vid::may_play(a) && a.global::<crate::T>().get_motion();
+        let live = moves(a);
         if g.get_live() != live {
             g.set_live(live);
         }
@@ -1150,6 +1104,16 @@ pub mod page {
         }
     }
 
+    /// do the backgrounds and effects on people's pages move now?
+    fn moves(a: &AppWindow) -> bool {
+        crate::hover_vid::may_play(a) && a.global::<crate::T>().get_motion() && crate::community::mode::wants("co_move")
+    }
+
+    /// a moderator changed something about `h`: their page is drawn anew when it's the open one
+    pub fn moderated(a: &AppWindow, h: &str) {
+        if with(|p| p.u == h) == Some(true) { a.global::<Pg>().invoke_act("retry".into(), "".into()) }
+    }
+
     /// Echo quits: the song's player ends before the window goes, and the moving picture's file is gone for sure
     pub fn quit(a: &AppWindow) {
         close(a);
@@ -1209,7 +1173,7 @@ pub mod page {
                     let_go(p, old);
                 });
             }
-            Act::Song => song(a),
+            Act::Song => song(a, None),
             Act::Volume(v, keep) => {
                 g.set_song_vol(v as i32);
                 with(|p| p.mpv.as_ref().iter().for_each(|m| m.volume(v)));
@@ -1218,7 +1182,9 @@ pub mod page {
                 }
             }
             Act::SongTo(to) => {
-                with(|p| p.mpv.as_ref().iter().for_each(|m| m.seek(to)));
+                g.set_song_part(to);
+                // not started yet: it starts there
+                if with(|p| p.mpv.as_ref().map(|m| m.seek(to))).flatten().is_none() { song(a, Some(to)); }
             }
             Act::Wall => crate::lib_profile_look::wall::load(a, &u),
             Act::Game(name) => {
@@ -1314,8 +1280,7 @@ pub mod page {
                 if page > 1 {
                     let mut now: Vec<PgClip> = had.into_iter().filter(|c| c.shown).collect();
                     now.sort_by_key(|c| c.at);
-                    now.append(&mut new);
-                    new = now;
+                    new = flow::join(now, new);
                 }
                 new
             });
@@ -1436,7 +1401,7 @@ pub mod page {
     }
 
     /// The person's own song plays here, and only after a press; one on Spotify, YouTube or SoundCloud opens there.
-    fn song(a: &AppWindow) {
+    fn song(a: &AppWindow, from: Option<f32>) {
         let g = a.global::<Pg>();
         let Some((file, link)) = with(|p| p.song.clone()) else { return };
         if file.is_empty() {
@@ -1447,7 +1412,7 @@ pub mod page {
             g.set_song_on(on);
             return;
         }
-        let Some(m) = crate::page_song::Player::start(&format!("{}{file}", crate::lib_net::ec_api()), g.get_song_vol() as u32) else { return };
+        let Some(m) = crate::page_song::Player::start(&format!("{}{file}", crate::lib_net::ec_api()), g.get_song_vol() as u32, from) else { return };
         with(|p| p.mpv = Some(m));
         g.set_song_on(true);
     }

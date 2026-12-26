@@ -22,6 +22,7 @@ pub enum Act {
     /// my picture's menu is open: my page is asked for already
     Warm,
     Links,
+    Invite,
     Account,
     SignOut,
 }
@@ -49,6 +50,7 @@ pub fn parse(what: &str, arg: &str) -> Option<Act> {
         "me" => Act::Me,
         "warm" => Act::Warm,
         "links" => Act::Links,
+        "invite" => Act::Invite,
         "account" => Act::Account,
         "signout" => Act::SignOut,
         _ => return None,
@@ -64,7 +66,7 @@ mod tests {
         assert_eq!(parse("tab", "1"), Some(Act::Tab(1)));
         assert_eq!(parse("find", "  ace "), Some(Act::Find("ace".into())));
         assert_eq!(parse("clip", "ab12cd34"), Some(Act::Clip("ab12cd34".into())));
-        for (w, x) in [("me", Act::Me), ("warm", Act::Warm), ("links", Act::Links), ("account", Act::Account), ("signout", Act::SignOut)] {
+        for (w, x) in [("me", Act::Me), ("warm", Act::Warm), ("links", Act::Links), ("invite", Act::Invite), ("account", Act::Account), ("signout", Act::SignOut)] {
             assert_eq!(parse(w, ""), Some(x));
         }
         for (w, a) in [("clip", ""), ("clip", "../x"), ("person", "a/b"), ("follow", "a b"), ("tab", "x"), ("nope", "")] {

@@ -3,7 +3,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { testSite } from "./testsite.mjs";
-import { CARD_MAX, STRIP, VIOLET, cardOf, cardTag, plain, sizeOf } from "../src/linkcard.js";
+import { CARD_MAX, PARTS, STRIP, VIOLET, cardOf, cardTag, plain, sizeOf, sizeText } from "../src/linkcard.js";
+import { fastFps } from "../src/byline.js";
 import { glowPath, glowPixels } from "../src/glow.js";
 
 const BOT = { "user-agent": "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)" };
@@ -34,6 +35,23 @@ test("a card with everything: banner, title and picture, the clip, two buttons, 
   assert.equal(c.accent_color, 0xe0457b);
   assert.equal(c.components[1].components[0].content, "### combo\nNova · Minecraft · 3:02\ntook 40 tries");
   assert.deepEqual(c.components[3].components.map((b) => b.label), ["Follow Nova", "Get Echo"]);
+});
+
+test("a fast clip says so next to its length, a usual one doesn't", () => {
+  const line = (o) => { const c = cardOf({ ...C, about: "", ...o }).component; sound(c); return c.components.find((x) => x.type === 10 || x.type === 9); };
+  assert.equal(line({ fps: "120 fps", named: true }).content, "### combo\nMinecraft · 3:02 · **120 fps**");
+  assert.equal(line({ named: true }).content, "### combo\nMinecraft · 3:02");
+  assert.deepEqual([120, 144, 240, 60, 30, 117, 0, undefined].map(fastFps), ["120 fps", "144 fps", "240 fps", "", "", "", "", ""]);
+});
+
+test("every part its owner took off is gone, and any mix is still a card Discord takes", () => {
+  const all = JSON.stringify(cardOf(C)), gone = { who: /Nova(?!s)/, game: /Minecraft/, time: /3:02/, about: /took 40 tries/, follow: /Follow/, echo: /Get Echo|Clipped with Echo/ };
+  for (const [k, re] of Object.entries(gone)) {
+    assert.match(all, re, k);
+    assert.doesNotMatch(JSON.stringify(cardOf({ ...C, hide: PARTS[k] })).replace(/https:[^"]*/g, ""), re, k);
+  }
+  for (let hide = 0; hide < 64; hide++) for (const named of [true, false]) sound(cardOf({ ...C, hide, named }).component);
+  assert.deepEqual(types(cardOf({ ...C, hide: 63 }).component), [12, 10, 12], "the banner, the title and the clip are left");
 });
 
 test("nobody's own colour = the deeper violet, also with a profile that never picked one", () => {
@@ -93,6 +111,14 @@ test("the banner is on the card only while everything about it is in order", asy
   assert.equal(c.components[0].items[0].media.url, "https://echoclip.link/u/everything/strip.webp?v=3");
   sql("UPDATE profiles SET linkcard = 0 WHERE user_id = ?", row.user_id);
   assert.equal(top(await card()), "", "colours picked: only the stripe");
+  sql("UPDATE profiles SET linkcard = 2 WHERE user_id = ?", row.user_id);
+  const plainOne = await card(), all = JSON.stringify(plainOne);
+  assert.equal(top(plainOne), "", "basic picked: no banner");
+  assert.deepEqual(plainOne.components.map((x) => x.type), [10, 12], "only the words and the clip, no buttons and no line under them");
+  assert.ok(!/Follow|Get Echo|Clipped with/.test(all) && plainOne.accent_color > 0, "with the stripe");
+  sql("UPDATE profiles SET linkcard = 1, cardhide = 1, strip = NULL WHERE user_id = ?", row.user_id);
+  assert.match(top(await card()), /glow/, "no name: the strip without it");
+  sql("UPDATE profiles SET cardhide = 0, strip = 'image/webp' WHERE user_id = ?", row.user_id);
   sql("UPDATE profiles SET linkcard = 1 WHERE user_id = ?", row.user_id);
   for (const [kind, target] of [["u", row.handle], ["s", row.id]]) {
     sql("INSERT INTO reports (kind, target, reason, details, contact, created, h) VALUES (?, ?, 'other', '', '', 1, ?)", kind, target, kind);
@@ -123,7 +149,7 @@ test("the switch off:link_card brings the old card back", async () => {
 });
 
 test("without a banner the card has the glow of the profile's colours", async () => {
-  sql("UPDATE profiles SET banner = NULL, strip = NULL, linkcard = 1, color = '#66BCE1', color2 = '#f0192e' WHERE user_id = ?", row.user_id);
+  sql("UPDATE profiles SET banner = NULL, strip = NULL, linkcard = 1, color = '#66BCE1', color2 = '#f0192e', theme = '' WHERE user_id = ?", row.user_id);
   const c = await card();
   sound(c);
   assert.equal(top(c), "https://echoclip.link/glow/66bce1.png", "the second colour is part of Premium");
@@ -136,10 +162,58 @@ test("without a banner the card has the glow of the profile's colours", async ()
   for (const x of ["66bce1-", "zzzzzz", "66bce1-f0192e0", "66bce", "------"]) assert.equal((await site.get(`/glow/${x}.png`)).status, 404, x);
 });
 
+test("a page with a look gives the card the look's colours, not the profile's older one", async () => {
+  sql("UPDATE profiles SET color = '#2fa8e0', color2 = '', theme = ? WHERE user_id = ?", JSON.stringify({ head: { c1: "#9e1622", c2: "#3a0a10" } }), row.user_id);
+  const c = await card();
+  assert.equal(c.accent_color, 0x9e1622);
+  assert.match(top(c), /\/glow\/9e1622-3a0a10\.png$/);
+  sql("UPDATE profiles SET theme = '' WHERE user_id = ?", row.user_id);
+});
+
 test("the glow is the page's: the first colour top left, the second bottom right, dark between them", () => {
   const w = 200, h = 40, px = glowPixels("#66bce1", "#f0192e", w, h), at = (x, y) => [...px.slice((y * w + x) * 3, (y * w + x) * 3 + 3)];
   const [a, b, mid] = [at(40, 0), at(184, 39), at(130, 2)];
   assert.ok(a[2] > 160 && a[2] > a[0] * 1.5, `blue ${a}`);
   assert.ok(b[0] > 110 && b[0] > b[2] * 3, `red ${b}`);
   assert.ok(mid.every((v) => v < 40), `dark ${mid}`);
+});
+
+test("a profile, an invite, Community and a game's page have a card too, only for Discord", async () => {
+  const { get, db } = site, t = Math.floor(Date.now() / 1000), put = (sql, ...v) => db.prepare(sql).run(...v);
+  put("INSERT INTO users (id, email, created, quota_bytes) VALUES ('lp', 'lp@example.com', ?, 0)", t);
+  put("INSERT INTO profiles (user_id, handle, name, bio, color, created, updated) VALUES ('lp', 'lpnova', '名前', 'Hi [me](https://x) </script>', '#e0457b', ?, 1)", t);
+  put("INSERT INTO shares (id, user_id, key, created, thumb, public, public_at, title, game, kind) VALUES ('lpclip01', 'lp', 'k', ?, 1, 1, ?, 'Ace', 'Minecraft', 'clip')", t, t);
+  put("INSERT INTO invite_codes (code, user_id, made) VALUES ('abcdefgh', 'lp', ?)", t);
+  const card = async (path, h = BOT) => read(await (await get(path, { headers: h })).text());
+  const u = await card("/u/lpnova"), i = await card("/i/abcdefgh"), c = await card("/clips"), g = await card("/clips?game=Minecraft");
+  [u, i, c, g].forEach(sound);
+  assert.equal(u.accent_color, 0xe0457b);
+  assert.match(u.components[1].components[0].content, /\\\[me\\\]/, "the bio's link is only text");
+  assert.ok(JSON.stringify(u).includes("/s/lpclip01.jpg") && /\/s\/\w+\.jpg/.test(c.components[0].items[0].media.url));
+  assert.match(i.components[1].components[0].content, /invites you to Echo\nYou both get 1 GB/);
+  assert.match(g.components[1].content, /^### Minecraft clips/);
+  assert.equal(await card("/u/lpnova", {}), null, "a browser doesn't get it");
+  // without a banner on my links there's none here either, and still a card
+  put("UPDATE profiles SET linkcard = 2 WHERE user_id = 'lp'");
+  for (const p of ["/u/lpnova", "/i/abcdefgh"]) { const x = await card(p); sound(x); assert.ok(!/strip\.webp|\/u\/\w+\/card\.png|\/glow\//.test(JSON.stringify(x)), p); }
+});
+
+test("a clip too big for Discord says why there is only a picture, and has a button to watch it", () => {
+  const big = { ...C, video: "", picture: "https://x/p.jpg", big: 1134875153, watch: "https://x/s/combo" };
+  const c = cardOf(big).component; sound(c);
+  assert.deepEqual(types(c), [12, 9, 12, 10, 1, 10], "the line stands right under the picture");
+  assert.equal(c.components[3].content, "**This clip is 1.1 GB. Discord only plays videos up to 100 MB.**");
+  assert.deepEqual(c.components[4].components.map((b) => [b.label, b.url]).at(0), ["Watch the clip", "https://x/s/combo"]);
+  for (let hide = 0; hide < 64; hide++) { const x = cardOf({ ...big, hide }).component; sound(x); assert.match(JSON.stringify(x), /Discord only plays/, "also with every part taken off"); }
+  assert.doesNotMatch(JSON.stringify(cardOf(C)), /Discord only plays|Watch the clip/, "a clip that plays there");
+  assert.deepEqual([100_000_001, 130e6, 1e9].map(sizeText), ["101 MB", "130 MB", "1.0 GB"]);
+});
+
+test("the page of a big clip hands Discord that card, with the smaller copy it plays instead", async () => {
+  const was = site.env.BUCKET; let copy = false;
+  site.env.BUCKET = { ...was, head: async (k) => (k.startsWith("pv/") ? (copy ? { size: 9e7 } : null) : { size: 1134875153 }) };
+  const page = async () => (await site.get(`/s/${row.id}`, { headers: BOT })).text();
+  const html = await page(); assert.match(JSON.stringify(read(html)), /This clip is 1\.1 GB/); assert.match(html, /og:description" content="Too big to play here, open the link to watch it/); assert.doesNotMatch(html, /og:video/);
+  copy = true; const plays = await page(); assert.doesNotMatch(plays, /Discord only plays|Too big to play/); assert.match(plays, /og:video/);
+  site.env.BUCKET = was;
 });

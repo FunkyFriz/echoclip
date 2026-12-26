@@ -10,17 +10,18 @@ export const EARNED_TABLES = [
   // a profile asks for one person's clips: without this every profile read the whole table
   "CREATE INDEX IF NOT EXISTS shares_user ON shares (user_id)",
 ];
-/// what a badge that comes by itself counts: views or likes on one clip, months with a Community clip
-export const RULES = { legendary: ["views", 100000], on_fire: ["views", 10000], spotted: ["views", 1000], crowd: ["likes", 100], year_round: ["months", 12] };
+/// what a badge that comes by itself counts: views or likes on one clip, months with a Community clip, friends who came with an invite
+export const RULES = { legendary: ["views", 100000], on_fire: ["views", 10000], spotted: ["views", 1000], crowd: ["likes", 100], year_round: ["months", 12],
+  crew_legend: ["friends", 25], crew_leader: ["friends", 10], crew_builder: ["friends", 3] };
 export const TOP_LIKES = 5;
-/// The rules somebody has reached: { id: number they have }, of each kind only the highest. have = { views, likes, months }
+/// The rules somebody has reached: { id: number they have }, of each kind only the highest. have = { views, likes, months, friends }
 export function reached(have, rules = RULES) {
   const best = {};
   for (const [id, [kind, n]] of Object.entries(rules)) if (Number(have[kind]) >= n && (!best[kind] || n > best[kind][1])) best[kind] = [id, n];
   return Object.fromEntries(Object.entries(best).map(([kind, [id]]) => [id, { kind, have: Number(have[kind]) }]));
 }
 /// the line in the badge's box, {} = the number; Echo translates the text and puts the number in
-const LINE = { views: "Best clip: {} views", likes: "Best clip: {} likes", months: "{} months with a clip" };
+const LINE = { views: "Best clip: {} views", likes: "Best clip: {} likes", months: "{} months with a clip", friends: "{} friends joined" };
 
 const now = () => Math.floor(Date.now() / 1000);
 const num = (n) => Number(n).toLocaleString("en-US");
@@ -34,6 +35,7 @@ export async function earnedOf(env, userId, t = now(), rules = RULES) {
       (SELECT MAX(s.views) FROM shares s WHERE ${LIVE}) AS views,
       (SELECT MAX(n) FROM (SELECT COUNT(*) AS n FROM likes l JOIN shares s ON s.id = l.share_id WHERE ${LIVE} AND l.user_id != ?1 GROUP BY l.share_id)) AS likes,
       (SELECT COUNT(DISTINCT strftime('%Y-%m', s.public_at, 'unixepoch')) FROM shares s WHERE ${LIVE} AND s.public = 1 AND s.public_at > 0) AS months,
+      (SELECT invite_n FROM users WHERE id = ?1) AS friends,
       (SELECT month || '|' || game FROM top_clips WHERE user_id = ?1 ORDER BY month DESC LIMIT 1) AS top`).bind(userId, t).first() || {};
   const out = [];
   for (const [id, x] of Object.entries(reached(r, rules))) out.push({ id, note: LINE[x.kind].replace("{}", num(x.have)), when: { text: LINE[x.kind], n: num(x.have) } });

@@ -113,6 +113,8 @@ pub struct Settings {
     pub game_folders: bool,
     /// speech model for auto captions: "base" (fast, ~150 MB) or "small" (more accurate, ~470 MB)
     pub caption_model: String,
+    /// the language captions are written in: "auto" or whisper's code ("da")
+    pub caption_lang: String,
     /// "Echo Clip It" (18 Dec 2026): saying "Echo clip it" / "Echo clip that" in the mic saves a clip like a key
     /// (voicecmd/)
     pub voice_clip: bool,
@@ -198,6 +200,8 @@ pub struct Settings {
     pub capture: String,
     /// "h264" (plays everywhere), "hevc" (smaller), "av1" (smallest, newest GPUs)
     pub codec: String,
+    /// where the replay buffer is kept: "drive" or "memory" (membuf.rs)
+    pub buffer_in: String,
     /// cloud library: "" (off), "pcloud" or "mega" (login lives in %APPDATA%\\Clipper\\rclone\\echo.conf)
     pub cloud: String,
     /// cloud accounts (rclone remotes acc_<id> in echo.conf); "echo" is an alias (1) or union (2+) over them
@@ -214,6 +218,9 @@ pub struct Settings {
     /// 0 = file from when cloud_download was on by default (switched off once in load())
     #[serde(default)]
     pub dl_v: u32,
+    /// 0 = file from when close_to_tray hid a start with the PC too (start_minimized is put right once in load())
+    #[serde(default)]
+    pub min_v: u32,
     /// unix time the cloud was connected: "all" only uploads clips newer than this, sync only downloads newer ones
     pub cloud_since: u64,
     /// what players hear (track 1): "all" = everything on the PC, "apps" = only the apps ticked below (+ mic)
@@ -233,6 +240,8 @@ pub struct Settings {
     pub mic_mono: bool,
     /// cloud: delete the PC copy after an automatic upload
     pub cloud_free_after: bool,
+    /// the oldest clips go from the cloud when this PC's use more than this many GB (recorder/cloudlimit.rs); 0 = no limit
+    pub cloud_max_gb: u32,
     /// cloud share links expire after this many days (0 = never)
     pub link_days: u32,
     /// uploads (cloud, share links) use at most this many Mbit/s; 0 = as fast as the line goes
@@ -291,6 +300,8 @@ pub struct Settings {
     /// animated watermark on exports, Discord-size copies, montages and GIFs (recorded clips stay clean):
     /// "link" (default since 12 Nov 2026) = Echo + "echoclip.link", "echo" = just Echo, "off" (an old "kimbo" counts as "link")
     pub watermark_style: String,
+    /// its size in per cent (recorder/wmark.rs has the menu's values)
+    pub watermark_size: u32,
     /// colour theme (Settings > Appearance): "" = Violet, "ocean", "ember", …, "custom" = theme_accent + theme_bg
     pub theme: String,
     pub theme_accent: String,
@@ -351,7 +362,7 @@ impl Default for Settings {
             start_with_windows: false,
             run_as_admin: false,
             auto_elevate: false,
-            start_minimized: false,
+            start_minimized: true,
             close_to_tray: true,
             discord_presence: true,
             discord_game_only: false,
@@ -362,6 +373,7 @@ impl Default for Settings {
             name_by_game: true,
             game_folders: true,
             caption_model: "base".into(),
+            caption_lang: "auto".into(),
             voice_clip: false,
             // Linux: Shift+F10 opens context menus in GTK/KDE apps and clashed with the developer's screenshot tool
             screenshot_key: if cfg!(target_os = "linux") { "Alt+F12" } else { "Shift+F10" }.into(),
@@ -425,6 +437,7 @@ impl Default for Settings {
             pad_buttons: 0,
             pad_seconds: 0,
             watermark_style: "link".into(),
+            watermark_size: 100,
             // Linux follows the desktop's light/dark setting by default (AppImageHub); Windows stays Violet
             theme: if cfg!(target_os = "linux") { "system".into() } else { String::new() },
             theme_accent: String::new(),
@@ -443,6 +456,7 @@ impl Default for Settings {
             mix_music: false,
             mic_mono: false,
             cloud_free_after: false,
+            cloud_max_gb: 0,
             link_days: 0,
             up_limit: 0,
             cloud_1440: false,
@@ -457,9 +471,11 @@ impl Default for Settings {
             cloud_upload: "favs".into(),
             cloud_download: false,
             dl_v: 1,
+            min_v: 1,
             cloud_since: 0,
             capture: "screen".into(),
             codec: "h264".into(),
+            buffer_in: "drive".into(),
             update_channel: String::new(),
             channel_pass: String::new(),
             rec_resolution: String::new(),
@@ -684,6 +700,13 @@ impl Settings {
             s.dl_v = 1;
             let _ = s.save();
         }
+        // Start minimized decides alone since 24 Dec 2026. Close to tray hid that start too, while this switch showed off:
+        // on once for everybody whose Echo stayed out of sight
+        if s.min_v < 1 {
+            s.start_minimized |= s.close_to_tray;
+            s.min_v = 1;
+            let _ = s.save();
+        }
         if s.shot_key_v < 1 {
             if cfg!(target_os = "linux") && s.screenshot_key == "Shift+F10" {
                 s.screenshot_key = "Alt+F12".into();
@@ -741,6 +764,9 @@ impl Settings {
             fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
         let mut out = self.clone();
+        if let Some(p) = Picture::picked().as_ref() {
+            p.put(&mut out);
+        }
         for (n, v) in Self::SECRETS.iter().zip([&mut out.ec_token, &mut out.r2_key, &mut out.r2_secret, &mut out.rclone_pass]) {
             *v = secret::protect(n, v);
         }
@@ -840,9 +866,44 @@ impl Settings {
             || self.encoder_gpu != new.encoder_gpu
             || self.capture != new.capture
             || self.codec != new.codec
+            || self.buffer_in != new.buffer_in
             || self.buffer_seconds() != new.buffer_seconds()
     }
 
+}
+
+/// What decides the recorded picture's format. The pieces of one Record must all have the same.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Picture {
+    codec: String,
+    encoder_gpu: String,
+    /// another monitor is another size
+    monitor: String,
+    resolution: String,
+    fps: u32,
+    rec_resolution: String,
+    rec_fps: u32,
+}
+
+/// Picked while a Record runs. The settings in use keep the old one until it's over (recorder/recswitch.rs), but the file
+/// always gets this one: a game noticed meanwhile saves the settings too, and would have put the old codec back.
+static PICKED: std::sync::Mutex<Option<Picture>> = std::sync::Mutex::new(None);
+
+impl Picture {
+    pub fn of(s: &Settings) -> Picture {
+        Picture {
+            codec: s.codec.clone(), encoder_gpu: s.encoder_gpu.clone(), monitor: s.monitor.clone(), resolution: s.resolution.clone(), fps: s.fps,
+            rec_resolution: s.rec_resolution.clone(), rec_fps: s.rec_fps,
+        }
+    }
+    pub fn put(&self, s: &mut Settings) {
+        let p = self.clone();
+        (s.codec, s.encoder_gpu, s.monitor, s.resolution, s.fps) = (p.codec, p.encoder_gpu, p.monitor, p.resolution, p.fps);
+        (s.rec_resolution, s.rec_fps) = (p.rec_resolution, p.rec_fps);
+    }
+    pub fn picked() -> std::sync::MutexGuard<'static, Option<Picture>> {
+        PICKED.lock().unwrap_or_else(|e| e.into_inner())
+    }
 }
 
 /// Secrets in settings.json (Echo Cloud sign-in, R2 keys, the cloud config password).

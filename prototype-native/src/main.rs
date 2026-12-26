@@ -5,8 +5,13 @@
 
 slint::include_modules!();
 
+#[macro_use] #[path = "../../src-tauri/src/say.rs"] mod say; // eprintln! that can't crash; stays first
 mod autoclip;
+mod autopick; // the setup's Auto-clips step
+mod engine; // 23 Dec 2026: femtovg or Skia draws Echo
+mod engback;
 mod pcid; // 10 Dec 2026: the random install number for the update check's count
+mod menufade; // 23 Dec 2026: a closed menu fades out
 mod motion; // 8 Dec 2026: Settings > Appearance > Animations
 mod winopen; // 11 Dec 2026: Settings > App Settings > Open maximized
 mod keyshare; // 11 Dec 2026: one key for a clip and a screenshot / recording
@@ -23,6 +28,7 @@ mod edseek; // where an export starts reading the clip
 mod ed_export_tests; // real exports: a crossfade and a backwards piece
 mod watchdog; // 16 Dec 2026: the recorder's watchdog is loud once, then quiet
 mod savewait; // 16 Dec 2026: Quit and Restart wait for a clip being saved
+mod updswap; mod updrun; mod updback; // an update that looks like a restart (Windows)
 mod weblink;
 mod folders;
 mod clipsdir;
@@ -30,10 +36,15 @@ mod cloudtext;
 mod edmath;
 pub use folders::{open_folder, show_in_folder};
 mod gamecheck;
+mod lib_bar; // the clips list's scrollbar
+mod ed_keys; // keys on clips in the editor and its exports
+mod ed_cam; mod ed_place; mod ed_vertical; // 9:16: the webcam from the clip's picture on top, and the side panel's part
+mod ed_montage; // Quick montage: a few seconds of each picked clip
 mod ed_boxes; // 16 Dec 2026: the export's blur boxes go before the zoom, as the preview
 mod ed_detach;
 mod ed_srcpics; // 16 Dec 2026: timeline pictures for pieces from another file
 mod ed_library; // 16 Dec 2026: Edit together + Media's list of your clips
+mod ed_burst; // one undo step per slider drag or typing burst
 mod ed_session; // 15 Dec 2026: one editor export at a time; its end closes only its own session
 mod ed_snap; // 6 Dec 2026: editor stage - snap guides and the Centre buttons
 mod ed_tracks; // 7 Dec 2026: editor export keeps the separate sound tracks; MP4 sound-track count
@@ -57,17 +68,25 @@ mod lib_thumbs; // 10 Nov: card pictures that were never made (black card)
 mod lib_merge; // folder right-click "Merge into …"
 mod diskwatch; // room on the buffer / clips drive (warning on the status card)
 mod drop; // drag and drop files onto the window (import / editor)
+mod pcstart; // Start with your PC, on for new installs
+mod copy_home; // Home's Copy for Discord fits Discord
+mod clipcheck; // the first clip after an update is looked at once
+mod dayone; // do new people keep Echo, do clips save: three totals
+mod firststart; // the recorder's first start failed: tried again quietly
+mod firstday; // what a new player is told until their first clip
 mod paste; // Ctrl+V in the editor: pictures and files from the clipboard
 #[cfg(target_os = "linux")]
 mod wl_dnd; // drag and drop on Linux Wayland (winit 0.30 has none there): feeds drop.rs
 mod lib_shots;
 mod lib_import;
-mod tidy;
+mod tidy; // clips saved twice and very short ones, for the Storage window
 mod add_app; // Settings > Audio > Add an app: its texts, rows and answers (dialogs in lib_set.rs)
 mod add_game; // Settings > Games > Add a game: the pick list and answers (dialogs in lib_set.rs)
 mod hk_len; // 29 Nov 2026: "Custom…" clip length for a hotkey (90, 1:30, 1m 30s)
 mod storage; // 29 Nov 2026: the Storage window - This PC + the places row (Echo Cloud's list is in cloud.rs)
-mod cleanup; // session cleanup: more Tidy up / Echo Cloud space categories
+mod space_find; // its games on the left and its search
+mod space_pics; // its pictures: only for the rows in sight
+mod cleanup; // what can go in Echo Cloud's Manage space, and which clip an edit was made from
 mod lib_pick;
 mod lib_sound;
 mod lib_net;
@@ -78,8 +97,10 @@ mod ec_plan;
 mod home_play;
 mod link_gate;
 mod idle_rule;
+mod cloud_bin;
 mod cloud_live; // cloud player overlay, background upload progress, space warnings
 mod setup;
+mod tour; // "Show me around"
 mod voicetest; // Settings > Capture Hotkeys > Voice: the Test voice button
 mod lib_color;
 mod lib_fx; // Settings > Appearance > Background effect
@@ -93,8 +114,8 @@ mod page_glow; // the light around a page's boxes
 mod page_song; // the song on a person's page
 mod page_vid; // a page's one moving picture
 mod pagelook; // a person's page: the server's list, checked
-mod lib_profile_look; // Echo Profile > Your page (featured clip, boxes, links, ...)
-mod profile_look; // the look's data and actions (no window code)
+mod lib_profile_look; // a person's wall, their small card, the moderation window
+mod profile_look; // the colours at the top of a profile (no window code)
 mod mpv;
 mod mpv_watch;
 mod osd;
@@ -103,6 +124,8 @@ mod blur_gpu; // editor blur boxes in the preview, as a GPU shader
 mod pl_layer; // editor video layers (PiP) in the preview
 mod pl_sticker;
 mod pl_actions;
+mod ed_sound; // how loud a clip's tracks are, kept
+mod trim_join; // a trim between two keyframes, quick and with nothing left over
 mod pl_cuts; // 9 Nov: cut out parts on the player's strip (Shift+drag, X)
 mod speed; // 2 Dec 2026: the SPEED menu's ticks and typed values
 mod pl_clock;
@@ -113,10 +136,12 @@ mod game_sync; // 12 Nov 2026: cloud-games - game folders + icons with clips in 
 mod clip_thumbs; // 12 Nov 2026: cloud-only clips show their real card picture (kept on the Echo Cloud account)
 mod specs; // 10 Nov: the PC's hardware model names + recording settings, sent with those numbers
 mod hover_vid; // 9 Nov: card hover preview = the real clip (was a flipbook)
-mod discord; // 9 Nov: Echo's Discord status ("Playing Echo") - port of src-tauri/src/discord.rs
+mod discord; // 9 Nov: Echo's Discord status ("Playing Echo")
+mod gamepic; // 26 Dec: the game's icon in it
 mod idle; // 9 Nov: efficiency mode for the UI side while hidden in the tray
 mod memtrim; // 11 Nov 2026: trim memory again when it grows while hidden (recorder restarts touch driver set-up memory)
 mod sheet_tiles; // 11 Nov 2026: the player's seek pictures as 60 small images (the whole sheet per picture = ~400 MB VRAM)
+mod firstpic; // the first picture of a clip: slow, or doesn't this way of drawing work here
 mod focus; //keys go back after a rename / overlay / dialog closes
 mod home_inbox; // 11 Nov 2026: Home "Inbox" - the clip on show (new ones first), pager, details, Your games
 mod hdr_home; // 10 Nov: header chips (KDE keys), "On this day" + milestones, Record button, error toasts -> log
@@ -129,10 +154,18 @@ mod copy;
 mod copynote; // says what a size-fitted copy gave up to fit
 mod dl_smooth; // 10 Nov: cloud download bars move evenly (rclone hands bytes over in 1 MiB lumps)
 mod autoupd;
+mod diskscan; // what the library reads from the clips folder
 mod bgwork; //, blocking work moved off the UI thread
 // Echo's real recorder (echo-core), in-game popup, tray
+mod headset; // a Bluetooth headset in call quality, told once
+mod onlywin; // "Only the game window": the desktop stays out
 mod noscreen; // 21 Dec 2026: Linux, no screen to record yet - try again quietly
 mod rec_core;
+mod whynot; // why nothing is being recorded, for the save key, Record and the status card
+mod admintask; // Windows: the task that starts Echo as administrator, in full
+#[cfg(any(target_os = "linux", test))]
+mod startentry; // Linux: whose autostart entry is it?
+mod recswitches; // the recorder's copies of the server's switches
 mod recend; // Linux: gpu-screen-recorder ended by itself, and the "recording with your processor" texts
 mod autorec; // Record whole games: starts with a game, saves when it closes
 mod site_names; // a clip renamed on echoclip.link gets that name here too
@@ -144,11 +177,15 @@ mod windrop; // files dropped on Echo while it runs as administrator
 mod adminrun; // Windows: Settings > App > Run as administrator (keys reach games that run as admin)
 mod pl_zoom;
 mod popup;
+mod notice; // what the popup says when things come close together: one card, counted
 mod uiscale; // 11 Nov 2026: 1080p / 1440p look the same (Echo's own size on top of the system's scale)
+mod uizoom; // 23 Dec 2026: Ctrl and + / - change that size
 mod tray;
 #[cfg(target_os = "linux")]
+mod linuxhelp; // the recording program or shortcuts missing: told once, `--save`
+#[cfg(target_os = "linux")]
 mod linux; // ffmpeg lookup, Trash fallback, DnD tip, Flatpak first start, menu entry, pickers
-mod settings;
+mod settings; mod monlist; // Settings' list of monitors
 mod sound_devs; // 10 Dec 2026: the output devices sound is recorded from (GitHub #6)
 mod sheets;
 mod undo; // 2.0.2: Undo on the notes (deleted clips back from the Trash, moved clips back)
@@ -157,6 +194,10 @@ mod notes; // 2.0.2: the notes at the bottom (kinds, Undo, finished-job buttons,
 mod over; // menus over the video, clicks that close a menu and go on
 mod deaths; // 21 Dec 2026: where you died (CS2, Dota 2), red marks next to the bookmarks
 mod keys; // keys on clips: noting (echo-core keytrail), saving, what's down at a moment
+mod goodbye; // the uninstaller asks why
+mod rowfit; // how many clips fit in a row
+mod pl_tracks; mod mixfind; // Trim > Audio: the clip's sounds one by one
+mod crashback; // Echo starts again by itself after a crash
 mod crashmark; // 7 Dec 2026: a crash is counted in the next update check; server off-switches
 mod saveprog; // 7 Dec 2026: the long recording's "Saving recording…" card with its progress
 #[cfg(windows)]
@@ -193,7 +234,7 @@ struct SheetCache {
     items: Vec<(usize, slint::Image, i32, i32)>,
     /// the player's sheet as pixels (fullscreen controls drawn by mpv need them)
     player_px: Option<(usize, SharedPixelBuffer<Rgb8Pixel>, u32, u32)>,
-    hover: Option<(usize, i32)>, // (clip index, view row) waiting for / showing the flipbook
+    hover: Option<(usize, i32)>, // (clip index, view row) waiting for / playing its preview
     player: Option<usize>,       // clip index the player wants
     failed: Vec<usize>,
 }
@@ -336,11 +377,9 @@ struct Player {
     hwdec: String,
     #[cfg(windows)]
     vwin: Option<winvideo::VideoWindow>,
-    /// normal view: the thumbnail in its own child window over mpv's while a clip opens
+    /// normal view: a black child window over mpv's while a clip opens
     #[cfg(windows)]
     poster: Option<winvideo::PosterWindow>,
-    /// the opened clip's thumbnail pixels (for the poster window)
-    poster_px: Option<slint::SharedPixelBuffer<slint::Rgb8Pixel>>,
     mpv: Option<mpv::Mpv>,
     mpv_error: String,
     gpu: Gpu,
@@ -353,7 +392,7 @@ struct Player {
     /// counts mpv starts: the editor sees a fresh mpv by it and hands it its filters / mix / overlays again
     mpv_gen: u32,
     loaded_at: Option<Instant>,
-    vo_checked: bool,
+    pic: firstpic::FirstPic,
     /// Windows window mode: the new clip's first frame is on screen (the video window stays hidden until then -
     /// otherwise it flashed black with a piece of the previous clip)
     first_frame: bool,
@@ -368,7 +407,7 @@ struct Player {
     /// switch drawing mode for fullscreen (Windows: window mode can't have controls drawn over the video, so
     /// fullscreen uses the OpenGL texture mode and goes back to window mode afterwards)
     switch_to: Option<Mode>,
-    /// the mode used outside fullscreen (changes only when a mode fails)
+    /// the mode used outside fullscreen (changes only when a mode fails; a clip that was only slow gets another one for itself, firstpic.rs)
     base_mode: Mode,
     /// the clip reopened by a mode switch was paused: keep it paused
     start_paused: bool,
@@ -580,7 +619,6 @@ fn apply_theme(a: &AppWindow, st: &settings::Store) {
     t.set_g1(p.grad[1]);
     t.set_g2(p.grad[2]);
     t.set_on_accent(p.on_accent);
-    t.set_on_hi(p.on_hi);
     t.set_hi_text(p.hi_text);
     t.set_accent_text(p.accent_text);
 }
@@ -599,9 +637,6 @@ use notes::{notes_init, prog_box, prog_btn, prog_done, prog_end, prog_set, toast
 
 // ---------- Home ----------
 thread_local! {
-    /// Get started: (steps skipped, line hidden, loaded from native_ui.json yet) - saved per PC (lib_fx::ui_set)
-    static GS: RefCell<(std::collections::HashSet<&'static str>, bool, bool)> = RefCell::new(Default::default());
-    static HOME_COLS: std::cell::Cell<usize> = const { std::cell::Cell::new(4) };
     /// the sharp still on Home: (clip path, picture) - made once per latest clip
     static HERO: RefCell<(PathBuf, Option<slint::Image>)> = RefCell::new((PathBuf::new(), None));
     /// 12 Nov 2026: play() is loading Home's clip paused in Home's picture (not a real "play": no focus, no "watched")
@@ -610,50 +645,12 @@ thread_local! {
     static HOME_SINCE: Cell<Option<Instant>> = const { Cell::new(None) };
 }
 
-/// Echo's Get started steps: (id, title, text, button)
-const GS_STEPS: [(&str, &str, &str, &str); 5] = [
-    ("clip", "save your first clip", "press your clip hotkey in a game", ""),
-    ("edit", "trim or edit a clip", "cut it down to the good part", "Open the editor"),
-    ("account", "create a free Echo account", "profile page, link views, 5 GB backup", "Create account"),
-    ("share", "share a clip", "copy one into Discord or make a link", "Copy for Discord"),
-    ("backup", "back up your clips", "to Echo Cloud or your own storage", "Set up"),
-];
-
-fn gs_next(lib: &library::LibModel) -> (Vec<bool>, Option<usize>) {
-    let s = library::echo_settings();
-    let signed = s.as_ref().and_then(|v| v.get("cloud_accounts")).and_then(|a| a.as_array()).is_some_and(|a| a.iter().any(|x| x.get("provider").and_then(|p| p.as_str()) == Some("echocloud")));
-    let cloud = s.as_ref().and_then(|v| v.get("cloud")).is_some_and(|c| !c.is_null() && c != &serde_json::Value::Bool(false) && c != "");
-    let all = lib.all();
-    // The line kept coming back - "share" was hard-coded false and Skip / Hide weren't saved. Now like
-    // Echo: share = any share link or Copy used once; skips + hide kept per PC in native_ui.json
-    // Echo's shared_clips (shared.json + links that still work) - the same set as Echo's Home step
-    let shared = bgwork::shared_any(&lib.root()) || lib_fx::ui_get("gs_copied").as_bool().unwrap_or(false);
-    let real = [!all.is_empty(), all.iter().any(|c| c.edited), signed, shared, cloud];
-    GS.with(|g| {
-        let mut g = g.borrow_mut();
-        if !g.2 {
-            g.2 = true;
-            if let Some(a) = lib_fx::ui_get("gs_skip").as_array() {
-                for s in a.iter().filter_map(|x| x.as_str()) {
-                    if let Some(id) = GS_STEPS.iter().map(|s| s.0).find(|id| *id == s) {
-                        g.0.insert(id);
-                    }
-                }
-            }
-            g.1 = lib_fx::ui_get("gs_hide").as_bool().unwrap_or(false);
-        }
-        let done: Vec<bool> = GS_STEPS.iter().zip(real).map(|((id, ..), r)| r || g.0.contains(id)).collect();
-        let next = if g.1 { None } else { done.iter().position(|d| !d) };
-        (done, next)
-    })
-}
-
-/// fill Home from the library (cheap; the big still is made once per latest clip in the background)
 /// the window is there to look at: not in the tray, not minimized
 pub fn on_screen(a: &AppWindow) -> bool {
     a.window().is_visible() && !a.window().is_minimized()
 }
 
+/// fill Home from the library (cheap; the big still is made once per latest clip in the background)
 fn home_fill(a: &AppWindow, lib: &Rc<library::LibModel>) {
     let h = a.global::<HomeState>();
     h.set_loading(lib.len() == 0 && lib.loading());
@@ -667,49 +664,7 @@ fn home_fill(a: &AppWindow, lib: &Rc<library::LibModel>) {
         })
     };
     home_inbox::fill(a, lib, refill);
-    h.set_extra(lib.home_extra());
-    let (week, total, bytes, games, bars) = lib.home_stats();
-    h.set_total(total.to_string().into());
-    h.set_size(library::fmt_size(bytes).into());
-    h.set_games(games.to_string().into());
-    h.set_games_word(if games == 1 { "game" } else { "games" }.into());
-    h.set_bars_max(bars.iter().copied().max().unwrap_or(1).max(1) as i32);
-    h.set_spark(bars.iter().filter(|&&n| n > 0).count() >= 3);
-    h.set_bars(ModelRc::new(VecModel::from(bars.iter().map(|&n| n as i32).collect::<Vec<_>>())));
-    // 10 Nov: Home's first number box - clips per calendar day, last 7 days (today last) + day letters;
-    // "clips this week" = the same 7 days, so the number and the bars always agree
-    {
-        use chrono::{Datelike, Local};
-        let today = Local::now().date_naive();
-        let mut days = [0i32; 7];
-        for c in lib.all().iter() {
-            let t: chrono::DateTime<Local> = c.mtime.into();
-            let back = (today - t.date_naive()).num_days();
-            if (0..7).contains(&back) {
-                days[6 - back as usize] += 1;
-            }
-        }
-        const L: [&str; 7] = ["M", "T", "W", "T", "F", "S", "S"];
-        let letters: Vec<SharedString> = (0..7i64).map(|i| L[(today - chrono::Duration::days(6 - i)).weekday().num_days_from_monday() as usize].into()).collect();
-        h.set_week(days.iter().sum::<i32>().to_string().into());
-        h.set_days_max(days.iter().copied().max().unwrap_or(1).max(1));
-        h.set_days(ModelRc::new(VecModel::from(days.to_vec())));
-        h.set_day_l(ModelRc::new(VecModel::from(letters)));
-    }
-    let _ = week;
-    let (done, next) = gs_next(lib);
-    h.set_gs_done(ModelRc::new(VecModel::from(done)));
-    h.set_gs_on(next.is_some());
-    if let Some(i) = next {
-        let (_, t, x, g) = GS_STEPS[i];
-        h.set_gs_title(t.into());
-        h.set_gs_text(x.into());
-        h.set_gs_go(g.into());
-    }
-    let key = library::echo_settings()
-        .and_then(|s| s.get("hotkeys").and_then(|v| v.get(0)).and_then(|v| v.get("keys")).and_then(|k| k.as_str()).map(String::from))
-        .filter(|k| !k.is_empty());
-    h.set_empty_key(key.map(|k| settings::key_parts(&k).join("+")).unwrap_or_else(|| "your clip hotkey".into()).into());
+    h.set_empty_key(hdr_home::empty_key(hdr_home::first_key(library::echo_settings().as_ref().and_then(|s| s.get("hotkeys")))).into());
     hdr_home::charm(a, lib); // 10 Nov: milestones + "On this day" follow the list
     // the latest clip: "1 hour ago · 58.8 MB · FiveM" + its picture
     let Some(idx) = lib.index_at(library::HOME_BASE) else { return };
@@ -727,11 +682,11 @@ fn home_fill(a: &AppWindow, lib: &Rc<library::LibModel>) {
             if HERO.with(|x| x.borrow().0 == c.path) {
                 return; // already being made
             }
-            let (path, dur, w) = (c.path.clone(), c.dur.unwrap_or(0.0), a.as_weak());
+            let (path, w) = (c.path.clone(), a.as_weak());
             let stamp = c.mtime.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
             let dir = std::env::temp_dir().join("echo-proto-hero");
-            // "-start": the still is of the clip's start now (the older "-full" files were 15 % in)
-            let out = dir.join(format!("{}-{stamp}-start.jpg", path.file_stem().unwrap_or_default().to_string_lossy()));
+            // "-first": the still is the clip's first picture (the older "-start" files were half a second in)
+            let out = dir.join(format!("{}-{stamp}-first.jpg", path.file_stem().unwrap_or_default().to_string_lossy()));
             // 11 Nov 2026 (the preview looked like 360p): without ffmpeg yet (a first start still
             // downloads it) this used to mark the still as "being made" and stop - Home kept the small card picture
             // for good. Now a still already on disk is used without ffmpeg, and with neither, the next fill tries again.
@@ -765,9 +720,8 @@ fn home_fill(a: &AppWindow, lib: &Rc<library::LibModel>) {
                         use std::os::windows::process::CommandExt;
                         cmd.creation_flags(0x0800_0000);
                     }
-                    let at = home_still_at(dur);
                     let _ = cmd
-                        .args(["-hide_banner", "-loglevel", "error", "-y", "-ss", &format!("{at:.2}"), "-i"])
+                        .args(["-hide_banner", "-loglevel", "error", "-y", "-ss", &hdr_home::HOME_AT.to_string(), "-i"])
                         .arg(&input)
                         .args(["-frames:v", "1", "-vf", "scale=w='min(iw,1920)':h=-2:flags=lanczos", "-q:v", "2"]) // 11 Nov 2026: full clip width (was 1600 px)
                         .arg(&out)
@@ -827,13 +781,6 @@ fn echo_in_front(win: &slint::Window) -> bool {
     WIN_FOCUSED.with(|f| f.get())
 }
 
-/// the moment Home shows of a clip: its still, and where Home's paused clip waits - its start (0:00; half a second
-/// in, the very first frame of a recording can be black). 12 Nov 2026: coming back to Home shows 0:00, not
-/// a spot further in (was 15 % of the clip, at most 5 s).
-fn home_still_at(_dur: f64) -> f64 {
-    0.5
-}
-
 // ---------- Echo's #confirm dialog (confirmBox / choiceBox / askText) ----------
 type DlgCb = Box<dyn FnOnce(&AppWindow, String, String)>;
 thread_local! {
@@ -857,6 +804,7 @@ fn ask(a: &AppWindow, title: &str, msg: &str, choices: &[(&str, &str, &str)], in
     d.set_enter(enter.into());
     DLG_CB.with(|c| *c.borrow_mut() = Some(Box::new(done)));
     d.set_open(true);
+    uistall::mark("a dialog opened");
     // focus once the layer is shown (it isn't visible yet in this same event)
     let w = a.as_weak();
     slint::Timer::single_shot(Duration::from_millis(0), move || {
@@ -894,7 +842,6 @@ fn fmt1(s: f32) -> String {
     format!("{}:{:02}.{}", t / 600, t % 600 / 10, t % 10)
 }
 
-/// Echo's #sinfo: folder, size, date (+ resolution / codec once playing)
 /// the side panel's detail chips: size, then 1080p60 + codec once playing, then the date ("11 Nov · 17:43")
 fn info_chips(c: &library::Clip, video: Option<(String, String, f64)>) -> ModelRc<slint::SharedString> {
     let when: chrono::DateTime<chrono::Local> = c.mtime.into();
@@ -905,22 +852,8 @@ fn info_chips(c: &library::Clip, video: Option<(String, String, f64)>) -> ModelR
             v.push(codec.to_uppercase().into());
         }
     }
-    v.push(when.format("%-d %b · %H:%M").to_string().into());
+    v.push(format!("{} · {}", badge_when::brief(&when, false), when.format("%H:%M")).into());
     ModelRc::new(VecModel::from(v))
-}
-fn info_text(c: &library::Clip, video: Option<String>) -> String {
-    let when: chrono::DateTime<chrono::Local> = c.mtime.into();
-    let mut s = format!(
-        "{}\n{}\n{}",
-        if c.folder.is_empty() { "Main folder".to_string() } else { c.folder.clone() },
-        library::fmt_size(c.size),
-        when.format("%d/%m/%Y, %H.%M.%S")
-    );
-    if let Some(v) = video {
-        s.push('\n');
-        s.push_str(&v);
-    }
-    s
 }
 
 /// 9 Nov 2026: everything that used to say "isn't wired in the prototype yet" is real now; anything that still lands
@@ -932,6 +865,10 @@ fn unhandled(what: &str) {
 fn main() {
     #[cfg(target_os = "linux")]
     linux::answer_selftest(); // before early_env (linux.rs)
+    if goodbye::wanted() {
+        return goodbye::run();
+    }
+    updrun::early(); // Windows: a cut-off update is mended before anything else
     rec_core::early_env(); // APPDATA on Linux: the settings file is found through it
     // rclone asks Echo itself for the cloud logins' password while it encrypts them (recorder.rs secure_cloud_conf):
     // answer and quit before any window. Without this a second Echo window opened and rclone waited until it was closed.
@@ -944,6 +881,7 @@ fn main() {
         echo_core::recorder::print_rclone_pass();
         return;
     }
+    crashback::early(); // after a crash: wait for the old Echo, before there is a window
     popup::select_backend(); // popup window never takes focus
     if popup::test_hook() {
         return; // ECHO_POPUP_TEST=1: only the in-game popup, nothing else (popup.rs)
@@ -1127,19 +1065,9 @@ fn main() {
     if let Some(rx) = late_scan {
         bgwork::scan_finish(&app, &lib, rx, sync.clone());
     }
-    {
-        let (w, lib) = (app.as_weak(), lib.clone());
-        app.global::<HomeState>().on_cols(move |n| {
-            HOME_COLS.with(|c| c.set(n.max(1) as usize));
-            if let Some(a) = w.upgrade() {
-                home_fill(&a, &lib);
-            }
-        });
-    }
     UI_SYNC.with(|f| *f.borrow_mut() = Some(sync.clone()));
     lib_cards::wire(&app, lib.clone(), sync.clone());
     lib_prefs::wire(&app, &lib, sync.clone());
-    tidy::wire(&app, lib.clone());
     lib_shots::wire(&app, clips_dir.clone());
 
     {
@@ -1271,8 +1199,6 @@ fn main() {
         app.on_pick_act(move |what| {
             if let Some(a) = w.upgrade() {
                 hover_vid::stop(&a);
-                let n = lib.picked.borrow().len();
-                let many = format!("{n} clip{}", if n == 1 { "" } else { "s" });
                 if what == "delete" {
                     // Echo's #pickdel
                     let mut ids: Vec<usize> = lib.picked.borrow().iter().cloned().collect();
@@ -1289,11 +1215,7 @@ fn main() {
                     rec_core::combine_ui(&a, cl.iter().map(|c| c.path.to_string_lossy().to_string()).collect());
                     return;
                 }
-                let verb = match what.as_str() {
-                    "move" => "Move",
-                    _ => "Combine",
-                };
-                unhandled(&format!("pick {verb} {many}"));
+                unhandled(&what);
             }
         });
     }
@@ -1481,13 +1403,13 @@ fn main() {
             }
             d.set_open(false);
             let text = d.get_text().to_string();
-            // keys go back where they were (editor / Tidy first - the editor keeps a hidden player "open")
+            // keys go back where they were (the editor first - it keeps a hidden player "open")
             focus::back(&a);
             cloud::space_refocus(&a); // the Echo Cloud space manager under the dialog gets the keys back
             if let Some(cb) = DLG_CB.with(|c| c.borrow_mut().take()) {
                 cb(&a, v.to_string(), text);
             }
-            // the answer may have closed the editor / Tidy or left Settings: hand the keys on again (a new dialog
+            // the answer may have closed the editor or left Settings: hand the keys on again (a new dialog
             // from the answer focuses itself)
             if !a.global::<Dlg>().get_open() {
                 focus::back(&a);
@@ -1502,7 +1424,6 @@ fn main() {
         let games = lib.game_names();
         (st.usage, st.total) = storage::usage(&lib);
         st.games = games;
-        st.monitors = settings::monitors();
         apply_theme(&app, &st);
     }
     // text weight boost (theme.slint T.fw). 0: Echo carries its own fonts, so every PC has the same weights
@@ -1551,6 +1472,7 @@ fn main() {
             lib_color::keep_turning(&a, &st);
         })
     };
+    monlist::fill(&store, { let r = srefresh.clone(); move || r() });
     lib_set::keep_refresh(srefresh.clone()); // the Storage limit's clean-up redraws the page
     hdr_home::wire(&app, srefresh.clone()); // 10 Nov: KDE keys re-read, "On this day" buttons
     {
@@ -1600,7 +1522,7 @@ fn main() {
             if w.upgrade().is_some_and(|a| hk_len::custom(&a, &k, &v)) {
                 return; // the length list's "Custom…" asks first, then sets it
             }
-            if w.upgrade().is_some_and(|a| cloud::own_pick(&a, &k, &v) || copy::privacy::set(&a, &k, &v)) {
+            if w.upgrade().is_some_and(|a| cloud::own_pick(&a, &k, &v) || lib_set::cloud_limit(&a, &store, &k, &v) || copy::privacy::set(&a, &k, &v)) {
                 return; // the "Own server…" menu pick / Settings > Community's choices, not a setting
             }
             let msg = store.borrow_mut().set(&k, &v);
@@ -1740,20 +1662,16 @@ fn main() {
                     msg = st.set(k, "");
                 } else if act == "padoff" {
                     msg = st.set("pad_buttons", "0");
-                } else if let Some(g) = act.strip_prefix("gameremove:") {
-                    // real - Echo's not_games
-                    msg = st.set("not_game", g).or_else(|| Some(format!("\"{g}\" isn't treated as a game any more")));
                 } else if act == "openclips" {
                     let d = st.s("clips_dir");
                     open_folder(std::path::Path::new(&d));
                 } else if act == "discord" {
-                    open_url("https://discord.gg/JPVewEfUQs");
+                    open_url(lib_net::DISCORD);
                 } else if act == "changelog" {
                     // the page (/changes is the JSON the update card reads - raw data was seen)
                     open_url("https://echoclip.link/changelog");
                 } else {
                     let what = match act {
-                        a if a.starts_with("gameremove:") => "Removing a game".to_string(),
                         a if a.starts_with("cloud:") => "Adding a cloud".to_string(),
                         a if a.starts_with("sound:") => "Sound previews".to_string(),
                         a if a.starts_with("import") => "Importing".to_string(),
@@ -1808,21 +1726,16 @@ fn main() {
         let (w, sref) = (app.as_weak(), srefresh.clone());
         app.on_page(move |p| {
             if let Some(a) = w.upgrade() {
-                if p == "Tidy up" {
-                    if let Some(lib) = LIB.with(|l| l.borrow().clone()) {
-                        tidy::open(&a, &lib);
-                        a.invoke_focus_tidy();
-                    }
-                    return;
-                }
                 if p == "Home" {
                     uistall::mark("Home opened");
-                    copy::home::close(&a);
+                    // on a Community page: the own Home. From the Library or Settings: the page that was open before
+                    let page = if a.get_view() == "home" { copy::home::close(&a); None } else { community::state::with(|s| s.come_back()) };
                     a.set_view("home".into());
                     if let Some(lib) = LIB.with(|l| l.borrow().clone()) {
                         home_fill(&a, &lib);
                     }
                     a.invoke_focus_library();
+                    page.into_iter().for_each(|y| copy::home::show(&a, y));
                     return;
                 }
                 if p == "Settings" {
@@ -1831,10 +1744,7 @@ fn main() {
                     a.invoke_focus_settings();
                     return;
                 }
-                toast(&a, match p.as_str() {
-                    "Record" | "Save clip" => format!("{p} isn't available right now"),
-                    _ => { unhandled(&format!("page {p}")); return; }
-                });
+                unhandled(&format!("page {p}"));
             }
         });
     }
@@ -1892,12 +1802,6 @@ fn main() {
             match what.as_str() {
                 "folder" => show_in_folder(&c.path),
                 "rename" => a.global::<Lib>().set_renaming(row), // inline rename (lib_cards.rs)
-                "move" => unhandled("card move"),
-                "smaller" | "smaller3" => {
-                    if let Some(i) = lib.index_at(row as usize) {
-                        lib_set::smaller(&a, i, if what.as_str() == "smaller3" { 0.33 } else { 0.5 });
-                    }
-                }
                 "delete" => {
                     let _ = &c;
                     if let Some(i) = lib.index_at(row as usize) {
@@ -1916,21 +1820,15 @@ fn main() {
                         cloud::menu(&a, i, false);
                     }
                 }
-                // the card's Share button: the same menu, only the link part
-                "share" => {
-                    if let Some(i) = lib.index_at(row as usize) {
-                        cloud::menu(&a, i, true);
-                    }
-                }
-                w if w.starts_with("copy") => unhandled(w),
                 _ => {}
             }
         });
     }
 
-    // ---------- seek-picture sheets (hover flipbook + player seek preview) ----------
+    // ---------- seek-picture sheets (the player's seek preview; made ready while a card is hovered) ----------
     let sheet_tx = sheets::spawn(|d| {
         let _ = slint::invoke_from_event_loop(move || {
+            sheets::answered();
             let Some(a) = UI.with(|u| u.borrow().as_ref().and_then(|w| w.upgrade())) else { return };
             SHEETS.with(|s| {
                 let mut s = s.borrow_mut();
@@ -1960,15 +1858,6 @@ fn main() {
                         None => {
                             s.items.remove(0);
                         }
-                    }
-                }
-                if let Some((k, row)) = s.hover {
-                    if k == d.key {
-                        let f = a.global::<Flip>();
-                        f.set_sheet(img.clone());
-                        f.set_tw(d.tw as i32);
-                        f.set_th(d.th as i32);
-                        f.set_row(row);
                     }
                 }
                 if s.player == Some(d.key) {
@@ -2015,16 +1904,18 @@ fn main() {
                     if !cloud::play_ready(&c.path, || {}) {
                         return None; // its stream address is being worked out (worker)
                     }
-                    let _ = tx.send(sheets::Job { key: idx, clip: cloud::play_path(&c.path), echo_sheet: c.scrub(), dur: c.dur.unwrap_or(0.0) });
+                    if sheets::first_ask(idx) {
+                        let _ = tx.send(sheets::Job { key: idx, clip: cloud::play_path(&c.path), echo_sheet: c.scrub(), dur: c.dur.unwrap_or(0.0) });
+                    }
                     None
                 }
             }
         })
     };
     let hover_timer = Rc::new(slint::Timer::default());
-    let flip_stop = Rc::new(slint::Timer::default());
+    let hover_stop = Rc::new(slint::Timer::default());
     {
-        let (w, lib, ask, ht, fs) = (app.as_weak(), lib.clone(), ask_sheet.clone(), hover_timer.clone(), flip_stop.clone());
+        let (w, lib, ask, ht, fs) = (app.as_weak(), lib.clone(), ask_sheet.clone(), hover_timer.clone(), hover_stop.clone());
         app.global::<Lib>().on_hover(move |row, on| {
             let Some(a) = w.upgrade() else { return };
             let Some(idx) = lib.index_at(row as usize) else { return };
@@ -2051,9 +1942,9 @@ fn main() {
                     return;
                 }
                 // the seek-bar pictures of a clip that's likely to be opened next (Echo: "filmstrip" on hover)
-                let _ = ask2(idx);
-                // 9 Nov: the real clip, like Echo on Windows (was the 60-picture flipbook)
                 let c = lib2.clip(idx);
+                if sheets::ready(&c.scrub(), &c.path) { let _ = ask2(idx); } // made when it opens
+                // 9 Nov: the real clip, like Echo on Windows (was the 60-picture flipbook)
                 if c.cloud.is_none() && HOVER_PLAY.load(std::sync::atomic::Ordering::Relaxed) {
                     hover_vid::start(&a, row, c.path.clone(), hover_vid::size_for(&a, row));
                 }
@@ -2084,7 +1975,6 @@ fn main() {
         vwin: None,
         #[cfg(windows)]
         poster: None,
-        poster_px: None,
         mpv: None,
         mpv_error: "starts with the first clip".into(),
         gpu: Gpu::default(),
@@ -2094,7 +1984,7 @@ fn main() {
         pending: None,
         mpv_gen: 0,
         loaded_at: None,
-        vo_checked: false,
+        pic: Default::default(),
         first_frame: false,
         real_frame: false,
         swap: false,
@@ -2166,20 +2056,18 @@ fn main() {
                 _ => None,
             };
             let thumb = sharp.clone().or_else(|| lib.thumb_img(idx));
-            p.poster_px = thumb.as_ref().and_then(|i| i.to_rgb8());
             // 13 Nov 2026: Home's picture keeps showing its still (or the card picture while the sharp one is made)
             // until the video's first frame - not black (Linux: arrowing through Home's clips showed black)
-            let keep_still = sharp.is_some() || pl.get_inline() || std::env::var("ECHO_POSTER").is_ok(); // (the sharp still replaces the card picture when it's made: home_fill)
+            let keep_still = sharp.is_some() || pl.get_inline(); // (the sharp still replaces the card picture when it's made: home_fill)
             pl.set_poster(if keep_still { thumb.unwrap_or_default() } else { slint::Image::default() });
             pl.set_poster_on(true);
             pl.set_snap(true);
-            pl.set_progress(0.0);
+            pl_clock::put(&pl, 0.0);
             pl.set_paused(false);
             pl.set_duration(p.duration as f32);
             pl.set_time_text("0:00".into());
             pl.set_dur_text(library::fmt_dur(p.duration).into());
             pl.set_stats("Opening…".into());
-            pl.set_fav(lib.favs.borrow().contains(&c.name));
             let m = lib.meta_of(&c.name);
             pl.set_tags(ModelRc::new(VecModel::from(m.tags.iter().map(|t| SharedString::from(t.as_str())).collect::<Vec<_>>())));
             pl.set_note(m.note.into());
@@ -2189,14 +2077,13 @@ fn main() {
             pl_actions::keys_open(&a, &c.path, &c.thumbs);
             pl.set_zoomed(false);
             pl_zoom::reset(p.mpv.as_ref());
-            pl.set_info(info_text(&c, None).into());
             pl.set_info_chips(info_chips(&c, None));
             pl.set_size_text(library::fmt_size(c.size).into());
             // a new clip: no trim selection, no cuts / highlight
             pl.set_trimming(false);
             pl.set_t0(0.0);
             pl.set_t1(1.0);
-            pl_cuts::reset(&pl);
+            pl_cuts::reset(&pl); pl_cuts::sound::reset(&a);
             pl.set_busy(false);
             pl.set_has_prev(row > 0);
             pl.set_has_next((row as usize) + 1 < lib.view_len());
@@ -2224,7 +2111,7 @@ fn main() {
             // extras AFTER the video starts: opening stays instant
             let (w2, ask2) = (w.clone(), ask.clone());
             // (a cloud clip after 6 s - its seek pictures read the stream too, the video goes first)
-            let soon = if c.cloud.is_some() { 6000 } else if a.global::<Play>().get_inline() { 0 } else { 400 }; // Home: at once
+            let soon = if c.cloud.is_some() { 6000 } else if a.global::<Play>().get_inline() && sheets::ready(&c.scrub(), &c.path) { 0 } else if a.global::<Play>().get_inline() { 1500 } else { 400 }; // Home: at once, or after its first picture when they have to be made
             slint::Timer::single_shot(Duration::from_millis(soon), move || {
                 let Some(a) = w2.upgrade() else { return };
                 if SHEETS.with(|s| s.borrow().player) != Some(idx) {
@@ -2253,7 +2140,7 @@ fn main() {
             if !start {
                 // 12 Nov 2026 (back on Home it showed 0:00 but kept the old spot): always a fresh load from the
                 // start - mpv itself is there; the time and the playhead only come from mpv (play() starts them at 0)
-                hdr_home::home_still_later(a, &p, c.path.clone(), home_still_at(c.dur.unwrap_or(0.0)));
+                hdr_home::home_still_later(a, &p, c.path.clone(), hdr_home::HOME_AT);
                 a.global::<Play>().set_paused(true);
             }
         })
@@ -2306,7 +2193,7 @@ fn main() {
                 && !ed.get_open()
                 && !ed.get_opening()
                 && !a.global::<Dlg>().get_open();
-            let on_pc = idx.is_some_and(|i| lib.clip(i).path.is_file());
+            let on_pc = shown && idx.is_some_and(|i| lib.clip(i).path.is_file());
             let (open, clip) = {
                 let pb = p.borrow();
                 (pb.open, pb.clip)
@@ -2323,7 +2210,7 @@ fn main() {
             });
             // mpv running already (Home again, after a clip): nothing to wait for
             let settled = p.borrow().mpv.is_some() || a.global::<HomeState>().get_hero_hover() || since.is_some_and(|t| t.elapsed() >= Duration::from_millis(400));
-            let now = home_play::Now { shown, on_pc, settled, open, inline: ps.get_inline(), full: ps.get_full(), started: ps.get_inline_active(), same: clip == idx };
+            let now = home_play::Now { shown, on_pc, settled, open, inline: ps.get_inline(), full: ps.get_full(), started: ps.get_inline_active(), same: clip == idx, behind: hdr_home::long_behind(&a), touched: ps.get_trimming() || ps.get_h0() >= 0.0 };
             match home_play::next(now) {
                 home_play::Next::Load => hl(&a, false),
                 home_play::Next::Close => ps.invoke_close(),
@@ -2344,6 +2231,7 @@ fn main() {
     {
         let (lib, play) = (lib.clone(), play.clone());
         pl_actions::set_reopen(Rc::new(move |idx| {
+            sheets::answered(); // the clip is another one now: ask again
             SHEETS.with(|s| {
                 let mut s = s.borrow_mut();
                 s.items.retain(|x| x.0 != idx);
@@ -2396,13 +2284,13 @@ fn main() {
         app.global::<HomeState>().on_act(move |what| {
             let Some(a) = w.upgrade() else { return };
             // 11 Nov 2026 (Home Inbox): sending / editing / playing the clip on show = it isn't new any more
-            if matches!(what.as_str(), "play" | "copy" | "copym" | "link" | "edit" | "cap") || what.starts_with("copy:") {
+            if matches!(what.as_str(), "play" | "copy" | "link" | "edit" | "cap") || what.starts_with("copy:") {
                 home_inbox::touched(&lib);
             }
             // 11 Nov 2026: the clip plays inside Home's picture - another clip, Delete, the editor or the library
             // stop it first
             let inline_on = a.global::<Play>().get_inline() && a.get_player_open();
-            if inline_on && (matches!(what.as_str(), "prev" | "next" | "keep" | "del" | "library" | "edit" | "cap" | "gs-go") || what.starts_with("shelf:") || what.starts_with("up:")) {
+            if inline_on && (matches!(what.as_str(), "prev" | "next" | "keep" | "del" | "library" | "edit" | "cap") || what.starts_with("shelf:") || what.starts_with("up:")) {
                 a.global::<Play>().invoke_close();
             }
             match what.as_str() {
@@ -2426,12 +2314,12 @@ fn main() {
                     }
                 }
                 // 10 Nov: "copy:<size>" = a size from the ▾ menu (home.slint CopyMenuBody)
-                w if w == "copy" || w == "copym" || w.starts_with("copy:") => {
+                w if w == "copy" || w.starts_with("copy:") => {
                     if cloud::home_needs_local(&a, w) {
                         return; // download first, then copy
                     }
                     if let Some(c) = lib.index_at(library::HOME_BASE).map(|i| lib.clip(i)) {
-                        copy::copy_clip_ui(&a, c.path.clone(), c.thumbs.clone(), w.strip_prefix("copy:").unwrap_or(""));
+                        copy::copy_clip_ui(&a, c.path.clone(), c.thumbs.clone(), w.strip_prefix("copy:").unwrap_or_else(|| copy_home::size()));
                     }
                 }
                 "link" => {
@@ -2449,54 +2337,6 @@ fn main() {
                             edui::act_when_open(&a, "cap"); // waits for the editor (it may ask first)
                         }
                     }
-                }
-                "gs-go" => {
-                    let (_, next) = gs_next(&lib);
-                    match next.map(|i| GS_STEPS[i].0) {
-                        Some("edit") => {
-                            // a cloud-only clip downloads first, then Home's "edit" opens the editor
-                            if cloud::home_needs_local(&a, "edit") {
-                                return;
-                            }
-                            if let Some(i) = lib.index_at(library::HOME_BASE) {
-                                open_editor(i);
-                            }
-                        }
-                        // 10 Nov: Echo's step 4 button "Copy for Discord" copies the latest clip (was a link)
-                        Some("share") => {
-                            if let Some(i) = lib.index_at(library::HOME_BASE) {
-                                // a cloud-only clip downloads first, then Home's "copy" runs
-                                if !cloud::home_needs_local(&a, "copy") {
-                                    let c = lib.clip(i);
-                                    copy::copy_clip_ui(&a, c.path.clone(), c.thumbs.clone(), "");
-                                    home_fill(&a, &lib); // the step ticks itself off
-                                }
-                            }
-                        }
-                        Some("account") | Some("backup") => {
-                            a.invoke_page("Settings".into());
-                            a.global::<S>().invoke_pick("cloud".into());
-                        }
-                        _ => {}
-                    }
-                }
-                "gs-skip" => {
-                    let (_, next) = gs_next(&lib);
-                    if let Some(i) = next {
-                        let all: Vec<&str> = GS.with(|g| {
-                            let mut g = g.borrow_mut();
-                            g.0.insert(GS_STEPS[i].0);
-                            g.0.iter().copied().collect()
-                        });
-                        lib_fx::ui_set("gs_skip", serde_json::json!(all));
-                    }
-                    home_fill(&a, &lib);
-                }
-                "gs-hide" => {
-                    GS.with(|g| g.borrow_mut().1 = true);
-                    lib_fx::ui_set("gs_hide", serde_json::json!(true));
-                    home_fill(&a, &lib);
-                    toast(&a, "Hidden - bring it back under Settings → App Settings");
                 }
                 // 11 Nov 2026 (Home Inbox): Keep = star it (if it isn't yet) + the next clip; the pager; Delete; a shelf
                 "keep" => {
@@ -2603,7 +2443,6 @@ fn main() {
                 over::player_closed(&a);
                 focus::back(&a); // a Community page over Home closed it: that page keeps the keys
                 storage::player_closed(&a);
-                a.global::<Play>().set_video_window(false);
                 if a.global::<Play>().get_full() {
                     a.global::<Play>().set_full(false);
                     a.window().set_fullscreen(false);
@@ -2634,7 +2473,7 @@ fn main() {
                             pl.set_inline_active(true);
                         }
                         pl.set_snap(true);
-                        pl.set_progress(if d > 0.0 { (t / d) as f32 } else { 0.0 });
+                        pl_clock::put(&pl, if d > 0.0 { (t / d) as f32 } else { 0.0 });
                     }
                     return;
                 }
@@ -2651,7 +2490,7 @@ fn main() {
                     let pos = m.get_f64("time-pos").unwrap_or(0.0);
                     if p.duration > 0.0 {
                         pl.set_snap(true);
-                        pl.set_progress((pos / p.duration).clamp(0.0, 1.0) as f32);
+                        pl_clock::put(&pl, (pos / p.duration).clamp(0.0, 1.0) as f32);
                     }
                 }
             }
@@ -2683,7 +2522,7 @@ fn main() {
             if let Some(a) = w.upgrade() {
                 let pl = a.global::<Play>();
                 pl.set_snap(true);
-                pl.set_progress(frac);
+                pl_clock::put(&pl, frac);
             }
         });
     }
@@ -2717,7 +2556,7 @@ fn main() {
                     if dur > 0.0 {
                         let pl = a.global::<Play>();
                         pl.set_snap(true);
-                        pl.set_progress((to / dur) as f32);
+                        pl_clock::put(&pl, (to / dur) as f32);
                     }
                     return;
                 }
@@ -2729,7 +2568,7 @@ fn main() {
                 if let (Some(a), true) = (w.upgrade(), p.duration > 0.0) {
                     let pl = a.global::<Play>();
                     pl.set_snap(true);
-                    pl.set_progress((pos / p.duration) as f32);
+                    pl_clock::put(&pl, (pos / p.duration) as f32);
                 }
             }
         });
@@ -2772,16 +2611,6 @@ fn main() {
             let r = p.borrow().row;
             if r + 1 < lib.view_len() {
                 play(r as i32 + 1);
-            }
-        });
-    }
-    {
-        let (w, p, tf) = (app.as_weak(), player.clone(), toggle_fav.clone());
-        pl.on_toggle_fav(move || {
-            let Some(idx) = p.borrow().clip else { return };
-            let on = tf(idx);
-            if let Some(a) = w.upgrade() {
-                a.global::<Play>().set_fav(on);
             }
         });
     }
@@ -2931,12 +2760,13 @@ fn main() {
                     let pb = p.borrow();
                     if let Some(m) = pb.mpv.as_ref() {
                         m.set("pause", "yes");
-                        m.command(&["seek", &format!("{:.3}", home_still_at(pb.duration)), "absolute+exact"]);
+                        m.command(&["seek", &hdr_home::HOME_AT.to_string(), "absolute+exact"]);
                     }
                 }
                 let ps = a.global::<Play>();
                 ps.set_paused(true);
                 ps.set_inline_active(false);
+                home_inbox::later::stopped();
                 a.invoke_focus_library();
                 return;
             }
@@ -2978,6 +2808,7 @@ fn main() {
     // ---------- quick trim (the ends of the strip), volume, fullscreen ----------
     let last_trim = Rc::new(std::cell::Cell::new((0.0f32, 1.0f32)));
     pl_cuts::wire(&app, player.clone());
+    pl_cuts::sound::wire(&app, player.clone());
     pl_actions::wire_tags(&app, player.clone()); // Tags box suggestions + add on blur
     {
         let (w, p, lt, ds) = (app.as_weak(), player.clone(), last_trim.clone(), drag_seek.clone());
@@ -3003,7 +2834,7 @@ fn main() {
                 // always: the last picture of the drag may still be on its way and lands on a keyframe before the part
                 m.seek_sent(false);
                 m.command(&["seek", &format!("{:.3}", t0 as f64 * d), "absolute+exact"]);
-                (pl.set_snap(true), pl.set_progress(t0)); // the line is there at once (it caught up late, 21 Dec 2026)
+                { pl.set_snap(true); pl_clock::put(&pl, t0); } // the line is there at once (it caught up late, 21 Dec 2026)
             }
         });
     }
@@ -3015,7 +2846,7 @@ fn main() {
             pl.set_trimming(false);
             pl.set_t0(0.0);
             pl.set_t1(1.0);
-            pl_cuts::reset(&pl);
+            pl_cuts::reset(&pl); pl_cuts::sound::reset(&a);
             lt.set((0.0, 1.0));
             if let Some(m) = p.borrow().mpv.as_ref() {
                 m.set("ab-loop-a", "no");
@@ -3071,9 +2902,10 @@ fn main() {
             prog_set(pb, None, None, Some(0.0));
             let (src, w2, root2) = (c.path.clone(), w.clone(), root.clone());
             let tdir = root.join(".thumbs");
+            let (mix, whole) = (pl_cuts::sound::wanted(&c.path), !has_cuts && s0 < 0.05 && s1 > d - 0.05);
             let job = move || -> Result<(PathBuf, PathBuf, Option<f64>), String> {
                 // Exact / cuts re-encode with Echo's chain (AMF -> NVENC -> QSV -> libx264)
-                pl_actions::encode_trim(&ff, &src, s0, s1, exact, &keep, has_cuts, d, &tmp, &pl_actions::bar_ticker(pb))?;
+                pl_tracks::save(&ff, &src, whole, mix.as_ref(), &tmp, &|to| pl_actions::encode_trim(&ff, &src, s0, s1, exact, &keep, has_cuts, d, to, &pl_actions::bar_ticker(pb)), s1 - s0, &pl_actions::bar_ticker(pb))?;
                 if let Err(e) = std::fs::rename(&tmp, &out) {
                     let _ = std::fs::remove_file(&tmp);
                     return Err(e.to_string());
@@ -3162,7 +2994,7 @@ fn main() {
         });
     }
     {
-        let w = app.as_weak();
+        let (w, p) = (app.as_weak(), player.clone());
         pl.on_toggle_full(move || {
             let Some(a) = w.upgrade() else { return };
             let pl = a.global::<Play>();
@@ -3174,12 +3006,11 @@ fn main() {
             }
             pl.set_full(on);
             pl.set_ui_on(true);
-            {
-                use slint::winit_030::WinitWindowAccessor;
-                let mon = if on { a.window().with_winit_window(|w| w.current_monitor().map(|m| (m.size().width, m.size().height + titlebar::fs_extra()))).flatten() } else { None };
-                FS_ENTER.with(|c| c.set(if on { Some((Instant::now(), mon)) } else { None }));
-            }
+            let mon = titlebar::screen_size(&a).filter(|_| on);
+            FS_ENTER.with(|c| c.set(if on { Some((Instant::now(), mon)) } else { None }));
+            titlebar::fs_toggled(on);
             a.window().set_fullscreen(on);
+            if let (Some(size), Ok(p)) = (mon, p.try_borrow()) { p.fill_screen(size, a.global::<Ed>().get_open()); }
         });
     }
 
@@ -3193,6 +3024,7 @@ fn main() {
             let pl = &mut *guard;
             match state {
                 RenderingState::RenderingSetup => {
+                    engback::first_picture(false);
                     if let GraphicsAPI::NativeOpenGL { get_proc_address } = api {
                         let gl = unsafe { glow::Context::from_loader_function_cstr(|s| get_proc_address(s)) }; // SAFETY: Slint hands a get_proc_address for its current OpenGL context during RenderingSetup.
                         let r = unsafe { gl.get_parameter_string(glow::RENDERER) }; // SAFETY: a plain query on the context made on the line above.
@@ -3219,25 +3051,29 @@ fn main() {
                         scroll_bench::drawing();
                     }
                     let Some(a) = w.upgrade() else { return };
+                    over::frame_starts(&a);
                     let gl_ref = gl_slot.borrow();
                     let gl = gl_ref.as_ref();
+                    hover_vid::shown::draw(gl, &a);
                     // 1. a mode didn't work: drop it, try the next one (same clip, same position)
                     // 0. fullscreen <-> normal: change drawing mode, same clip, same position, same pause state
+                    pl.switch_to = pl.switch_to.or(pl.pic.back_to(pl.mode, pl.base_mode, pl.pending.as_ref().map(|p| p.0.as_path()))); // after a clip that was only slow
                     if let Some(target) = pl.switch_to.take() {
                         if target != pl.mode {
-                            let pos = pl.mpv.as_ref().and_then(|m| m.get_f64("time-pos")).unwrap_or(0.0);
-                            let paused = pl.mpv.as_ref().map(|m| m.get("pause").as_deref() == Some("yes")).unwrap_or(false);
+                            let pos = pl.mpv.as_ref().and_then(|m| m.val_f64("time-pos")).unwrap_or(0.0);
+                            let paused = pl.mpv.as_ref().map(|m| m.val("pause").as_deref() == Some("yes")).unwrap_or(false);
                             let path = pl.clip.and_then(|i| LIB.with(|l| l.borrow().as_ref().map(|l| l.clip(i).path.clone())));
                             pl.mpv = None;
                             free_gpu(gl, &mut pl.gpu);
                             #[cfg(windows)]
                             if let Some(vw) = pl.vwin.as_ref() {
                                 vw.show(false);
+                                over::set_video_win(&a, false); // the next way draws in the page
                             }
                             let line = format!("player: {} -> {} (fullscreen {})", pl.mode.name(), target.name(), if target == pl.base_mode { "off" } else { "on" });
                             log(pl, line);
                             pl.mode = target;
-                            if pl.open {
+                            if pl.open && pl.pending.is_none() {
                                 pl.pending = path.map(|p| (p, pos));
                                 pl.start_paused = paused;
                             }
@@ -3245,20 +3081,21 @@ fn main() {
                         }
                     }
                     if let Some(why) = pl.fail.take() {
-                        let pos = pl.mpv.as_ref().and_then(|m| m.get_f64("time-pos")).unwrap_or(0.0);
+                        let pos = pl.mpv.as_ref().and_then(|m| m.val_f64("time-pos")).unwrap_or(0.0);
                         let path = pl.clip.and_then(|i| LIB.with(|l| l.borrow().as_ref().map(|l| l.clip(i).path.clone())));
                         pl.mpv = None;
                         free_gpu(gl, &mut pl.gpu);
                         #[cfg(windows)]
                         if let Some(vw) = pl.vwin.as_ref() {
                             vw.show(false);
+                            over::set_video_win(&a, false); // the next way draws in the page
                         }
                         match pl.mode.next() {
                             Some(n) => {
                                 let line = format!("player: {} didn't work ({why}) - using {}", pl.mode.name(), n.name());
                                 log(pl, line);
+                                pl.base_mode = pl.pic.usual_after(path.as_deref(), pl.mode, pl.base_mode, n);
                                 pl.mode = n;
-                                pl.base_mode = n;
                                 if pl.open {
                                     pl.pending = path.map(|p| (p, pos));
                                 }
@@ -3291,19 +3128,19 @@ fn main() {
                         // texture mode: the video texture + FBO stay while mpv runs (freed when mpv shuts down after
                         // a minute unused). Deleting them on close and making new ones on the next open gave a BLACK
                         // video now and then (time running, mpv drawing - cloud llvmpipe: 3 of 5 reopens
-                        // black, 0 of 6 with the texture kept). ECHO_FREE_TEX=1 = old behaviour, for comparison.
-                        if pl.mpv.is_none() || std::env::var("ECHO_FREE_TEX").is_ok() {
+                        // black, 0 of 6 with the texture kept).
+                        if pl.mpv.is_none() {
                             free_gpu(gl, &mut pl.gpu);
                         }
                         #[cfg(windows)]
                         if let Some(vw) = pl.vwin.as_ref() {
                             vw.show(false);
+                            over::set_video_win(&a, false); // the next way draws in the page
                         }
                         #[cfg(windows)]
                         if let Some(po) = pl.poster.as_ref() {
                             po.show(false);
                         }
-                        pl.poster_px = None;
                         return;
                     }
                     // 3. start mpv for the current mode (lazily: only when a clip is opened)
@@ -3322,7 +3159,7 @@ fn main() {
                     if pl.mpv.is_none() && pl.pending.is_some() {
                         pl.start_wait = false;
                         let t_start = Instant::now();
-                        let r = start_mpv(pl, &a, api, upd_ctx);
+                        let r = engine::around(gl, || start_mpv(pl, &a, api, upd_ctx));
                         match r {
                             Ok(()) => {
                                 pl.mpv_gen = pl.mpv_gen.wrapping_add(1);
@@ -3350,15 +3187,16 @@ fn main() {
                     let aw = a.as_weak();
                     let ready = pl.pending.as_ref().is_none_or(|(p, _)| cloud::play_ready(p, move || if let Some(a) = aw.upgrade() { a.window().request_redraw() }));
                     if let (Some(m), Some((path, at))) = (pl.mpv.as_ref(), pl.pending.take_if(|_| ready)) {
+                        pl_cuts::sound::before_load(m, &path);
                         let path = cloud::play_path(&path); // cloud-only clips stream from Echo's rclone server
                         m.arm_first_frame();
                         uistall::mark("clip loading");
                         if pl.mode != Mode::Software { mpv::follow_switch(m, &mut pl.hwdec); }
-                        if at > 0.5 {
-                            m.command(&["loadfile", &path.to_string_lossy(), "replace", "-1", &format!("start={at:.3}")]);
-                        } else {
-                            m.command(&["loadfile", &path.to_string_lossy()]);
-                        }
+                        let (path, from) = (path.to_string_lossy(), hdr_home::start_opt(at));
+                        m.command(&match &from {
+                            Some(s) => vec!["loadfile", &path, "replace", "-1", s],
+                            None => vec!["loadfile", &path],
+                        });
                         m.set("pause", if std::mem::take(&mut pl.start_paused) { "yes" } else { "no" });
                         m.set("ab-loop-a", "no");
                         m.set("ab-loop-b", "no");
@@ -3368,7 +3206,7 @@ fn main() {
                         pl.loaded_at = Some(Instant::now());
                         pl.real_frame = false;
                         pl.first_frame = false;
-                        // until the first picture of THIS clip is on screen: its thumbnail instead of black / the old clip.
+                        // until the first picture of THIS clip is on screen: plain black on Windows, elsewhere the poster Slint draws.
                         // Windows window mode: a GDI child window over mpv's (Slint can't draw over mpv's window, and
                         // hiding mpv's window showed the desktop for a moment); other modes: Slint draws it.
                         a.global::<Play>().set_poster_on(pl.mode != Mode::Window);
@@ -3382,19 +3220,17 @@ fn main() {
                                 _ if mpv::d3d_flip() && !full => pl.swap = vw.is_shown(),
                                 Some(po) if pl.mode == Mode::Window && !full => {
                                     // plain black until the first picture (the video is there at once, the thumbnail
-                                    // step only got in the way). ECHO_POSTER=1 = show the thumbnail on a fresh open again.
-                                    let px = pl.poster_px.as_ref().filter(|_| at <= 0.5 && std::env::var("ECHO_POSTER").is_ok());
-                                    po.set_picture(px.map(|b| (b.as_bytes(), b.width(), b.height())));
+                                    // step only got in the way)
                                     let sf = a.window().scale_factor();
                                     let r = |v: f32| (v * sf).round() as i32;
                                     po.place(r(a.get_video_x()), r(a.get_video_y()), r(a.get_video_w()), r(a.get_video_h()), r(13.0));
                                     po.show(true);
                                 }
-                                // fullscreen (video window behind Slint's) / no poster window: hidden until the first picture
+                                // fullscreen / no poster window: hidden until the first picture
                                 _ => vw.show(false),
                             }
                         }
-                        pl.vo_checked = false;
+                        pl.pic.loaded(Instant::now());
                     }
                     let Some(m) = pl.mpv.as_ref() else { return };
                     // mpv couldn't open the file - say so instead of an endless black picture
@@ -3424,9 +3260,11 @@ fn main() {
                                 log_to(&mut pl.log, line);
                             }
                         } else {
-                            a.window().request_redraw(); // look again next frame
+                            hdr_home::look_again(&a);
                         }
                     }
+                    // a clip loaded paused: mpv shows its picture once more, as soon as it has one (firstpic.rs)
+                    let redraw = pl.pic.redraw(just_shown, || m.first_frame_shown());
                     // texture / software mode (Linux): a clip loaded PAUSED (Home's picture) may never draw - its still
                     // stays over the video until mpv really draws a picture (13 Nov 2026, was a black box until Space)
                     if just_shown && pl.mode == Mode::Window {
@@ -3479,11 +3317,11 @@ fn main() {
                                 // always shown in normal view (a new clip simply replaces the picture)
                                 // a dialog is open (Leave editor? / Edit the project? / Delete?): the video window would cover
                                 // it (Slint can't draw over it) - park it meanwhile; parked, it keeps its picture
-                                let dlg = a.global::<Dlg>().get_open();
-                                // the layers over the whole window: setup, language list, tour, Tidy up, Storage (its own small player
+                                let dlg = a.global::<Dlg>().get_open() || a.global::<Ch>().get_open() || a.global::<Po>().get_step() > 0;
+                                // the layers over the whole window: setup, language list, tour, Storage (its own small player
                                 // shows the video itself), a screenshot, the box while files are dragged in
                                 let su = a.global::<Su>();
-                                let dlg = dlg || su.get_open() || su.get_pick_open() || a.global::<Tour>().get_step() >= 0 || a.global::<Tidy>().get_open();
+                                let dlg = dlg || su.get_open() || su.get_pick_open() || a.global::<Tour>().get_step() >= 0;
                                 let dlg = dlg || (a.global::<Ecm>().get_open() && a.global::<Ecm>().get_pv_row() < 0);
                                 let dlg = dlg || a.global::<Shots>().get_view_open() || a.global::<DropG>().get_on();
                                 // also parked while the cloud overlay ("Loading from the cloud…") shows
@@ -3506,14 +3344,11 @@ fn main() {
                                 };
                                 let sheet = SHEETS.with(|s| s.borrow().player_px.clone());
                                 pl.osd.update_preview(m, pv, sheet.as_ref(), sf, px(a.get_video_w()), px(a.get_video_h()));
-                                if just_shown {
-                                    // a window that was hidden may not have taken mpv's last picture: if paused, ask
-                                    // mpv to draw it again (playing = the next frame comes anyway)
-                                    if m.get("pause").as_deref() == Some("yes") {
-                                        m.command(&["seek", "0", "relative+exact"]);
-                                    }
+                                // a window that was hidden may not have taken mpv's last picture: if paused, ask
+                                // mpv to draw it again (playing = the next frame comes anyway)
+                                if redraw && m.val("pause").as_deref() == Some("yes") {
+                                    m.command_async(&["seek", "0", "relative+exact"]);
                                 }
-
                             }
                         }
                         Mode::Texture => {
@@ -3525,8 +3360,8 @@ fn main() {
                             // 13 Nov 2026 (Linux: Home's paused clip stayed black until Space): a clip loaded
                             // PAUSED may never flag a new frame - draw mpv's current picture when the first one is
                             // reported, and ask mpv to show it again (like Windows' window mode above)
-                            if just_shown && m.get("pause").as_deref() == Some("yes") {
-                                m.command(&["seek", "0", "relative+exact"]);
+                            if redraw && m.val("pause").as_deref() == Some("yes") {
+                                m.command_async(&["seek", "0", "relative+exact"]);
                             }
                             if new_tex || flags & mpv::UPDATE_FRAME != 0 || edui::take_new() {
                                 let ms = unsafe { draw_mpv(gl, m, &pl.gpu, want) }; // SAFETY: Slint's OpenGL context is current inside the rendering notifier; the texture was made by ensure_tex above.
@@ -3608,6 +3443,7 @@ fn main() {
                                 let win_ok = mon.map_or(true, |(w, h)| (sz.width, sz.height) == (w, h));
                                 let mpv_ok = mpv_sz == (Some(want.0), Some(want.1));
                                 if (win_ok && mpv_ok) || t.elapsed().as_millis() > 600 {
+                                    echo_core::recorder::log_line(&format!("player: fullscreen ready after {} ms (window {win_ok}, video {mpv_ok})", t.elapsed().as_millis()));
                                     FS_ENTER.with(|c| c.set(None));
                                 } else {
                                     waiting = true;
@@ -3631,7 +3467,7 @@ fn main() {
                                 w: vw,
                                 sf,
                                 show: ps.get_ui_on(),
-                                progress: a.get_osd_progress(),
+                                progress: osd::line(ps.get_ui_on(), || a.get_osd_progress()),
                                 paused: ps.get_paused(),
                                 time: format!("{} / {}", ps.get_time_text(), ps.get_dur_text()),
                                 trimming: ps.get_trimming(),
@@ -3701,19 +3537,15 @@ fn main() {
                     }
                 }
                 RenderingState::AfterRendering => {
+                    engback::first_picture(true);
+                    community::onscreen::drawn();
                     glide_step(&w);
-                    // 11 Nov 2026: the parts of open menus that lie over the video window go into a window above it
-                    #[cfg(windows)]
                     if let Some(a) = w.upgrade() {
-                        let shown = pl.mode == Mode::Window && pl.vwin.as_ref().is_some_and(|v| v.is_shown());
-                        match gl_slot.borrow().as_ref() {
-                            Some(gl) if shown => {
-                                let sf = a.window().scale_factor();
-                                let px = |v: f32| (v * sf).round() as i32;
-                                menuwin::after_render(&a, gl, Some((px(a.get_video_x()), px(a.get_video_y()), px(a.get_video_w()), px(a.get_video_h()))));
-                            }
-                            _ => menuwin::hide(),
-                        }
+                        #[cfg(windows)]
+                        let own_video = pl.mode == Mode::Window && pl.vwin.as_ref().is_some_and(|v| v.is_shown());
+                        #[cfg(not(windows))]
+                        let own_video = false;
+                        over::frame_drawn(&a, gl_slot.borrow().as_ref(), own_video);
                     }
                     if pl.open && pl.mode == Mode::Texture {
                         if let Some(m) = pl.mpv.as_ref() {
@@ -3735,6 +3567,7 @@ fn main() {
                         }
                     }
                     pl.mpv = None;
+                    hover_vid::shown::lost(w.upgrade());
                     let gl = gl_slot.borrow_mut().take();
                     free_gpu(gl.as_ref(), &mut pl.gpu);
                 }
@@ -3748,7 +3581,7 @@ fn main() {
 
     // ---------- 4x a second: player state + stats ----------
     let timer = slint::Timer::default();
-    let _clock = pl_actions::start_clock(&app, player.clone(), drag_seek.clone());
+    pl_actions::start_clock(&app, player.clone(), drag_seek.clone());
     // ECHO_IDLE_SECS = test knob for the 60 s shutdown
     let idle_after = Duration::from_secs(std::env::var("ECHO_IDLE_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(60));
     {
@@ -3772,7 +3605,7 @@ fn main() {
             }
             // every 3 s: clips deleted / added outside Echo (file manager) leave / join the library
             // the walk runs on a worker (bgwork.rs), the library follows on the UI thread
-            if tick % 12 == 6 && a.window().is_visible() && !a.window().is_minimized() {
+            if tick % (if hdr_home::in_front(&a) { 12 } else { 60 }) == 6 && a.window().is_visible() && !a.window().is_minimized() { // (15 s behind another window)
                 bgwork::disk_tick(&a, &lib, &root);
             }
             // 9 Nov: hidden (tray / minimized) for 30 s = efficiency mode for the UI side (idle.rs: fast
@@ -3827,9 +3660,7 @@ fn main() {
                 if since.elapsed() > Duration::from_secs(20) && !lib.is_suspended() {
                     lib.suspend();
                     SHEETS.with(|s| s.borrow_mut().items.clear());
-                    a.global::<Flip>().set_sheet(slint::Image::default());
                     hover_vid::stop(&a);
-                    a.global::<Flip>().set_row(-1);
                     lib_profile::page::rest();
                     copy::home::rest();
                     mpv::let_go(); // unloaded once mpv itself shuts down
@@ -3891,13 +3722,15 @@ fn main() {
             }
             let p = &mut *p;
             let Some(m) = p.mpv.as_ref() else { return };
-            // no picture 3 s after loading: this drawing mode doesn't work here -> next one
-            if !p.vo_checked && p.loaded_at.is_some_and(|t| t.elapsed() > Duration::from_secs(3)) {
-                p.vo_checked = true;
-                let has_video = m.val("video-codec").is_some_and(|v| !v.is_empty());
-                let vo_ok = m.val("vo-configured").as_deref() == Some("yes");
-                if (has_video && !vo_ok) || simulated_fail(p.mode) {
-                    p.fail = Some(if simulated_fail(p.mode) { "ECHO_FAIL test".into() } else { "no picture after 3 s".into() });
+            if p.pic.owed() && m.has_played() {
+                a.window().request_redraw();
+            }
+            match p.pic.tick(m, a.global::<Play>().get_cloud_only(), || simulated_fail(p.mode)) {
+                Ok(true) => {}
+                Ok(false) => return, // mpv still opens the file: no reads
+                // no picture: this drawing mode doesn't work here -> next one
+                Err(why) => {
+                    p.fail = Some(why.into());
                     a.window().request_redraw();
                     return;
                 }
@@ -3916,7 +3749,7 @@ fn main() {
                 // playing: pl_clock.rs moves the line every frame
                 if paused {
                     pl.set_snap(true);
-                    pl.set_progress((pos / dur).clamp(0.0, 1.0) as f32);
+                    pl_clock::put(&pl, (pos / dur).clamp(0.0, 1.0) as f32);
                 }
                 pl.set_duration(dur as f32);
                 pl.set_dur_text(library::fmt_dur(dur).into());
@@ -3934,7 +3767,6 @@ fn main() {
                 log_to(&mut p.log, crate::specs::set_player_decode(&hw, &codec));
                 if let Some(idx) = p.clip {
                     let c = lib.clip(idx);
-                    pl.set_info(info_text(&c, Some(format!("{vw}×{vh} · {codec} · {vfps:.0} fps"))).into());
                     pl.set_info_chips(info_chips(&c, Some((vh.clone(), codec.clone(), vfps))));
                 }
             }
@@ -3989,7 +3821,7 @@ fn main() {
         }
     }
     // test hooks: ECHO_AUTOPLAY=<card number> opens that clip 1.5 s after start,
-    // ECHO_HOVER=<card number> starts that card's flipbook, ECHO_PICK=<n> selects the first n cards
+    // ECHO_HOVER=<card number> starts that card's hover preview, ECHO_PICK=<n> selects the first n cards
     if let Some(row) = std::env::var("ECHO_AUTOPLAY").ok().and_then(|v| v.parse::<i32>().ok()) {
         let play = play.clone();
         slint::Timer::single_shot(Duration::from_millis(1500), move || play(row));
@@ -4077,7 +3909,7 @@ fn main() {
                     EventResult::Propagate
                 }
                 winit::event::WindowEvent::Focused(false) => {
-                    WIN_FOCUSED.with(|f| f.set(false));
+                    WIN_FOCUSED.with(|f| f.set(false)); idle::front(false);
                     // Ctrl's key-up never arrives when the window loses focus (Alt+Tab with Ctrl held): Echo's blur
                     if let Some(a) = wk.upgrade() {
                         let l = a.global::<Lib>();
@@ -4112,7 +3944,7 @@ fn main() {
                     EventResult::Propagate
                 }
                 winit::event::WindowEvent::Focused(true) => {
-                    WIN_FOCUSED.with(|f| f.set(true));
+                    WIN_FOCUSED.with(|f| f.set(true)); idle::front(true);
                     unstick_mods(win);
                     site_names::focused(); setup::focused(); // links ended on the website; Echo's updSoon (update re-check, at most every 5 min)
                     hdr_home::on_focus(); // 10 Nov: KDE may have changed Echo's keys
@@ -4132,6 +3964,7 @@ fn main() {
                     });
                     EventResult::PreventDefault
                 }
+                ev if uizoom::winit_event(ev, || lib_set::hotkey_waits(&wk)) => EventResult::PreventDefault,
                 // Echo's keydown wakes the fullscreen controls too (Space to pause kept them hidden)
                 winit::event::WindowEvent::KeyboardInput { event, .. } if event.state == winit::event::ElementState::Pressed => {
                     MOUSE.with(|m| m.borrow_mut().last_move = Instant::now());
@@ -4280,8 +4113,7 @@ unsafe fn ensure_tex(gl: &glow::Context, g: &mut Gpu, want: (i32, i32)) -> bool 
     gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(tex), 0);
     let sc = gl.is_enabled(glow::SCISSOR_TEST);
     gl.disable(glow::SCISSOR_TEST);
-    gl.clear_color(0.0, 0.0, 0.0, 1.0);
-    gl.clear(glow::COLOR_BUFFER_BIT);
+    engine::clear_black(gl);
     if sc {
         gl.enable(glow::SCISSOR_TEST)
     }
@@ -4311,13 +4143,16 @@ unsafe fn keep_gl_state<R>(gl: &glow::Context, f: impl FnOnce() -> R) -> R { // 
     let stencil = gl.is_enabled(glow::STENCIL_TEST);
     let depth = gl.is_enabled(glow::DEPTH_TEST);
     let cull = gl.is_enabled(glow::CULL_FACE);
+    let rest = engine::bare(gl);
     // Slint's renderer clips with scissor/stencil: those would cut mpv's picture
     gl.disable(glow::SCISSOR_TEST);
     gl.disable(glow::STENCIL_TEST);
     gl.disable(glow::DEPTH_TEST);
     gl.disable(glow::CULL_FACE);
+    gl.disable(glow::BLEND); // mpv expects it off: left on by Skia's coloured letters, each picture came out brighter than the last
     gl.color_mask(true, true, true, true);
     let r = f();
+    engine::put_back(gl, rest);
     gl.bind_framebuffer(glow::FRAMEBUFFER, NonZeroU32::new(prev_fb as u32).map(glow::NativeFramebuffer));
     gl.viewport(vp[0], vp[1], vp[2], vp[3]);
     gl.use_program(NonZeroU32::new(prev_prog as u32).map(glow::NativeProgram));

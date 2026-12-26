@@ -20,13 +20,13 @@ export const LINK_INDEX = "CREATE UNIQUE INDEX IF NOT EXISTS shares_slug ON shar
 export const SHARE_NAME = "[a-z0-9][a-z0-9-]{1,39}";
 
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
-const random = () => hex(crypto.getRandomValues(new Uint8Array(16)));
-const sha = async (t) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)));
-async function hashPw(pw, salt) {
+export const random = () => hex(crypto.getRandomValues(new Uint8Array(16)));
+export const sha = async (t) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)));
+export async function hashPw(pw, salt) {
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]);
   return `${salt}:${hex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(salt), iterations: 60000 }, k, 256))}`;
 }
-const same = (a, b) => { let d = a.length ^ b.length; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i % (b.length || 1)); return d === 0; };
+export const same = (a, b) => { let d = a.length ^ b.length; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i % (b.length || 1)); return d === 0; };
 
 // ----- getting in -----
 const cookieOf = (id) => `es_${id}`;
@@ -116,7 +116,8 @@ export async function keyOfLink(env, user, id) {
 }
 export async function myLinks(env, user, premium) {
   const rows = ((await env.DB.prepare("SELECT * FROM shares WHERE user_id = ? AND kind != 'image' AND (expires = 0 OR expires > ?) ORDER BY created DESC LIMIT 1000").bind(user.id, now()).all()).results) || [];
-  return { premium, links: rows.map(view), ...(premium ? await numbers(env, user.id) : {}) };
+  // more = the list is cut: Echo's Cloud limit then deletes nothing, it can't see every link
+  return { premium, links: rows.map(view), more: rows.length >= 1000, ...(premium ? await numbers(env, user.id) : {}) };
 }
 export async function linkNumbers(env, user, premium, id) {
   if (!premium) return { error: "The numbers of a clip are part of Echo Premium", status: 402 };
@@ -190,3 +191,17 @@ export async function endLinks(env, user, ids, at) {
 /// A new link for a clip that had one. If the old one had ended, the clip is only a link again: being on the Community page is a new choice
 export const openAgain = (env, id, expires, at) =>
   env.DB.prepare("UPDATE shares SET public = CASE WHEN expires > 0 AND expires <= ?1 THEN MIN(public, 0) ELSE public END, expires = ?2 WHERE id = ?3").bind(at, expires, id).run();
+
+/// echoclip.link/links for the person signed in: the list, one clip's numbers, and a link's name, password or views.
+/// L = { perks (who has the link extras), reserved, body, json, fail, allow }
+export function linkRoutes(L) {
+  return {
+    "GET /my/links": async (req, env, url, user) => { const r = L.json(await myLinks(env, user, await L.perks(env, user))); r.headers.set("cache-control", "no-store"); return r; },
+    "GET /my/numbers": async (req, env, url, user) => { const r = await linkNumbers(env, user, await L.perks(env, user), url.searchParams.get("id") || ""); return r.error ? L.fail(r.error, r.status) : L.json(r); },
+    "POST /my/links": async (req, env, url, user) => {
+      if (!(await L.allow(env, `links:${user.id}`, 120, 3600))) return L.fail("Slow down a little - try again in a while", 429);
+      const r = await linkSave(env, user, await L.perks(env, user), await L.body(req), L.reserved);
+      return r.error ? L.fail(r.error, r.status || 400) : L.json(r);
+    },
+  };
+}

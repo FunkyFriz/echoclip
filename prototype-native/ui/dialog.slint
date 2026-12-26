@@ -1,5 +1,6 @@
 // Echo's #confirm dialog (confirmBox / choiceBox / askText): dark blurred backdrop, .dlg 400 px panel, title 17 px,
 // muted message, buttons right-aligned. One global drives it; Rust opens it (main.rs ask()) and gets the answer.
+import { EdgeLight } from "edgelight.slint";
 import { T, Btn, HoverC } from "theme.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 
@@ -25,7 +26,6 @@ export global Dlg {
     in-out property <string> placeholder;
     in-out property <string> text;         // the field's text (Rust reads it with the answer)
     in-out property <string> enter;        // the value Enter answers ("" = Enter does nothing - choiceBox)
-    in-out property <bool> secret;         // the field hides what's typed (cloud passwords)
     in-out property <[DItem]> items;       // a list to pick from under the message (empty = none); ask() clears it
     // Echo's sendFeedback form - the field takes several lines (Enter = new line), a second field
     // (email) and a checkbox under it. Rust sets these right after ask() and clears `form` with the answer.
@@ -112,7 +112,7 @@ export component DialogLayer inherits Rectangle {
     dlg := Rectangle {
         x: (root.width - self.width) / 2;
         y: (root.height - self.height) / 2;
-        width: Dlg.post ? 500px : 400px;
+        width: max(Dlg.post ? 500px : 400px, btns.preferred-width + 44px); // three long buttons (German, Russian) make it wider
         height: col.preferred-height;
         background: T.panel;
         border-radius: T.r-l;
@@ -121,6 +121,7 @@ export component DialogLayer inherits Rectangle {
         drop-shadow-blur: 60px;
         drop-shadow-offset-y: 20px;
         drop-shadow-color: #000000cc;
+        EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
         TouchArea { clicked => { fs.focus(); } } // clicks inside don't close it; beside a box they let go of it
         col := VerticalLayout {
             padding: 22px;
@@ -223,7 +224,6 @@ export component DialogLayer inherits Rectangle {
                         wrap: Dlg.form ? TextWrap.word-wrap : TextWrap.no-wrap;
                         font-size: Dlg.form ? T.fs-s : T.fs-m;
                         color: T.text;
-                        input-type: Dlg.secret ? InputType.password : InputType.text;
                         text <=> Dlg.text;
                         selection-background-color: T.accent.with-alpha(0.45);
                         selection-foreground-color: T.text;
@@ -254,7 +254,6 @@ export component DialogLayer inherits Rectangle {
                     padding-top: 10px;
                     spacing: 8px;
                     Rectangle {
-                        y: 2px;
                         width: 16px;
                         height: 16px;
                         border-radius: T.r-s;
@@ -284,7 +283,7 @@ export component DialogLayer inherits Rectangle {
             }
             Rectangle { height: 20px; }
             // .dbtn: right-aligned, gap 8
-            HorizontalLayout {
+            btns := HorizontalLayout {
                 alignment: end;
                 spacing: 8px;
                 for c in Dlg.choices: Btn {

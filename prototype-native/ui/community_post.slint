@@ -1,9 +1,10 @@
 // "Post a clip", only with Community on: first the newest clips on this PC to pick from, then the clip's title, description, game
 // and comments. "Edit" on a clip of your own opens the second part. copy.rs (mod post) fills it, community/post.rs decides.
-import { T, Ic, Icon, Btn, SSwitch } from "theme.slint";
+import { T, Closing, Ic, Icon, Btn, SSwitch } from "theme.slint";
 import { Tr } from "i18n.slint";
 import { EdgeLight } from "edgelight.slint";
 import { CoImg } from "community_parts.slint";
+import { Gp, GameList } from "gamepick.slint";
 
 export struct PoClip { pic: image, title: string, sub: string, len: string, on: bool }
 
@@ -74,6 +75,10 @@ component Field inherits VerticalLayout {
     in property <bool> tall;
     in-out property <string> text;
     callback done();
+    // for a box with a list: every letter, in and out of the box, and the keys it wants first (true = taken)
+    callback typed(string);
+    callback entered(bool);
+    callback key(string) -> bool;
     public function take() { ti.focus(); ti.select-all(); }
     spacing: 6px;
     HorizontalLayout {
@@ -108,6 +113,8 @@ component Field inherits VerticalLayout {
                 selection-background-color: T.accent.with-alpha(0.45);
                 selection-foreground-color: T.text;
                 vertical-alignment: root.tall ? top : center;
+                edited => { root.typed(self.text); }
+                changed has-focus => { root.entered(self.has-focus); }
                 cursor-position-changed(p) => {
                     if (root.tall) {
                         if (p.y + fl.content-y < 0px) { fl.content-y = -p.y; }
@@ -115,12 +122,54 @@ component Field inherits VerticalLayout {
                     }
                 }
                 key-pressed(e) => {
+                    if (root.key(e.text)) { return accept; }
                     if (e.text == Key.Escape) { Po.act("close", 0); return accept; }
                     if (e.text == Key.Return && (!root.tall || e.modifiers.control)) { root.done(); return accept; }
                     reject
                 }
             }
         }
+    }
+}
+
+// the Game box: my games and the page's open over it
+component GameField inherits Rectangle {
+    in-out property <string> text;
+    callback done();
+    property <bool> open;
+    property <bool> away; // another window came to the front: back here the typing goes on, nothing is picked out
+    function choose(name: string) { root.text = name; root.open = false; }
+    height: f.preferred-height;
+    f := Field {
+        width: 100%;
+        name: Tr.t("Game");
+        most: 60;
+        text <=> root.text;
+        done => { root.done(); }
+        entered(on) => {
+            if (on && !root.away) { Gp.enter(root.text); self.take(); }
+            root.away = !on && Gp.away();
+            root.open = on;
+        }
+        typed(t) => { Gp.typed(t); root.open = true; }
+        key(k) => {
+            if (k == Key.DownArrow || k == Key.UpArrow) {
+                if (root.open) { Gp.step(k == Key.DownArrow); } else { root.open = true; }
+                return true;
+            }
+            if (root.open && Gp.rows.length > 0) {
+                if (k == Key.Escape) { root.open = false; return true; }
+                if (k == Key.Return && Gp.on >= 0) { root.choose(Gp.rows[Gp.on].name); return true; }
+            }
+            false
+        }
+    }
+    Closing { open: root.open && Gp.rows.length > 0; }
+    if root.open && Gp.rows.length > 0: GameList {
+        x: 0;
+        y: self.dy + root.height - 40px - 6px - self.height;
+        width: 100%;
+        chosen(name) => { root.choose(name); }
     }
 }
 
@@ -236,7 +285,7 @@ export component PostLayer inherits Rectangle {
                     spacing: 14px;
                     if Po.step == 2: Field { name: Tr.t("Title"); most: 120; text <=> Po.title; init => { self.take(); } done => { root.send(); } }
                     if Po.step == 2: Field { name: Tr.t("Description"); hint: Tr.t("What happened? (optional)"); most: 500; tall: true; text <=> Po.about; done => { root.send(); } }
-                    if Po.step == 2: Field { name: Tr.t("Game"); most: 60; text <=> Po.game; done => { root.send(); } }
+                    if Po.step == 2: GameField { text <=> Po.game; done => { root.send(); } }
                     HorizontalLayout {
                         spacing: 14px;
                         VerticalLayout {

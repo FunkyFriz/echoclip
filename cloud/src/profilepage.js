@@ -10,7 +10,9 @@ import { profileList } from "./profilelist.js";
 import { FOOTER as SHELL_FOOTER, HEAD as SHELL_HEAD, HEADER as SHELL_HEADER } from "./site-shell.js";
 import { DOES, SIZES as Z, cleanBox } from "./parts.js";
 import { SONG_CSS, SONG_FRAMES, songHtml } from "./song.js";
-import { themeStyle } from "./theme.js";
+import { pictureCss, themeStyle } from "./theme.js";
+import { isDiscord, personCard } from "./linkpages.js";
+import { suspension } from "./mod.js";
 
 // the sizes both the site and Echo use come from parts.js
 const clampOf = ([a, vw, b]) => `clamp(${a}px,${vw}vw,${b}px)`;
@@ -47,15 +49,17 @@ const PIECE = {
 };
 const PIECE_CSS = ".pcs{display:flex;align-items:center;gap:14px;min-height:32px;font-size:15px;color:#d6d6d6}.pcs .s{color:#f5f5f7;font-weight:500}.pcs .n b{display:block;font-size:20px;font-weight:500;color:#f5f5f7}.pcs .b{flex:1;height:6px;border-radius:999px;background:#ffffff1a;overflow:hidden}.pcs .b i{display:block;height:100%;background:var(--pc)}.pcs a:hover{text-decoration:underline;text-underline-offset:4px}.pcs .p img{display:block;width:160px;aspect-ratio:16/9;object-fit:cover;border-radius:10px}";
 
+/// what the clip beside the featured one is (profileclips.js beside)
+const SIDE = { liked: "Most liked", newest: "Newest clip", watched: "Most watched clip", more: "Another clip" };
 /// the big clip on top; at the bottom of its column another clip of theirs
 function featured(f) {
   const c = f.clip, o = f.side && f.side.clip, liked = f.side && f.side.tag === "liked";
   const mid = (f.about ? `<p class="fab" data-raw>${esc(f.about)}</p>` : "") + (f.said ? `<a class="fsay" href="/s/${c.id}#comments"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg><span data-raw><b>${esc(f.said.name)}</b> ${esc(f.said.text)}</span></a>` : "");
-  const side = o ? `<a class="fside" href="/s/${esc(o.link)}">${picOr(o)}<span><em>${liked ? "Most liked" : "Newest clip"}</em><b data-raw>${esc(o.title)}</b><small>${liked ? `${short(o.likes)} like${s1(o.likes)}` : `${short(o.views)} view${s1(o.views)}`}${o.game ? ` · ${esc(o.game)}` : ""}</small></span></a>` : "";
+  const side = o ? `<a class="fside" href="/s/${esc(o.link)}">${picOr(o)}<span><em>${SIDE[f.side.tag]}</em><b data-raw>${esc(o.title)}</b><small>${liked ? `${short(o.likes)} like${s1(o.likes)}` : `${short(o.views)} view${s1(o.views)}`}${o.game ? ` · ${esc(o.game)}` : ""}</small></span></a>` : "";
   const facts = f.recorded.replace(/^Recorded in /, "").split(" · ");
   const rec = f.recorded ? `<span class="rec" title="${f.recorded}">${facts.map((x) => `<span>${x}</span>`).join("")}</span>` : "";
   return `<div class="feat"><a class="clip" href="/s/${c.id}"><span class="th">${thumb(c, false)}${PLAY}${c.dur ? `<b>${len(c.dur)}</b>` : ""}</span></a>
-<div class="finfo"><div><span class="ftag">Featured</span><h2 data-raw>${esc(c.title)}</h2><p>${f.icon ? `<img class="fgi" src="/g/${esc(f.icon)}.png" alt="">` : ""}${[c.game, f.at ? dayOf(f.at, "short") : ""].filter(Boolean).map(esc).join(" · ")}</p>${rec}<div class="fs"><span><b>${short(c.views)}</b>view${s1(c.views)}</span>${f.shown ? `<span><b>${short(c.likes)}</b>like${s1(c.likes)}</span><span><b>${short(c.comments)}</b>comment${s1(c.comments)}</span>` : ""}</div></div>${mid ? `<div class="fmid">${mid}</div>` : ""}${side}</div></div>`;
+<div class="finfo"><div><span class="ftag">Featured</span><h2 data-raw><a href="/s/${c.id}">${esc(c.title)}</a></h2><p>${f.icon ? `<img class="fgi" src="/g/${esc(f.icon)}.png" alt="">` : ""}${[c.game, f.at ? dayOf(f.at, "short") : ""].filter(Boolean).map(esc).join(" · ")}</p>${rec}<div class="fs"><span><b>${short(c.views)}</b>view${s1(c.views)}</span>${f.shown ? `<span><b>${short(c.likes)}</b>like${s1(c.likes)}</span><span><b>${short(c.comments)}</b>comment${s1(c.comments)}</span>` : ""}</div></div>${mid ? `<div class="fmid">${mid}</div>` : ""}${side}</div></div>`;
 }
 
 // ----- the clips -----
@@ -107,7 +111,7 @@ function background(l) {
   return l.bgType.startsWith("video/") ? `<div class="bgclip" aria-hidden="true"><video muted loop playsinline${l.bgStill ? ` poster="${l.bgStill}"` : ""} data-src="${l.bg}"></video></div>` : `<div class="bgclip" aria-hidden="true"><img src="${l.bg}" alt=""></div>`;
 }
 // a box's own picture lies under a dark layer so its text stays readable
-const lookCss = (l, parts) => (l.bg ? BG_CSS : "") + (l.banner ? `.banner{background:url(${l.banner}) center 35%/cover;border-color:#ffffff26;box-shadow:inset 0 -90px 80px -40px #0a0a0acc}` : "")
+const lookCss = (l, parts) => pictureCss(l.bg, l.banner && `url(${l.banner})`)
   + Object.entries(l.boxPics).filter(([k]) => parts.some((b) => b.k === k)).map(([k, u]) => `.box[data-k="${k}"]{background-image:linear-gradient(90deg,#0a0a0ad9,#0a0a0a99),url(${u});background-size:cover;background-position:center}`).join("") + BOX_CSS + (parts.some((b) => b.k === "box") ? PIECE_CSS : "");
 
 /// GET /u/<handle>. L = the server's own helpers: { notFound, SITE_CSP } and what profileList needs
@@ -120,6 +124,10 @@ export async function profilePage(req, env, handle, L) {
   const h = part("head"), lead = part("featured"), pinned = part("pinned"), wall = part("wall"), boxes = parts.filter((b) => DRAW[b.k]).map((b) => DRAW[b.k](b)).join("");
   const badges = h.badges.map((m) => badgeHtml(m, h.premiumSince, h.since)).join(""), song = songHtml(h.song, h.song ? h.song.file : "", esc);
   const desc = h.bio || `${h.name} clips with Echo, the lightweight, ad-free game clipper.`;
+  // Discord's big card: the strip of the share links, what the page says on top, and three of its clips
+  const pics = [...new Set([...(lead ? [lead.clip || lead] : []), ...(pinned ? pinned.clips : []), ...(clips ? clips.clips : [])].filter((c) => c && c.thumb).map((c) => `${origin}/s/${c.id}.jpg`))].slice(0, 3);
+  const card = isDiscord(req) ? await personCard(env, p, origin, { title: `${h.name} (@${h.handle})`, about: h.bio, more: pics, buttons: [["See my clips", `${origin}/u/${h.handle}`], ["Get Echo", `${origin}/download?via=card`]],
+    line: h.counts ? [["clip", h.counts.clips], ["follower", h.counts.followers], ["view", h.counts.views]].filter((x) => x[1]).map(([w, n]) => `${short(n)} ${w}${s1(n)}`).join(" · ") : "" }, { pro: () => look.pro, suspension }) : "";
   const html = `<!doctype html><html lang="en" data-type="software" data-radius="round" data-ground="sage" data-buttons="arrow" data-motion><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(h.name)} (@${esc(h.handle)}) - Echo</title>
@@ -130,8 +138,8 @@ export async function profilePage(req, env, handle, L) {
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:type" content="profile">
 <meta property="og:url" content="${origin}/u/${h.handle}">
-<meta property="og:image" content="${h.avatar ? origin + h.avatar : origin + "/og.png"}">
-<meta name="twitter:card" content="summary">${h.listed ? "" : `<meta name="robots" content="noindex">`}
+<meta property="og:image" content="${h.avatar ? origin + h.avatar : origin + "/og-card.jpg?v=3"}">
+<meta name="twitter:card" content="summary">${card}${h.listed ? "" : `<meta name="robots" content="noindex">`}
 <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
 ${SHELL_HEAD}
 <script src="/say.js"></script>
@@ -140,7 +148,7 @@ ${PAGE_CSS}${lookCss(look, parts)}${song ? SONG_CSS : ""}${FOLLOW_CSS}${url.sear
 </style><style id="look-theme">${themeStyle(look)}</style><link rel="stylesheet" href="/medal.css">${wall ? `<link rel="stylesheet" href="/talk.css">` : ""}</head><body>
 ${SHELL_HEADER}
 ${background(look)}
-<main id="top" class="xp">
+<main id="top" class="xp"><div class="glass" aria-hidden="true"><i></i></div>
 <div class="hcard"><div class="banner"></div>
 <div class="head">${picture(h)}<div class="who"><div class="nm${lowName(h.name)}"><h1 data-raw>${esc(h.name)}</h1>${badges ? `<div class="bds">${badges}</div>` : ""}</div><div class="handle"><span class="atc" title="Copy">@${esc(h.handle)}</span> · <span>here since ${dayOf(h.since, "long")}</span></div></div>
 <div class="meta">${!h.counts ? "" : `${counted(h.counts.views, "view")}${h.counts.clips ? counted(h.counts.clips, "clip") : ""}<button type="button" class="count fl" id="fl" aria-haspopup="dialog"><b>${short(h.counts.followers)}</b>follower${s1(h.counts.followers)}</button>`}<button class="fbtn" id="fbtn" data-h="${esc(h.handle)}"><span class="fofx-t"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M3.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6 M19 8v6 M16 11h6"/></svg>Follow</span></button><button id="more" type="button" aria-label="More"></button></div></div>
@@ -182,7 +190,7 @@ ${BADGE_TIP_CSS}
 .ring{padding:4px;border-radius:50%;background:conic-gradient(from var(--a),var(--pc),var(--ring2) 35%,var(--pc) 70%,var(--ring4),var(--pc));animation:ring 6s linear infinite;flex:none}.ring .av{border-color:#0a0a0a}
 @media(prefers-reduced-motion:reduce){.ring{animation:none}.bd,.tip{transition:opacity .15s}}
 .fbtn{height:44px;padding:0 22px;border-radius:10px;border:0;font:inherit;font-weight:500;cursor:pointer;transition:filter .15s,transform .15s,background-color .15s ease,color .15s ease,box-shadow .15s ease}/* the icon and word sit in the exact middle (as a plain button they rode a few px high) */.fbtn{display:inline-flex;align-items:center;justify-content:center;line-height:1}.fbtn .fofx-t{display:inline-flex;align-items:center;gap:8px;line-height:1}.fbtn svg{flex:none}/* following is the quiet state: the coloured button is for the step still to take (21 Dec 2026) */.fbtn.fbtn[aria-pressed="true"]{background:#ffffff14;color:#f5f5f7}.fbtn.fbtn[aria-pressed="true"]:hover{background:#ffffff21;filter:none}main.xp .fbtn{color:var(--btn-ink,var(--pc-ink));background:var(--btn-fill,var(--pc-fill,var(--pc)))}
-.fbtn:hover{filter:brightness(1.1)}.meta .mb__btn{background:#ffffff14;border-color:transparent;border-radius:10px}.meta .mb__btn:hover{background:#ffffff24}.meta #more svg{width:21px;height:21px;stroke-width:3.4}.info .mb__btn{transition:background-color .15s ease,border-color .15s ease}.fbtn:active{transform:scale(.98)}
+.fbtn:hover{filter:brightness(1.1)}.meta .mb__btn{background:#ffffff14;border-color:transparent;border-radius:10px}.meta .mb__btn:hover{background:#ffffff24}.meta #more svg{width:21px;height:21px;stroke-width:3.4}.info .mb__btn{transition:background-color .15s ease,border-color .15s ease}
 .bio{margin:20px 32px 0;color:#d6d6d6;white-space:pre-wrap;overflow-wrap:anywhere;max-width:70ch}
 h2{font-size:${Z.title}px;font-weight:500;letter-spacing:-.02em;color:#efefef;margin:${Z.top}px 0 20px}
 .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(${Z.card}px,100%),1fr));gap:${Z.gap[0]}px ${Z.gap[1]}px}
@@ -208,13 +216,8 @@ ${CARD_CSS}.cc__p:hover .th{outline-color:var(--pc)}.cc[hidden]{display:none}
 @media(max-width:640px){.nm{position:relative}.nm .bds{-webkit-backdrop-filter:none;backdrop-filter:none}.nm .bd{position:static}.nm .bd .tip{position:absolute;left:0;right:0;bottom:calc(100% + 10px);width:auto;max-width:none}.nm .bd .tip:after{display:none}
 .who{width:100%}.meta{flex-wrap:wrap;row-gap:14px}.meta .count{flex:none}.meta .fbtn{flex:1 0 auto}}
 `;
-const BG_CSS = `.bgclip{position:absolute;left:0;right:0;top:0;height:min(860px,92vh);z-index:-1;overflow:hidden;pointer-events:none}
-.bgclip video,.bgclip img{width:100%;height:100%;object-fit:cover;opacity:.55}
-.bgclip:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#0a0a0a55 0%,#0a0a0a99 45%,#0a0a0a 100%),radial-gradient(70% 60% at 50% 0%,transparent,#0a0a0acc)}
-.box{background:#131316f0}
-.hcard{margin:0 -11px;background:#0c0c0ff2;border:1px solid #ffffff1a;border-radius:20px;padding:10px 10px 26px}.hcard .banner{border-radius:14px}`;
 const BOX_CSS = `
-.feat{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(240px,1fr);gap:40px;align-items:stretch;margin-top:40px}/* the bottom of the featured column: another clip of theirs, its picture level with the clip's bottom edge (21 Dec 2026: Watch stood there alone in an empty column) */.fside{margin-top:8px;padding-top:24px;border-top:1px solid #ffffff12;display:grid;grid-template-columns:minmax(0,46%) minmax(0,1fr);gap:16px;align-items:center;text-decoration:none!important;color:inherit}.fside img,.fside .nopic{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;display:block;background:#1e1e23;box-shadow:0 0 0 1px #ffffff1f;transition:transform .5s}.fside:hover img{transform:scale(1.02)}.fside span{display:grid;gap:4px;min-width:0}.fside em{font-style:normal;font-size:12.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--pc)}.fside b{font-size:17px;font-weight:500;color:#f5f5f7;overflow-wrap:anywhere}.fside small{font-size:14px;color:#a0a0ab}/* the numbers as tiles, one figure each; the arrow cursor, as they are read, not typed in */.sts{grid-column:1/-1;display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));gap:16px}.box.stt{display:grid;place-content:center;justify-items:center;gap:6px;padding:26px 16px;text-align:center;cursor:default}.stt b{font-size:24px;font-weight:600;letter-spacing:-.01em;color:#f5f5f7;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.stt span{font-size:15px;color:#a0a0ab}@media(max-width:760px){.sts{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}/* the text beside the clip lines up with it: the name with its top edge, the numbers and Watch with its bottom one (21 Dec 2026: the column floated in the middle with Watch on its own) */.finfo{display:flex;flex-direction:column;justify-content:flex-start;gap:24px;min-width:0;padding:2px 0}.finfo p{display:flex;align-items:center;gap:8px}.fgi{width:18px;height:18px;border-radius:6px;flex:none}.finfo h2+p{margin-bottom:12px}.finfo .rec{display:flex;flex-wrap:wrap;gap:4px 14px;font:12.5px/1.4 "JetBrains Mono",ui-monospace,monospace;text-transform:uppercase;letter-spacing:.04em;color:#8e8e98}.feat .finfo h2{font-size:28px}.fmid{display:grid;gap:14px}.fab{margin:0;color:#c4c4cc;line-height:1.5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.fsay{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:10px;background:#ffffff0a;color:#c4c4cc;font-size:14px;line-height:1.45;text-decoration:none!important;transition:background-color .15s ease}.fsay:hover{background:#ffffff12}.fsay svg{width:16px;height:16px;flex:none;margin-top:2px;fill:none;stroke:#8e8e98;stroke-width:1.8;stroke-linejoin:round}.fsay span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.fsay b{color:#f5f5f7;font-weight:500}.fbot{display:flex;flex-direction:column;align-items:flex-start;gap:22px}.fbot .fs{margin-top:0}.feat a.fwatch{display:inline-flex;align-items:center;text-decoration:none}
+.feat{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(240px,1fr);gap:40px;align-items:stretch;margin-top:40px}/* the bottom of the featured column: another clip of theirs, its picture level with the clip's bottom edge (21 Dec 2026: Watch stood there alone in an empty column) */.fside{margin-top:8px;padding-top:24px;border-top:1px solid #ffffff12;display:grid;grid-template-columns:minmax(0,46%) minmax(0,1fr);gap:16px;align-items:center;text-decoration:none!important;color:inherit}.fside img,.fside .nopic{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;display:block;background:#1e1e23;box-shadow:0 0 0 1px #ffffff1f;transition:transform .5s}.fside:hover img{transform:scale(1.02)}.fside span{display:grid;gap:4px;min-width:0}.fside em{font-style:normal;font-size:12.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--pc)}.fside b{font-size:17px;font-weight:500;color:#f5f5f7;overflow-wrap:anywhere}.fside small{font-size:14px;color:#a0a0ab}/* the numbers as tiles, one figure each; the arrow cursor, as they are read, not typed in */.sts{grid-column:1/-1;display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));gap:16px}.box.stt{display:grid;place-content:center;justify-items:center;gap:6px;padding:26px 16px;text-align:center;cursor:default}.stt b{font-size:24px;font-weight:600;letter-spacing:-.01em;color:#f5f5f7;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.stt span{font-size:15px;color:#a0a0ab}@media(max-width:760px){.sts{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}/* the text beside the clip lines up with it: the name with its top edge, the numbers and Watch with its bottom one (21 Dec 2026: the column floated in the middle with Watch on its own) */.finfo{display:flex;flex-direction:column;justify-content:flex-start;gap:24px;min-width:0;padding:2px 0}.finfo p{display:flex;align-items:center;gap:8px}.fgi{width:18px;height:18px;border-radius:6px;flex:none}.finfo h2+p{margin-bottom:12px}.finfo .rec{display:flex;flex-wrap:wrap;gap:4px 14px;font:12.5px/1.4 "JetBrains Mono",ui-monospace,monospace;text-transform:uppercase;letter-spacing:.04em;color:#8e8e98}.feat .finfo h2{font-size:28px}.finfo h2 a{color:inherit;text-decoration:none}.finfo h2 a:hover{color:var(--pc)}.fmid{display:grid;gap:14px}.fab{margin:0;color:#c4c4cc;line-height:1.5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.fsay{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:10px;background:#ffffff0a;color:#c4c4cc;font-size:14px;line-height:1.45;text-decoration:none!important;transition:background-color .15s ease}.fsay:hover{background:#ffffff12}.fsay svg{width:16px;height:16px;flex:none;margin-top:2px;fill:none;stroke:#8e8e98;stroke-width:1.8;stroke-linejoin:round}.fsay span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.fsay b{color:#f5f5f7;font-weight:500}.feat a.fwatch{display:inline-flex;align-items:center;text-decoration:none}
 .feat .clip,.feat .clip:hover{transform:none}.feat .th{transform:translateZ(0);isolation:isolate;transition:box-shadow .2s}
 .feat .th{border-radius:${Z.big}px}.feat .th .play{opacity:1;width:64px;height:64px;margin:-32px 0 0 -32px}.feat .play svg{width:28px;height:28px}
 .ftag{display:inline-block;font-size:12.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--pc);margin-bottom:10px}

@@ -114,11 +114,16 @@ pub fn save_download(code: &str, version: u64, body: &str) -> Result<(), String>
     std::fs::rename(&tmp, dir.join(format!("{code}.json"))).map_err(|e| e.to_string())
 }
 
-/// the system's language as one of LANGS ("en" when there's no pack for it)
-pub fn system_lang() -> String {
+/// the system's language as it is, also one Echo has no pack for: "fi", "ko" (captions go by it)
+pub fn system_code() -> String {
     let raw = system_locale().to_lowercase();
     let code = raw.split(['-', '_', '.']).next().unwrap_or("").to_string();
-    let code = if code == "nb" || code == "nn" { "no".to_string() } else { code };
+    if code == "nb" || code == "nn" { "no".into() } else { code }
+}
+
+/// the system's language as one of LANGS ("en" when there's no pack for it)
+pub fn system_lang() -> String {
+    let code = system_code();
     if LANGS.iter().any(|(c, _)| *c == code) { code } else { "en".into() }
 }
 
@@ -200,6 +205,9 @@ pub fn hook_app(a: &crate::AppWindow) {
 pub fn hook_popup(w: &crate::PopupWin) {
     w.global::<crate::Tr>().on_raw(|s| tr(s.as_str()).into());
 }
+pub fn hook_goodbye(w: &crate::GoodbyeWin) {
+    w.global::<crate::Tr>().on_raw(|s| tr(s.as_str()).into());
+}
 
 /// a new language picked in Settings: switch the table and redraw every Tr.t() text
 pub fn apply(a: &crate::AppWindow, want: &str) {
@@ -229,6 +237,12 @@ pub fn tr(s: &str) -> String {
     out
 }
 
+/// several sentences that stand together, each with its own translation. 23 Dec 2026: put together first, no pack knew the whole text and
+/// all of it stayed English (the size's hint in a small window)
+pub fn tr_all(parts: &[String]) -> String {
+    parts.iter().map(|s| tr(s)).collect()
+}
+
 /// a settings search hit: q (lower case) in the English words or in the picked language's.
 /// 6 Dec 2026: the search only looked at the English, so a Russian word found nothing.
 pub fn finds(s: &str, q: &str) -> bool {
@@ -247,7 +261,18 @@ fn lookup(t: &Table, s: &str, depth: u8) -> String {
         }
     }
     if depth < 3 {
-        for (parts, tr) in &t.templates {
+        // Paragraphs somebody put together are looked up one by one: the packs have each by itself. As one text, a short pattern like
+        // "{} clip{}" took it for its own and dropped the rest: before the Cloud limit deleted something, Echo asked "Клипов: This PC's"
+        // in Russian, and it was no better in the other languages (26 Dec 2026). A pattern with an empty line of its own comes first.
+        let apart = s.contains("\n\n");
+        if apart && !t.templates.iter().any(|(p, _)| p.iter().any(|x| x.contains("\n\n")) && fill(p, s).is_some()) {
+            let each = s.split("\n\n").enumerate().map(|(i, p)| match t.exact.get(&format!("\n\n{p}")).filter(|_| i > 0) {
+                Some(x) => x.trim_start().to_string(),
+                None => lookup(t, p, depth),
+            });
+            return each.collect::<Vec<_>>().join("\n\n");
+        }
+        for (parts, tr) in t.templates.iter().filter(|(p, _)| !apart || p.iter().any(|x| x.contains("\n\n"))) {
             if let Some(caps) = fill(parts, s) {
                 let caps: Vec<String> = caps.into_iter().map(|c| lookup(t, c, depth + 1)).collect();
                 // a plural ending ("clip{}" = "clip" / "clips"): kept where the translation also puts it right after
@@ -340,7 +365,7 @@ fn fill<'a>(parts: &[String], s: &'a str) -> Option<Vec<&'a str>> {
     // 21 Dec 2026: three parts or more ("2 of 5: Valorant.mp4 · Converting… 40%") are a shape only our own texts have,
     // so there the first part being a number is enough - the file name kept every progress line of an import from its
     // pattern and "Converting…" stayed English
-    let fits = caps.iter().enumerate().all(|(i, c)| c.is_empty() || suffix_slot(parts, i) || num(*c)) || (caps.len() >= 3 && caps.first().is_some_and(|c| num(*c)));
+    let fits = caps.iter().enumerate().all(|(i, c)| c.is_empty() || suffix_slot(parts, i) || num(c)) || (caps.len() >= 3 && caps.first().is_some_and(|c| num(c)));
     if letters < 4 && !fits {
         return None;
     }
@@ -359,6 +384,10 @@ mod tests {
     }
 
     fn load(pairs: &[(&str, &str)]) {
+        *table() = made(pairs);
+    }
+
+    fn made(pairs: &[(&str, &str)]) -> Table {
         let mut t = Table { code: "xx".into(), ..Default::default() };
         for (en, tr) in pairs {
             if en.contains("{}") {
@@ -368,7 +397,7 @@ mod tests {
             }
         }
         t.templates.sort_by_key(|(p, _)| std::cmp::Reverse(p.iter().map(|x| x.len()).sum::<usize>()));
-        *table() = t;
+        t
     }
 
     #[test]
@@ -378,6 +407,49 @@ mod tests {
         assert!(finds("When you shout", "shout"));
         assert!(finds("When you shout", "кричите"));
         assert!(!finds("When you shout", "запись"));
+    }
+
+    #[test]
+    fn sentences_that_stand_together_are_translated_one_by_one() {
+        let _turn = turn();
+        load(&[("Its size is {} %.", "Die Größe ist {} %."), (" This window is too small.", " Dieses Fenster ist zu klein.")]);
+        let two = ["Its size is 115 %.".to_string(), " This window is too small.".to_string()];
+        assert_eq!(tr_all(&two), "Die Größe ist 115 %. Dieses Fenster ist zu klein.");
+        assert_eq!(tr(&tr_all(&two)), tr_all(&two), "the page's own translation leaves it as it is");
+    }
+
+    /// In every language, with the real packs: the question says how many clips go and which are gone for good. Each in a table of its own:
+    /// other tests count on English in the shared one.
+    #[test]
+    fn the_cloud_limits_question_is_whole_in_every_language() {
+        let would = |clips, only, stays| echo_core::recorder::cloudlimit::Would { clips, only, bytes: 32_000_000_000, total: 82_000_000_000, stays };
+        let silent = "The edited video is saved as \"abc\". The old one goes to the Recycle Bin.\n\nEvery lane with sound is muted or deleted, so this video will be silent.";
+        for (code, json) in PACKS {
+            let j: serde_json::Value = serde_json::from_str(json).unwrap();
+            let pairs: Vec<(&str, &str)> = j["texts"].as_object().unwrap().iter().filter_map(|(a, b)| Some((a.as_str(), b.as_str()?))).collect();
+            let t = made(&pairs);
+            let tr = |s: &str| lookup(&t, s, 0);
+            for w in [would(140, 90, 0), would(140, 0, 0), would(1, 1, 0), would(1, 0, 0), would(0, 0, 0), would(0, 0, 60_000_000_000)] {
+                for (gb, back) in [(50, true), (50, false), (100, true)] {
+                    let en = crate::cloudtext::limit(gb, &w, back);
+                    let out = tr(&en);
+                    let (a, b): (Vec<_>, Vec<_>) = (en.split("\n\n").collect(), out.split("\n\n").collect());
+                    assert_eq!(a.len(), b.len(), "{code}: {out}");
+                    for (a, b) in a.iter().zip(&b) {
+                        assert!(a != b && b.chars().count() * 4 > a.chars().count(), "{code}: {a} -> {b}");
+                        assert!(!b.contains("This PC") && !b.contains("Echo deletes") && !b.contains("of them"), "{code}: {a} -> {b}");
+                    }
+                    if w.only == 90 {
+                        assert!(b[0].contains("140") && b[0].contains(&gb.to_string()) && b[1].contains("90"), "{code}: {out}");
+                    }
+                }
+            }
+            assert!(!tr(silent).contains("Every lane"), "{code}: {}", tr(silent));
+        }
+        // a pattern with an empty line of its own still takes the whole text
+        let t = made(&[("Not on this PC.\n\n{}", "Fehlt.\n\n{}"), ("{} clip{}", "{1} Clips")]);
+        assert_eq!(lookup(&t, "Not on this PC.\n\nsudo dnf install ffmpeg", 0), "Fehlt.\n\nsudo dnf install ffmpeg");
+        assert_eq!(lookup(&t, "3 clips\n\nsomething new", 0), "3 Clips\n\nsomething new");
     }
 
     #[test]

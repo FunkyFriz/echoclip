@@ -136,6 +136,30 @@ test("an answer to my comment on somebody else's clip is news, one on a clip tak
   assert.deepEqual(v.news.filter((n) => n.k === "answer").map((n) => [n.text, n.clip]), [["hello back", "every006"]]);
 });
 
+test("Activity: followers by name only when they are in follower lists, likes on my comments, totals and my most watched", async () => {
+  const s = await site(), at = NOW - 60;
+  s.db.exec("DELETE FROM follows WHERE followee = 'u2'; UPDATE profiles SET fshow = 1 WHERE user_id IN ('u3', 'u4'); UPDATE profiles SET fshow = 0 WHERE user_id = 'u5'");
+  s.db.exec(`INSERT INTO follows (follower, followee, created) VALUES ('u3', 'u2', ${at}), ('u4', 'u2', ${at - 5}), ('u5', 'u2', ${at + 5})`);
+  s.db.exec("DELETE FROM blocks; INSERT INTO blocks (user_id, blocked, at) VALUES ('u2', 'u4', 1)");
+  const c = Number(s.db.prepare("INSERT INTO comments (share_id, user_id, text, at) VALUES ('every006', 'u2', 'what a shot', ?)").run(at - 500).lastInsertRowid);
+  s.db.exec(`INSERT INTO comment_likes (comment_id, user_id, at) VALUES (${c}, 'u3', ${at}), (${c}, 'u2', ${at})`);
+  s.db.exec(`INSERT INTO likes (share_id, user_id, at) VALUES ('plain001', 'u3', ${at}), ('plain001', 'u5', ${at})`);
+  s.db.exec(`UPDATE shares SET views = 40, public_at = ${NOW - 9000} WHERE id = 'plain001'`);
+  const { v: { month: m } } = await s.json("/app/community/me", true), of = (k) => m.list.filter((n) => n.k === k);
+  assert.deepEqual(of("fan").map((n) => n.by.h), ["everything"], "not the blocked one, not the one who isn't in lists");
+  assert.deepEqual(of("shy").map((n) => [n.n, n.at]), [[2, at + 5]], "the others are a number, with the time of the newest: it rings like the others");
+  assert.deepEqual(of("cheers").map((n) => [n.n, n.text, n.clip]), [[1, "what a shot", "every006"]], "my own like doesn't count");
+  assert.deepEqual([m.fans, m.likes], [3, 2]);
+  assert.equal(m.best[0].id, "plain001");
+  assert.ok(!JSON.stringify([of("likes"), of("cheers"), of("shy")]).includes("everything"), "never who liked");
+  // very many comments never push a follower out of the list
+  const say = s.db.prepare("INSERT INTO comments (share_id, user_id, text, at) VALUES ('plain001', 'u5', 'hi', ?)");
+  for (let i = 0; i < 80; i++) say.run(NOW - 1);
+  const { v: many } = await s.json("/app/community/me", true);
+  assert.ok(many.month.list.some((n) => n.k === "fan") && many.news.length <= 50);
+  assert.ok(m.list.every((n, i) => !i || n.at <= m.list[i - 1].at), "the newest first");
+});
+
 test("a frame and name colours come along for Premium, the team and testers, in lists and in comments, never for anybody else", async () => {
   const s = await site();
   // this test person has the founder badge, and the looks of the team are drawn without a plan
@@ -168,4 +192,18 @@ test("a tester's looks are drawn without a plan", async () => {
   assert.deepEqual([...(await lookFree(env))].sort(), ["m1", "u9"]);
   // a server without these tables: nobody, and no error
   assert.equal((await lookFree({ DB: { prepare: () => ({ all: async () => { throw new Error("no such table"); } }) } })).size, 0);
+});
+
+test("without an account everything can be looked at and nothing written; with one, a comment also needs a profile and the age", async () => {
+  const s = site(), id = s.db.prepare("SELECT id FROM shares WHERE public = 1 AND user_id != 'u2' LIMIT 1").get().id;
+  const send = async (p, body, auth) => { const r = await s.get(p, { method: "POST", headers: { "content-type": "application/json", ...(auth ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) }); return { status: r.status, v: await r.json() }; };
+  const rows = () => ["comments", "likes", "follows"].map((x) => s.db.prepare(`SELECT COUNT(*) AS n FROM ${x}`).get().n), before = rows();
+  for (const p of ["/app/community", "/app/community/clips?list=new", `/app/clip?id=${id}`, `/s/${id}/talk`]) assert.equal((await s.json(p)).status, 200, p);
+  for (const [p, b] of [[`/s/${id}/comment`, { text: "nice" }], [`/s/${id}/like`, { on: true }], ["/follow", { handle: "nova", on: true }], ["/my/age", {}]]) assert.ok([401, 404].includes((await send(p, b)).status), p);
+  assert.deepEqual(rows(), before);
+  // an account that never made a profile
+  s.db.exec("DELETE FROM profiles WHERE user_id = 'u2'");
+  const no = await send(`/s/${id}/comment`, { text: "nice" }, true);
+  assert.deepEqual([no.status, no.v.need], [403, "profile"]);
+  assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM comments WHERE user_id = 'u2' AND text = 'nice'").get().n, 0);
 });

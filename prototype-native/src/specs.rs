@@ -70,7 +70,7 @@ pub fn setup_names() -> (String, String, String) {
             if fps > 0 {
                 s += &format!("{fps} fps, ");
             }
-            s + codec_name(&cfg.codec)
+            s + recorded_format(&cfg.codec)
         })
         .unwrap_or_default();
     // "AMD 1002:744c" is only the card's number (no name list in the Flatpak): better nothing than that
@@ -139,7 +139,9 @@ fn q_with(rec: Option<(&Settings, &str)>) -> String {
         }
         // 7 Dec 2026: the worst stuttering minute since the last report, with the step that held the encoder loop
         // (encsteps.rs) - a 4K PC paused for seconds and only a log could say why
-        let slow = echo_core::encsteps::take_worst();
+        // and how often the buffer's drive stood still (drivestop.rs)
+        let parts = [echo_core::recorder::drivestop::take_report(), echo_core::encsteps::take_worst()];
+        let slow = parts.iter().filter(|p| !p.is_empty()).cloned().collect::<Vec<_>>().join("; ");
         if !slow.is_empty() {
             out.push_str("&slow=");
             out.push_str(&enc(&slow.chars().take(600).collect::<String>()));
@@ -196,6 +198,15 @@ fn codec_name(c: &str) -> &'static str {
         "av1" => "AV1",
         _ => "H.264",
     }
+}
+
+/// the format that is recorded: H.264 while it stands in for the picked one (echo-core's plaincodec.rs)
+fn recorded_format(picked: &str) -> &'static str {
+    format_name(picked, echo_core::recorder::plaincodec::instead_of().is_some())
+}
+
+fn format_name(picked: &str, stand_in: bool) -> &'static str {
+    if stand_in { "H.264" } else { codec_name(picked) }
 }
 
 /// output size from the monitor's size and Settings > Video > Resolution ("native" or a height like "1080")
@@ -292,7 +303,7 @@ fn recording(cfg: &Settings, mode: &str) -> (String, u32, String) {
     if cfg.capture == "game" && !res.is_empty() {
         res.push_str(" (game window)");
     }
-    let codec = codec_name(&cfg.codec);
+    let codec = recorded_format(&cfg.codec);
     // "gpu" = Echo's zero-copy pipeline with the capture GPU's own Media Foundation encoder; "cpu*" = ffmpeg fallbacks
     let enc = match mode {
         "gpu" => {
@@ -451,7 +462,7 @@ fn recording(cfg: &Settings, mode: &str) -> (String, u32, String) {
         let ven = gpu_linux().0;
         let api = if ven == 0x10DE { "NVENC" } else { "VAAPI" };
         let vn = vendor_name(ven);
-        format!("{}{api} {}", if vn.is_empty() { String::new() } else { format!("{vn} ") }, codec_name(&cfg.codec))
+        format!("{}{api} {}", if vn.is_empty() { String::new() } else { format!("{vn} ") }, recorded_format(&cfg.codec))
     };
     (res, cfg.fps, enc)
 }
@@ -468,6 +479,13 @@ mod tests {
         assert_eq!(out_size(3440, 1440, "1080"), "2580x1080");
         assert_eq!(out_size(1920, 1080, "native"), "1920x1080");
         assert_eq!(tidy("Intel(R) Core(TM) i7-9700K CPU @ 3.60GHz  "), "Intel Core i7-9700K CPU @ 3.60GHz");
+    }
+
+    /// an RTX 30 with AV1 picked records H.264, and counted as a card that records AV1
+    #[test]
+    fn a_stand_in_is_named_and_not_the_setting() {
+        assert_eq!(format_name("av1", true), "H.264");
+        assert_eq!((format_name("av1", false), format_name("hevc", false), format_name("", false)), ("AV1", "HEVC", "H.264"));
     }
 
     /// the recorder's audio setup goes along while it records (22 Nov 2026), not before it started

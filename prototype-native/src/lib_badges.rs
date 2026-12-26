@@ -99,8 +99,9 @@ mod tests {
     #[test]
     fn the_same_badges_are_the_same_list() {
         let a = json!({"name": "Founder", "icon": "M4 4h2z", "color": "#e3b341", "cls": "bd medal t3"});
-        assert!(row(&[a.clone()]) == row(&[a.clone()]));
-        assert!(row(&[a.clone()]) != row(&[a.clone(), a.clone()]));
+        let one = std::slice::from_ref(&a);
+        assert!(row(one) == row(one));
+        assert!(row(one) != row(&[a.clone(), a.clone()]));
         assert_eq!(shape(&a), "medal");
         assert_eq!(shape(&json!({"cls": "bd b-round t2"})), "round");
     }

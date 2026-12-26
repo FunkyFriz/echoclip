@@ -298,7 +298,7 @@ impl Recorder {
         let ok = ffmpeg().args(["-hide_banner", "-loglevel", "error", "-y", "-i"]).arg(src)
             .args(["-filter_complex", "[0:a]aformat=channel_layouts=mono,showwavespic=s=1600x420:colors=0xa78bfa:scale=sqrt[w];color=c=0x15121f:s=1920x1080[bg];[bg][w]overlay=(W-w)/2:(H-h)/2",
                    "-frames:v", "1"]).arg(&pic)
-            .stdout(Stdio::null()).stderr(Stdio::null()).status().map_or(false, |s| s.success());
+            .stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
         if !ok {
             return Err("not a sound file Echo can read".into());
         }
@@ -481,21 +481,6 @@ impl Recorder {
         (ok, skipped, bad)
     }
 
-    /// The clip's sound (mix track) as <clips>/Audio/<name>.mp3 or .wav (16-bit 48 kHz, for sound effects).
-    pub fn audio_file(&self, path: &str, wav: bool) -> Result<String, String> {
-        let src = PathBuf::from(path);
-        let stem = src.file_stem().ok_or("bad clip path")?.to_string_lossy().to_string();
-        let dir = self.clips_dir().join("Audio");
-        fs::create_dir_all(&dir).map_err(err)?;
-        let out = dir.join(format!("{stem}.{}", if wav { "wav" } else { "mp3" }));
-        let enc: &[&str] = if wav { &["-c:a", "pcm_s16le", "-ar", "48000"] } else { &["-c:a", "libmp3lame", "-b:a", "192k"] };
-        let ok = ffmpeg()
-            .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
-            .arg(&src).args(["-map", "0:a:0", "-vn"]).args(enc).arg(&out)
-            .stdout(Stdio::null()).stderr(Stdio::null()).status().map_err(err)?.success();
-        if ok && out.exists() { Ok(out.to_string_lossy().to_string()) } else { Err("could not export the audio".into()) }
-    }
-
     /// Join several clips (in the given order) into "Montage <date>.mp4". Re-encodes so mixed sizes work.
     pub fn combine_clips(&self, paths: &[String]) -> Result<String, String> {
         if paths.len() < 2 {
@@ -618,76 +603,6 @@ impl Recorder {
         Err("could not make a GIF of this clip".into())
     }
 
-    /// A horizontal strip of N frames for the editor timeline.
-    pub fn filmstrip(&self, clip: &str) -> Result<String, String> {
-        const N: u32 = 40;
-        let t = self.thumb(clip)?;
-        let stem = PathBuf::from(clip).file_stem().ok_or("bad clip path")?.to_string_lossy().to_string();
-        // ".strip2": older strips of short clips ended in black (see below) - made again once
-        let img = self.thumbs_dir().join(format!("{stem}.strip3.jpg"));
-        // one at a time: hover, open and the after-save build can ask for the same strip at once
-        static STRIP_LOCK: Mutex<()> = Mutex::new(());
-        let _one = STRIP_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        if !img.exists() {
-            let _ = fs::remove_file(self.thumbs_dir().join(format!("{stem}.strip.jpg")));
-            let _ = fs::remove_file(self.thumbs_dir().join(format!("{stem}.strip2.jpg")));
-            let fps = N as f64 / t.duration.max(1.0);
-            // keyframes only is exact enough for Echo's recordings (a keyframe every 2 s), but edited / imported
-            // clips can have one every 4-10 s (a 10 s black gap from the editor showed up seconds late in the
-            // seek-bar preview): those decode every frame (packet flags are read without decoding)
-            let gap = max_key_gap(clip);
-            let keys_only = gap <= 2.5 || t.duration > 600.0;
-            let t0 = Instant::now();
-            // decode keyframes only (one every ~2 s) - 10+ minute clips took ages otherwise.
-            // tpad repeats the last keyframe to the end: without it the tiles after the last keyframe stayed
-            // black (a 6 s clip lost its last third). Below-normal priority: often made in the background
-            // right after a save, while a game runs
-            let mut cmd = ffmpeg();
-            #[cfg(windows)]
-            {
-                use std::os::windows::process::CommandExt;
-                cmd.creation_flags(0x0800_0000 | 0x0000_4000); // CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS
-            }
-            #[cfg(target_os = "linux")]
-            crate::linuxutil::background(&mut cmd);
-            // -discard nokey drops non-key packets already in the demuxer (with -skip_frame alone some clips were
-            // still decoded frame by frame: 48 s for a 3 min clip); -an/-sn: the 6 audio tracks aren't read
-            // into the decoder at all; 2 threads keep it light next to a game
-            let child = cmd
-                .args(["-hide_banner", "-loglevel", "error", "-y", "-threads", if keys_only { "2" } else { "4" }])
-                .args(if keys_only { &["-discard", "nokey", "-skip_frame", "nokey"][..] } else { &[][..] })
-                .args(["-an", "-sn", "-dn", "-i"])
-                .arg(clip)
-                .args(["-map", "0:v:0", "-vf", &format!("tpad=stop_mode=clone:stop_duration={:.2},fps={fps:.5},scale=-2:72:flags=fast_bilinear,tile={N}x1", t.duration.max(1.0) + 1.0),
-                    "-frames:v", "1", "-q:v", "5"])
-                .arg(&img)
-                .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(err)?;
-            *STRIP_RUN.lock().unwrap_or_else(|e| e.into_inner()) = Some((PathBuf::from(clip), child));
-            let ok = loop {
-                let st = {
-                    let mut g = STRIP_RUN.lock().unwrap_or_else(|e| e.into_inner());
-                    match g.as_mut() {
-                        Some((_, ch)) => ch.try_wait().map(|o| o.map(|x| x.success())),
-                        None => Ok(Some(false)),
-                    }
-                };
-                match st {
-                    Ok(Some(done)) => break done,
-                    Ok(None) => std::thread::sleep(Duration::from_millis(40)),
-                    Err(_) => break false,
-                }
-            };
-            *STRIP_RUN.lock().unwrap_or_else(|e| e.into_inner()) = None;
-            if !ok {
-                let _ = fs::remove_file(&img);
-                log_line(&format!("filmstrip: {stem} failed (ffmpeg could not read the clip, {:.0} s long)", t.duration));
-                return Err("could not build filmstrip".into());
-            }
-            log_line(&format!("filmstrip: {stem} ({:.0} s clip) in {} ms", t.duration, t0.elapsed().as_millis()));
-        }
-        Ok(img.to_string_lossy().into())
-    }
-
     /// Full-resolution PNG of the screen right now -> <clips>/Screenshots/<Game> <date>.png
     pub fn screenshot(&self) -> Result<String, String> {
         let cfg = self.settings();
@@ -721,15 +636,13 @@ impl Recorder {
                     return Ok(out.to_string_lossy().into());
                 }
             }
-            let mut segs: Vec<(std::time::SystemTime, PathBuf)> = fs::read_dir(&self.buf_dir).map(|rd| rd.flatten()
-                .filter(|e| e.path().extension().map_or(false, |x| x == "ts"))
-                .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path()))).collect()).unwrap_or_default();
-            segs.sort();
+            let segs = super::membuf::list(&self.buf_dir).unwrap_or_default();
+            let (segs, _files) = super::membuf::files(&self.buf_dir, segs[segs.len().saturating_sub(2)..].to_vec())?;
             // the newest segment is still being written: take the last frame of the one before it if needed
             for (_, seg) in segs.iter().rev().take(2) {
                 let ok = ffmpeg().args(["-hide_banner", "-loglevel", "error", "-y", "-sseof", "-0.5", "-i"]).arg(seg)
                     .args(["-update", "1", "-frames:v", "30"]).arg(&out)
-                    .stdout(Stdio::null()).stderr(Stdio::null()).status().map_or(false, |s| s.success());
+                    .stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
                 if ok && fs::metadata(&out).map_or(false, |m| m.len() > 0) {
                     log_line(&format!("screenshot: {} (from the replay buffer)", out.display()));
                     return Ok(out.to_string_lossy().into());

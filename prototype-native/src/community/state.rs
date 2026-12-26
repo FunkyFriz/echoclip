@@ -10,6 +10,8 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 pub const ASK_EVERY: Duration = Duration::from_secs(60);
+/// a list older than this may look quite different: it isn't shown first and swapped then
+const STALE: Duration = Duration::from_secs(600);
 
 pub const FRONT: &str = "front";
 pub const ME: &str = "me";
@@ -33,6 +35,10 @@ struct Kept {
 pub struct State {
     pub on: bool,
     pub stack: Vec<Open>,
+    /// the pages that were open when Home was left for the Library or Settings: Home brings them back
+    left: Vec<Open>,
+    /// the clip that played then, and where it was
+    pub left_at: Option<(String, f64)>,
     pub front: Option<Front>,
     pub mine: Option<Mine>,
     /// when the two were last asked for
@@ -43,6 +49,8 @@ pub struct State {
     /// that another is missing, and "Loading…" only stands there while something is on its way
     bad: HashSet<String>,
     pub mem: Memory,
+    /// when Activity was looked at before it was opened this time: what came after it is marked as new
+    news_seen: i64,
     /// typed on the Games page
     pub find: String,
     /// the clip that is open
@@ -127,6 +135,31 @@ impl State {
         self.stack.iter().rev().find(|o| !matches!(o.what, What::Clip(_) | What::Person(_))).map(|o| o.what.row()).unwrap_or_default()
     }
 
+    /// no page is open any more; `away` = another part of Echo opened over it, so it's kept for coming back
+    pub fn shut(&mut self, y: f32, away: bool) {
+        self.leave(y);
+        if let Some(o) = self.stack.last_mut() {
+            o.y = y;
+        }
+        let was = std::mem::take(&mut self.stack);
+        self.let_go();
+        if away {
+            self.left = was;
+        }
+    }
+    /// what was open before isn't wanted back
+    pub fn let_go(&mut self) {
+        self.left.clear();
+        self.left_at = None;
+    }
+    /// Home again: the pages as they were, and how far down the last one was (None = the own Home)
+    pub fn come_back(&mut self) -> Option<f32> {
+        if self.stack.is_empty() {
+            self.stack = std::mem::take(&mut self.left);
+        }
+        self.stack.last().map(|o| o.y)
+    }
+
     /// before another page opens, or none: the clips of the people you follow count as seen once their page is left
     pub fn leave(&mut self, y: f32) {
         if let Some(o) = self.stack.last() {
@@ -160,7 +193,10 @@ impl State {
         match &what {
             What::New => self.mem.look("", now()),
             What::Game(g) => self.mem.open(g, now()),
-            What::News => self.mem.look("!", now()),
+            What::News => {
+                self.news_seen = self.mem.seen.get("!").copied().unwrap_or(0);
+                self.mem.look("!", now());
+            }
             _ => {}
         }
         self.stack.push(Open { what, tab: 0, y: 0.0 });
@@ -183,6 +219,15 @@ impl State {
         // the server counts its parts from 1
         let url = if page > 0 { format!("{p}&p={}", page + 1) } else { p.clone() };
         Some((p, url, page))
+    }
+
+    /// the open page's clips aren't here yet, or are so old that it may look different in a moment: the page before it stays that long
+    pub fn waits(&self) -> bool {
+        let Some(o) = self.stack.last() else { return false };
+        match path(o) {
+            Some(p) => !self.failed(&p) && self.lists.get(&p).is_none_or(|k| k.at.is_none_or(|t| t.elapsed() > STALE)),
+            None => matches!(o.what, What::Week | What::Games) && self.front.is_none() && !self.failed(FRONT),
+        }
     }
 
     /// what the search found for these words, when that was a moment ago
@@ -244,9 +289,9 @@ impl State {
             What::Follow | What::News if signed && self.mine.is_none() => None,
             What::Follow => Some(pages::follow(self.mine.as_ref(), signed, games, &self.mem)),
             What::Games => front.as_ref().map(|f| pages::games(f, own, o.tab, &self.find)),
-            What::Game(n) => list.map(|l| pages::game(n, &l, o.tab)),
+            What::Game(n) => list.map(|l| pages::game(n, &l, o.tab, games)),
             What::Find(q) => list.map(|l| pages::found(q, &l)),
-            What::News => Some(pages::news(self.mine.as_ref(), signed)),
+            What::News => Some(pages::news(self.mine.as_ref(), signed, o.tab, self.news_seen, midnight())),
             What::Clip(_) => None,
             // drawn by the page of its own (lib_profile.rs)
             What::Person(_) => return Some((View::default(), "person")),
@@ -266,10 +311,10 @@ impl State {
             What::New => View { secs: vec![], ..pages::new(&Listing { more: true, ..Default::default() }, 0) },
             What::Top => View { secs: vec![], ..pages::top(&Listing::default(), o.tab) },
             What::Games => View { secs: vec![], ..pages::games(&Front::default(), &[], o.tab, "") },
-            What::Game(n) => View { secs: vec![], game_sub: String::new(), ..pages::game(n, &Listing { game: games.iter().find(|g| g.name == *n).cloned(), ..Default::default() }, o.tab) },
+            What::Game(n) => View { secs: vec![], game_sub: String::new(), ..pages::game(n, &Listing { game: games.iter().find(|g| g.name == *n).cloned(), ..Default::default() }, o.tab, &[]) },
             What::Find(q) => View { title: format!("“{q}”"), ..Default::default() },
             What::Follow => pages::follow(None, true, games, &self.mem),
-            What::News => pages::news(None, true),
+            What::News => pages::news(None, true, 0, 0, 0),
             _ => View::default(),
         });
         Some((v, state))
@@ -294,8 +339,10 @@ fn path(o: &Open) -> Option<String> {
 }
 
 fn listing(v: &Value) -> Listing {
+    // the search calls its people "people"
+    let (who, lately) = if v["people"].is_array() { (feed::people(&v["people"]), false) } else { feed::clippers(v) };
     let games = v["games"].as_array().into_iter().flatten().take(24).map(feed::game).collect();
-    Listing { clips: feed::cards(&v["clips"]), more: v["more"] == true, game: v["game"].is_object().then(|| feed::game(&v["game"])), talk: feed::talks(&v["talk"]), who: feed::people(if v["people"].is_array() { &v["people"] } else { &v["who"] }), games }
+    Listing { clips: feed::cards(&v["clips"]), more: v["more"] == true, game: v["game"].is_object().then(|| feed::game(&v["game"])), talk: feed::talks(&v["talk"]), who, lately, games }
 }
 
 #[cfg(test)]
@@ -420,6 +467,25 @@ mod tests {
     }
 
     #[test]
+    fn home_brings_the_page_back_that_was_left_for_the_library() {
+        let mut s = State::default();
+        s.push(What::Week, 0.0, true);
+        s.push(What::Clip("abc".into()), 120.0, false);
+        s.shut(35.0, true);
+        assert!(s.stack.is_empty());
+        s.left_at = Some(("abc".into(), 7.5));
+        assert_eq!((s.come_back(), s.stack.len(), s.stack[0].y), (Some(35.0), 2, 120.0));
+        // Home pressed on the page itself is the own Home, and it stays that
+        s.shut(35.0, false);
+        assert_eq!((s.come_back(), &s.left_at), (None, &None));
+        // another page was opened from the Library: the old one doesn't come instead
+        s.push(What::New, 0.0, true);
+        s.shut(0.0, true);
+        s.let_go();
+        assert_eq!(s.come_back(), None);
+    }
+
+    #[test]
     fn new_clips_of_people_you_follow_are_seen_when_their_page_is_left() {
         let mut s = State { mine: Some(Mine::default()), ..Default::default() };
         s.mem.look("@", now() - 1000);
@@ -473,5 +539,25 @@ mod tests {
         s.forget();
         assert!(!s.on && s.stack.is_empty() && s.lists.is_empty() && s.front.is_none() && s.due());
         assert_eq!(s.mem.save(), seen);
+    }
+
+    #[test]
+    fn a_page_waits_for_its_clips_only_when_they_arent_here() {
+        let mut s = State { on: true, ..Default::default() };
+        assert!(!s.waits(), "nothing is open");
+        s.push(What::Game("FiveM".into()), 0.0, true);
+        let (p, _, n) = s.wants(false).unwrap();
+        assert!(s.waits());
+        s.got(p.clone(), n, page(&["a"], false));
+        assert!(!s.waits());
+        s.lists.get_mut(&p).unwrap().at = Instant::now().checked_sub(Duration::from_secs(90));
+        assert!(!s.waits(), "a minute and a half old: shown at once, asked again behind it");
+        s.lists.get_mut(&p).unwrap().at = Instant::now().checked_sub(STALE + Duration::from_secs(1));
+        assert!(s.waits());
+        let (p, _, n) = s.wants(false).unwrap();
+        s.got(p, n, None);
+        assert!(!s.waits(), "no answer: the page opens and says so");
+        s.push(What::Clip("abc".into()), 0.0, false);
+        assert!(!s.waits(), "a clip's page has its own way of loading");
     }
 }

@@ -1,6 +1,6 @@
 //! Each Community page as a plain list of parts, made from the lists in feed.rs. Two equal ones mean nothing changed, so the
 //! screen isn't touched. The view (draw.rs) only turns them into Slint's values.
-use super::feed::{all_games, blocks, days, By, Card, Front, Game, Memory, Mine, News, Talk, Who};
+use super::feed::{all_games, blocks, day, days, By, Card, Front, Game, Memory, Mine, News, Talk, Who};
 use crate::i18n::tr;
 use crate::pagelook::counted;
 
@@ -36,7 +36,7 @@ impl What {
     /// what the way back to it is called
     pub fn name(&self) -> String {
         match self {
-            What::Week => tr("This week"),
+            What::Week => tr("Clips"),
             What::New => tr("New"),
             What::Top => tr("Most watched"),
             What::Follow => following_name(),
@@ -70,13 +70,17 @@ pub enum Kind {
     Pair,
     Grid,
     Tiles,
-    /// talked about, and next to it who clips this week
+    /// talked about, and next to it who clips (`sub` = what that list is called)
     Two,
     /// one followed person and their newest clips
     Person,
     /// people with a Follow button
     People,
     News,
+    /// Activity's numbers on top: `tiles` = what is counted and how many
+    Sums,
+    /// three clips next to each other
+    Trio,
     /// only a line of text, and maybe a button
     Note,
 }
@@ -98,6 +102,8 @@ pub struct Sec {
     pub talk: Vec<Talk>,
     pub who: Vec<Who>,
     pub news: Vec<News>,
+    /// News: what came after this is marked as new
+    pub seen: i64,
     pub by: Option<By>,
     /// Note: what its button does ("" = none) and says
     pub act: String,
@@ -132,6 +138,8 @@ pub struct Listing {
     pub game: Option<Game>,
     pub talk: Vec<Talk>,
     pub who: Vec<Who>,
+    /// see `Front::lately`
+    pub lately: bool,
     pub games: Vec<Game>,
 }
 
@@ -146,26 +154,34 @@ fn plain(c: impl IntoIterator<Item = Card>) -> Vec<Cell> {
 }
 /// a row that isn't full ends with a free place, a full one stays full
 fn free(mut v: Vec<Cell>) -> Vec<Cell> {
-    if v.len() % 3 != 0 || v.is_empty() {
+    if !v.len().is_multiple_of(3) || v.is_empty() {
         v.push(Cell::Free);
     }
     v
 }
-fn two(talk: &[Talk], who: &[Who]) -> Option<Sec> {
-    (!talk.is_empty() || !who.is_empty()).then(|| Sec { k: Kind::Two, talk: talk.to_vec(), who: who.to_vec(), ..Default::default() })
+fn two(talk: &[Talk], who: &[Who], lately: bool) -> Option<Sec> {
+    let sub = tr(if lately { "Clipping lately" } else { "Clipping this week" });
+    (!talk.is_empty() || !who.is_empty()).then(|| Sec { k: Kind::Two, sub, talk: talk.to_vec(), who: who.to_vec(), ..Default::default() })
 }
 
 pub fn week(f: &Front) -> View {
     let mut best: Vec<Cell> = f.best.iter().enumerate().map(|(i, c)| Cell::Clip(c.clone(), if f.ranked { i as u32 + 1 } else { 0 })).collect();
     best.resize(3, Cell::Free);
-    let mut secs = vec![Sec { cells: best, ..Default::default() }];
+    // the three best always say from when they are: the week, or in a quiet one the month or all time (the server picks)
+    let from = match f.best_of.as_str() {
+        _ if !f.ranked => String::new(),
+        "month" => tr("Best this month"),
+        "all" => tr("Best so far"),
+        _ => tr("Best this week"),
+    };
+    let mut secs = vec![Sec { cells: best, title: from, ..Default::default() }];
     if !f.games.is_empty() {
         secs.push(Sec { tiles: f.games.iter().take(4).cloned().collect(), ..sec(Kind::Tiles, tr("Games")) });
     }
     if !f.fresh.is_empty() {
         secs.push(Sec { cells: free(plain(f.fresh.iter().take(6).cloned())), ..sec(Kind::Grid, tr("New")) });
     }
-    secs.extend(two(&f.talk, &f.who));
+    secs.extend(two(&f.talk, &f.who, f.lately));
     let sub = match (f.clips, f.people) {
         (0, _) => tr("Clips other players chose to show everyone"),
         (1, _) => tr("1 new clip this week"),
@@ -175,8 +191,12 @@ pub fn week(f: &Front) -> View {
     View { title: tr("Community"), sub, back: f.best.first().map(|c| c.pic.clone()).unwrap_or_default(), secs, ..Default::default() }
 }
 
+fn day_names() -> [String; 4] {
+    [tr("Today"), tr("Yesterday"), tr("Earlier this week"), tr("Earlier")]
+}
+
 pub fn new(l: &Listing, today: i64) -> View {
-    let names = [tr("Today"), tr("Yesterday"), tr("Earlier this week"), tr("Earlier")];
+    let names = day_names();
     let mut secs: Vec<Sec> = days(l.clips.clone(), today).into_iter().map(|(d, c)| Sec { cells: plain(c), ..sec(Kind::Grid, names[d].clone()) }).collect();
     // the end of the list, not of what was asked so far
     if !l.more {
@@ -206,10 +226,15 @@ pub fn top(l: &Listing, tab: usize) -> View {
     View { title: tr("Most watched"), tabs: vec![tr("This month"), tr("All time")], tab, secs: places(l), more: l.more, ..Default::default() }
 }
 
-pub fn game(name: &str, l: &Listing, tab: usize) -> View {
+/// `others` = all games there are: a page with too few people for a list of who clips ends with a few of those
+pub fn game(name: &str, l: &Listing, tab: usize, others: &[Game]) -> View {
     let g = l.game.clone().unwrap_or(Game { name: name.into(), ..Default::default() });
     let mut secs = if tab == 0 { places(l) } else { vec![Sec { cells: if l.more { plain(l.clips.clone()) } else { free(plain(l.clips.clone())) }, ..sec(Kind::Grid, String::new()) }] };
-    secs.extend(two(&l.talk, &l.who));
+    secs.extend(two(&l.talk, &l.who, l.lately));
+    let more: Vec<Game> = others.iter().filter(|o| o.name != g.name).take(4).cloned().collect();
+    if l.who.is_empty() && !l.more && !more.is_empty() {
+        secs.push(Sec { tiles: more, ..sec(Kind::Tiles, tr("Other games")) });
+    }
     let game_sub = [counted(g.n, "{} clip", "{} clips"), counted(g.people, "{} person", "{} people")].join(" · ");
     View { up: tr("Games"), up_do: "games".into(), tabs: vec![tr("Most watched"), tr("New")], tab, game: Some(g), game_sub, secs, more: l.more, ..Default::default() }
 }
@@ -280,16 +305,40 @@ pub fn found(q: &str, l: &Listing) -> View {
     View { title: format!("“{q}”"), secs, ..Default::default() }
 }
 
-pub fn news(m: Option<&Mine>, signed: bool) -> View {
+/// Activity: what happened on my clips and my page. tab 1 = what was written, 2 = likes, 3 = followers; `seen` = when it was
+/// looked at before this time, `today` = midnight
+pub fn news(m: Option<&Mine>, signed: bool, tab: usize, seen: i64, today: i64) -> View {
     let head = |secs| View { title: tr("Activity"), sub: tr("The last 30 days on your clips and your page"), secs, ..Default::default() };
     if !signed {
         return head(vec![note("Sign in to see it", "It's your free Echo account. Watching clips works without it.", "signin", "Sign in")]);
     }
     let Some(m) = m else { return head(vec![]) };
     if m.news.is_empty() {
-        return head(vec![note("Nothing new yet", "Comments, likes and followers come here.", "", "")]);
+        return head(vec![note("Nothing new yet", "When somebody likes or comments on a clip of yours, or follows you, it's here.", "post", "Post a clip")]);
     }
-    head(vec![Sec { news: m.news.clone(), ..sec(Kind::News, String::new()) }])
+    let mut secs = vec![];
+    if let (Some([likes, comments, fans]), 0) = (m.month, tab) {
+        let sum = |name: &str, n| Game { name: name.into(), n, ..Default::default() };
+        secs.push(Sec { tiles: vec![sum("Likes", likes), sum("Comments", comments), sum("Followers", fans)], ..sec(Kind::Sums, String::new()) });
+    }
+    let on = |n: &&News| tab == 0 || tab == match n.k.as_str() { "likes" | "cheers" => 2, "fan" | "shy" | "fans" => 3, _ => 1 };
+    for (d, name) in day_names().into_iter().enumerate() {
+        let of: Vec<News> = m.news.iter().filter(on).filter(|n| day(n.at, today) == d).cloned().collect();
+        if !of.is_empty() {
+            secs.push(Sec { news: of, seen, ..sec(Kind::News, name) });
+        }
+    }
+    if secs.is_empty() {
+        secs.push(match tab {
+            1 => note("No comments in the last 30 days", "", "", ""),
+            2 => note("No likes in the last 30 days", "", "", ""),
+            _ => note("No new followers in the last 30 days", "", "", ""),
+        });
+    }
+    if tab == 0 && !m.best.is_empty() {
+        secs.push(Sec { cells: plain(m.best.clone()), ..sec(Kind::Trio, tr("Your most watched clips")) });
+    }
+    View { tabs: vec![tr("All"), tr("Comments"), tr("Likes"), tr("Followers")], tab, ..head(secs) }
 }
 
 #[cfg(test)]
@@ -307,6 +356,29 @@ mod tests {
     }
 
     #[test]
+    fn activity_by_day_and_by_kind() {
+        let (today, day) = (1_000_000_i64, 86_400);
+        let n = |k: &str, at: i64| News { k: k.into(), at, ..Default::default() };
+        let mut m = Mine { month: Some([4, 2, 1]), best: cs(2), news: vec![n("likes", today + 5), n("comment", today + 1), n("fan", today - 10), n("cheers", today - 20 * day)], ..Default::default() };
+        let kinds = |v: &View| v.secs.iter().map(|s| (s.k, s.news.len())).collect::<Vec<_>>();
+        let v = news(Some(&m), true, 0, today, today);
+        assert_eq!(kinds(&v), [(Kind::Sums, 0), (Kind::News, 2), (Kind::News, 1), (Kind::News, 1), (Kind::Trio, 0)]);
+        assert_eq!((v.tabs.len(), v.secs[1].title.as_str(), v.secs[1].seen), (4, "Today", today));
+        for (tab, n) in [(1, 1), (2, 2), (3, 1)] {
+            let v = news(Some(&m), true, tab, 0, today);
+            assert_eq!(v.secs.iter().map(|s| s.news.len()).sum::<usize>(), n, "tab {tab}");
+        }
+        // an older server: the list, without numbers
+        m = Mine { month: None, best: vec![], ..m };
+        assert_eq!(kinds(&news(Some(&m), true, 0, 0, today)).len(), 3);
+        // nothing at all, nothing of one kind, signed out
+        m.news.retain(|n| n.k != "fan");
+        assert_eq!(kinds(&news(Some(&m), true, 3, 0, today)), [(Kind::Note, 0)]);
+        assert_eq!(news(Some(&Mine::default()), true, 0, 0, today).tabs.len(), 0);
+        assert_eq!(news(None, false, 0, 0, today).secs[0].act, "signin");
+    }
+
+    #[test]
     fn this_week_with_none_one_and_many() {
         let v = week(&Front::default());
         assert_eq!((v.secs.len(), free_in(&v.secs[0]), v.back.as_str()), (1, 3, ""));
@@ -317,6 +389,13 @@ mod tests {
         assert_eq!((v.secs[1].tiles.len(), v.secs[2].cells.len(), free_in(&v.secs[2])), (4, 6, 0));
         assert_eq!(v.secs[0].cells[2], Cell::Clip(c("2"), 3));
         assert_eq!(v.sub, "14 new clips this week from 9 people");
+        assert_eq!(v.secs[0].title, "Best this week");
+        // a quiet week: the best of the month or of all time, with their places, and the heading says so
+        for (of, says) in [("month", "Best this month"), ("all", "Best so far")] {
+            let v = week(&Front { best: cs(3), ranked: true, best_of: of.into(), who: vec![Who::default()], lately: true, ..Default::default() });
+            assert_eq!((v.secs[0].title.as_str(), v.secs[1].sub.as_str(), &v.secs[0].cells[0]), (says, "Clipping lately", &Cell::Clip(c("0"), 1)));
+        }
+        assert_eq!(week(&Front { best: cs(2), best_of: "all".into(), ..Default::default() }).secs[0].title, "", "two clips have no places");
         assert_eq!(week(&Front { clips: 1, people: 1, ..Default::default() }).sub, "1 new clip this week");
         assert_eq!(week(&Front { clips: 2, people: 1, ..Default::default() }).sub, "2 new clips this week from 1 person");
     }
@@ -339,7 +418,13 @@ mod tests {
         let v = top(&Listing { clips: cs(1), ..Default::default() }, 0);
         assert_eq!((v.secs.len(), free_in(&v.secs[0])), (1, 1));
         // a game's New has no places
-        assert_eq!(game("Dota 2", &Listing { clips: cs(3), ..Default::default() }, 1).secs[0].cells[0], Cell::Clip(c("0"), 0));
+        assert_eq!(game("Dota 2", &Listing { clips: cs(3), ..Default::default() }, 1, &[]).secs[0].cells[0], Cell::Clip(c("0"), 0));
+        // few people: the other games end the page, never this one again
+        let all: Vec<Game> = ["Dota 2", "A", "B", "C", "D", "E"].map(|n| Game { name: n.into(), ..Default::default() }).into();
+        let end = |l: Listing| game("Dota 2", &l, 0, &all).secs.last().map(|s| (s.k, s.tiles.iter().map(|g| g.name.clone()).collect::<Vec<_>>())).unwrap();
+        assert_eq!(end(Listing { clips: cs(1), ..Default::default() }), (Kind::Tiles, ["A", "B", "C", "D"].map(String::from).to_vec()));
+        assert_eq!(end(Listing { clips: cs(1), who: vec![Who::default(); 3], ..Default::default() }).0, Kind::Two);
+        assert_ne!(end(Listing { clips: cs(5), more: true, ..Default::default() }).0, Kind::Tiles, "more clips come here");
     }
 
     #[test]

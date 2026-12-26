@@ -21,6 +21,34 @@ pub fn opened() {
     SESSION.with(|x| x.set(x.get() + 1));
 }
 
+/// The files this edit needs: the recorder leaves them alone ("Free up space after uploading", the storage limit)
+pub fn holds(e: &crate::editor::Editor) {
+    thread_local! { static WAS: std::cell::RefCell<((std::path::PathBuf, [usize; 3]), Vec<String>)> = std::cell::RefCell::default(); }
+    let now = (e.clip.clone(), [e.p.segs.len(), e.p.audio.len(), e.p.over.len()]);
+    WAS.with(|w| {
+        let (was, files) = &mut *w.borrow_mut();
+        if *was != now {
+            if was.0 != now.0 {
+                files.clear();
+            }
+            // a file whose piece was taken out stays on the list: Undo brings the piece back
+            files.extend(e.other_files().into_iter().chain([e.clip.to_string_lossy().into()]));
+            files.sort();
+            files.dedup();
+            echo_core::recorder::editing(files.clone());
+            *was = now;
+        }
+    });
+}
+/// the editor closed
+pub fn lets_go(e: Option<crate::editor::Editor>) {
+    if let Some(mut e) = e {
+        (e.clip, e.p.segs, e.p.audio, e.p.over) = Default::default();
+        holds(&e);
+        echo_core::recorder::editing(vec![]);
+    }
+}
+
 /// an export starts: the session it belongs to
 pub fn export_starts() -> u64 {
     EXPORTING.with(|x| x.set(true));
@@ -31,9 +59,9 @@ pub fn export_ends() {
     EXPORTING.with(|x| x.set(false));
 }
 
-/// where pieces played backwards are kept between exports of the same edit (in the temp folder: RAM on Fedora / Nobara)
+/// where pieces played backwards are kept between exports of the same edit
 pub fn reverse_dir() -> std::path::PathBuf {
-    std::env::temp_dir().join("echo-proto-reverse")
+    crate::sheets::big_temp("reverse")
 }
 
 /// the editor closed or an export ended: the reversed pieces go once no editor is open and no export runs - they
@@ -48,6 +76,12 @@ pub fn drop_reversed(dir: &Path, editor_open: bool) {
 /// started - closing would lose those edits). Something that changes by itself only keeps it open: the safe side.
 pub fn stays_open(session: u64, now: &str, at_start: &str) -> bool {
     SESSION.with(|x| x.get()) != session || now != at_start
+}
+
+/// Export may take the clip's own place: an MP4 (what an export is), and nothing else in the edit. With other files in it the result isn't
+/// "this clip, edited" any more.
+pub fn may_replace(clip: &Path, other_files: &[String]) -> bool {
+    other_files.is_empty() && clip.extension().is_some_and(|e| e.eq_ignore_ascii_case("mp4"))
 }
 
 /// the export is done but the editor stays: the note that says where it went (Discord: put on the clipboard now)
@@ -65,6 +99,14 @@ pub fn kept_open_note(out: &Path, dc: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_an_edit_of_one_mp4_may_take_its_place() {
+        assert!(may_replace(Path::new("/c/a.MP4"), &[]));
+        assert!(!may_replace(Path::new("/c/a.mp4"), &["music.mp3".into()]), "music was added");
+        assert!(!may_replace(Path::new("/c/b.mkv"), &[]), "an export is an MP4");
+    }
+
     #[test]
     fn an_export_end_does_not_close_another_session() {
         opened();

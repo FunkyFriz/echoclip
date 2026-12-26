@@ -1,7 +1,7 @@
 // A profile's look for Echo: the same theme the site turns into CSS (theme.js themeCss), worked out to plain colours and
 // numbers, so Echo only draws and never decides. Colours are "#rrggbb" or "#rrggbbaa", sizes px, times seconds.
 // A look field added to the site belongs here too: applook.test.mjs fails when a field changes the page's CSS and not this.
-import { BOX_KEYS, CORNER, SPEED, buttonFill, onColour, themeOf, tint, tintOf, withA } from "./theme.js";
+import { BOX_KEYS, CORNER, SPEED, buttonFill, columnFill, onColour, seasonInk, themeOf, tint, tintOf, withA } from "./theme.js";
 import { SIZES } from "./parts.js";
 
 /// fields the site draws and Echo doesn't, each with why
@@ -21,7 +21,8 @@ function boxOver(b, from, base, pro) {
 }
 
 /// the frame around a picture. stops = its colours round the picture at 0, .35, .7, .85 and 1 turn
-export function frameOf(a, color, color2, pro) {
+export function frameOf(av, color, color2, pro) {
+  const a = seasonInk(av);
   const f1 = a.c1 || color, f2 = a.c2 || color2 || "#ffffffb0", kind = pro ? a.frame : "none";
   return { kind, stops: kind === "none" ? [] : [f1, f2, f1, `${a.c2 || f1}aa`, f1], c1: f1, c2: a.c2 || f1, turn: kind !== "none" && a.turn,
     glow: kind !== "none" && a.glow && kind !== "glow" ? { r: Math.round(a.glow * 0.4), c: withA(f1, 0.3 + a.glow / 200) } : null,
@@ -42,12 +43,12 @@ export function appLook(l) {
     pic: moving ? l.bgStill : l.bg, video: moving ? l.bg : "", show: picture ? Math.round((1 - (p.dim / 100) * 0.6) * 100) / 100 : 0, blur: picture ? p.blur : 0,
     // over the picture: one even layer when it covers the page or stays put, else it fades into the page's colour
     veil: picture && (p.full || p.fixed) ? withA(p.bg || "#0a0a0a", p.dim / 100) : "", full: picture && (p.full || p.fixed), fixed: picture && p.fixed,
-    col: t.col.alpha > 0 ? withA(t.col.panel || "#0c0c0f", Math.min(1, (t.col.alpha + (t.col.glass ? 6 : 0)) / 100)) : "" };
+    col: t.col.alpha > 0 ? withA(columnFill(t, picture), Math.min(1, (t.col.alpha + (t.col.glass ? 6 : 0)) / 100)) : "" };
   // the header stands on a card only over a picture, or when its own colour was picked
   const shared = h.panel || bx.panel, carded = picture || !!h.panel;
   const head = { h: SIZES.head[h.height], c1: withA(h.c1 || color, 0.8), c2: h.c1 || h.c2 ? withA(h.c2 || c2, 0.7) : withA(c2, color2 ? 0.7 : 0.4), banner: l.banner,
-    card: carded ? withA(shared || "#0c0c0f", shared || h.alpha !== 95 ? h.alpha / 100 : 0.95) : "", edge: picture ? "#ffffff1a" : "",
-    glow: pro && bx.gs && picture ? glowOf(bx, color) : null };
+    card: carded ? withA(shared || "#0c0c0f", shared || h.alpha !== 95 ? h.alpha / 100 : 0.95) : "", edge: carded ? "#ffffff1a" : "",
+    glow: pro && bx.gs && carded ? glowOf(bx, color) : null };
   const frame = frameOf(a, color, color2, pro);
   const name = { colors: n.style === "grad" ? [n.g1 || color, n.g2 || color2 || tint(color), n.g3].filter(Boolean) : [n.ink || "#f5f5f7"], angle: n.angle, weight: Number(n.weight),
     glow: pro && n.glow ? { r: Math.round(n.glow * 0.16), c: withA(n.g1 || n.ink || color, 0.4 + n.glow / 250) } : null };

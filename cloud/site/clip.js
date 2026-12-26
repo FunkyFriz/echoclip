@@ -23,11 +23,14 @@ window.echoOnAccount = window.echoOnAccount || ((fn) => { if (window.echoAccount
 
   const write = (path, b) => echoWrite(call, path, b);
 
+  // a button's new word: its width slides there and the word comes up (followfx.js)
+  const moved = (b, change) => (window.echoWordFx ? window.echoWordFx(b, "span", change) : change());
+
   // ----- copy -----
   $("cp").onclick = async () => {
-    const t = $("cp").querySelector("span");
-    try { await navigator.clipboard.writeText($("cp").dataset.u); t.textContent = "Copied"; } catch { t.textContent = "Couldn't copy"; }
-    setTimeout(() => { t.textContent = "Copy link"; }, 1600);
+    const say = (w) => moved($("cp"), () => { $("cp").querySelector("span").textContent = w; });
+    try { await navigator.clipboard.writeText($("cp").dataset.u); say("Copied"); } catch { say("Couldn't copy"); }
+    setTimeout(() => say("Copy link"), 1600);
   };
 
   // ----- like -----
@@ -45,7 +48,7 @@ window.echoOnAccount = window.echoOnAccount || ((fn) => { if (window.echoAccount
       return;
     }
     const on = !x.liked, was = x;
-    x.liked = on; x.likes += on ? 1 : -1; heart();
+    x.liked = on; x.likes += on ? 1 : -1; moved(li, heart);
     const r = await call("POST", `/s/${id}/like`, { on });
     liking = false;
     if (!r.no) { x.likes = r.y.likes; x.liked = r.y.liked; } else {
@@ -53,7 +56,7 @@ window.echoOnAccount = window.echoOnAccount || ((fn) => { if (window.echoAccount
       if (x === was) { x.liked = !on; x.likes += on ? -1 : 1; }
       if (r.status !== 401) window.echoTell(li, r.no);
     }
-    heart();
+    moved(li, heart);
   };
 
   // ----- follow -----

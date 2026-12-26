@@ -1,11 +1,11 @@
 // The strip we draw on a Discord card for a profile without a banner (src/namestrip.js, src/jpeg.js): the picture, the name, the colours
-// and the logo, and what happens with names and pictures it can't draw.
+// and what happens with names and pictures it can't draw.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { testSite } from "./testsite.mjs";
 import { STRIP, sizeOf } from "../src/linkcard.js";
-import { canDraw, fitName, stripKey, stripPixels, unpack } from "../src/namestrip.js";
+import { canDraw, fitName, lifted, stripKey, stripPixels, unpack } from "../src/namestrip.js";
 import { readJpeg } from "../src/jpeg.js";
 
 const file = readFileSync(new URL("../site/card-letters.bin", import.meta.url)), L = await unpack(file);
@@ -26,18 +26,17 @@ test("a profile picture's JPEG is read; other kinds and broken files are null, n
   assert.equal(readJpeg(new Uint8Array(0)), null);
 });
 
-test("the strip: picture left, white name, the logo right, both colours behind", () => {
+test("the strip: picture left, white name, both colours behind", () => {
   const px = stripPixels(L, { name: "will", color: "#66bce1", color2: "#f0192e", face: PIC }, W, H);
   assert.ok(near(at(px, 75, 110), [0x20, 0x60, 0xe0], 16) && near(at(px, 130, 110), [0xe0, 0xa0, 0x20], 16), "the picture, cut to a circle");
   assert.ok(at(px, 38, 110).every((v) => v > 200), "its white ring");
   let white = 0; for (let y = 60; y < 160; y++) for (let x = 198; x < 330; x++) if (at(px, x, y).every((v) => v > 245)) white++;
   assert.ok(white > 1500, `letters: ${white}`);
-  const logo = at(px, 1000, 70); assert.ok(logo[2] > 200 && logo[2] > logo[1] + 60, `logo ${logo}`);
   const [a, b] = [at(px, 250, 6), at(px, 1040, 10)]; assert.ok(a[2] > a[0] && b[0] > b[2] * 2, `${a} / ${b}`);
 });
 
-test("a long name gets smaller, a very long one an ellipsis, and none reaches the logo", () => {
-  const room = 770;
+test("a long name gets smaller, a very long one an ellipsis, and none reaches the edge", () => {
+  const room = 894;
   for (const [n, size] of [["x", 1], ["Midnight Raccoon", 1], ["Ærøskøbing Gamer 2009", null], ["W".repeat(32), 0.6]]) {
     const l = fitName(L, n, room);
     assert.ok(l.w <= room + 1, `${n}: ${l.w}`);
@@ -58,7 +57,7 @@ const words = (c) => c.components.find((x) => x.type === 10 || x.type === 9);
 
 test("on the card: the drawn strip instead of a banner, and name and picture only once", async () => {
   site.env.ASSETS = { fetch: async (r) => (new URL(r.url).pathname === "/card-letters.bin" ? new Response(file) : new Response("", { status: 404 })) };
-  sql("UPDATE profiles SET banner = NULL, strip = NULL, linkcard = 1, name = 'Milo', color = '#66bce1', color2 = '#f0192e' WHERE user_id = ?", row.user_id);
+  sql("UPDATE profiles SET banner = NULL, strip = NULL, linkcard = 1, name = 'Milo', color = '#66bce1', color2 = '#f0192e', theme = '' WHERE user_id = ?", row.user_id);
   const c = await card(), url = c.components[0].items[0].media.url;
   assert.match(url, /^https:\/\/echoclip\.link\/u\/everything\/card\.png\?v=[0-9a-z]+$/);
   assert.equal(words(c).type, 10);
@@ -83,4 +82,27 @@ test("a new name, colour or picture is a new address, so Discord's copy never st
   const k = stripKey("will", "#66bce1", "#f0192e", 3);
   for (const o of [["Will", "#66bce1", "#f0192e", 3], ["will", "#66bce2", "#f0192e", 3], ["will", "#66bce1", "", 3], ["will", "#66bce1", "#f0192e", 4]]) assert.notEqual(stripKey(...o), k);
   assert.equal(stripKey(" will ", "#66bce1", "#f0192e", 3), k);
+});
+
+test("a name keeps its own colour and is made lighter only until it reads on the strip", () => {
+  const lum = (c) => c.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const reads = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05) >= 2.99;
+  assert.deepEqual(lifted([255, 75, 92], [40, 12, 16]), [255, 75, 92], "bright enough already");
+  for (const [c, back] of [[[158, 22, 34], [70, 20, 26]], [[0, 0, 255], [30, 50, 90]], [[0, 0, 0], [40, 40, 40]], [[90, 60, 240], [90, 110, 160]]]) {
+    const x = lifted(c, back);
+    assert.ok(reads(x, back), `${c} on ${back} -> ${x}`);
+    assert.ok(Math.max(...c) === 0 || x.indexOf(Math.max(...x)) === c.indexOf(Math.max(...c)), "still the same colour");
+  }
+});
+
+test("the page's ring, border and name colours are in the strip, and a new look gives it a new address", () => {
+  const [w, h] = STRIP, marks = { ring: { c1: "#00ff00", c2: "#00ff00", glow: 30 }, edge: { line: "#0000ff", bw: 2, glow: "#0000ff", gs: 30 }, ink: { colours: ["#ffee00"], angle: 90 } };
+  const p = { name: "Milo", color: "#9e1622", color2: "#3a0a10", face: null }, a = stripPixels(L, p, w, h), b = stripPixels(L, { ...p, ...marks }, w, h);
+  const at = (px, x, y) => [...px.slice((y * w + x) * 3, (y * w + x) * 3 + 3)];
+  assert.deepEqual(at(b, w / 2, 1), [0, 0, 255], "the border");
+  assert.ok(at(b, 38, h / 2)[1] > 240 && at(a, 38, h / 2)[0] > 200, "the ring");
+  assert.ok(at(b, w / 2, 8)[2] > at(a, w / 2, 8)[2] + 40, "its light");
+  let yellow = 0; for (let i = 0; i < b.length; i += 3) if (b[i] > 240 && b[i + 1] > 220 && b[i + 2] < 60) yellow++;
+  assert.ok(yellow > 500, "the name");
+  assert.notEqual(stripKey("Milo", "#9e1622", "", 1, marks), stripKey("Milo", "#9e1622", "", 1, { ...marks, edge: null }));
 });

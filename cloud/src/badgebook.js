@@ -96,7 +96,7 @@ export function cleanKind(b, old) {
   if (!["hand", "rule", "self"].includes(how) || (how === "self" && (!old || old.made))) return { error: "It's given by hand or by a rule" };
   if (how === "rule") {
     const kind = old && !old.made ? old.kind : has("kind") ? String(b.kind) : from.kind, n = has("n") ? Number(b.n) : from.n;
-    if (!["views", "likes", "months"].includes(kind)) return { error: "A rule counts views, likes or months" };
+    if (!["views", "likes", "months", "friends"].includes(kind)) return { error: "A rule counts views, likes, months or friends" };
     if (!Number.isInteger(n) || n < 1 || n > 1e9) return { error: "The rule needs a whole number" };
     Object.assign(d, { kind, n });
   }

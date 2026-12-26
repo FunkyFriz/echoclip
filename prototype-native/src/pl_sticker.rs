@@ -7,7 +7,6 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::Arc;
 
 mod colr;
 mod emoji;
@@ -252,11 +251,13 @@ struct Decoded {
 thread_local! {
     /// file -> decoded (None = being decoded / failed)
     static CACHE: RefCell<HashMap<String, Option<Rc<Decoded>>>> = RefCell::new(HashMap::new());
+    /// goes up when the editor closes: a picture read until then isn't kept
+    static GEN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// overlay id -> (what it shows, where, its pixels - must stay alive while mpv shows them)
     static SHOWN: RefCell<HashMap<usize, (String, (i32, i32), Vec<u8>)>> = RefCell::new(HashMap::new());
 }
 
-fn decode(ff: PathBuf, src: String) -> Option<(u32, u32, Vec<Vec<u8>>)> {
+fn decode(ff: PathBuf, src: String) -> Option<(u32, u32, Vec<tiny_skia::Pixmap>)> {
     let (w0, h0) = picture_size(&ff, Path::new(&src));
     // a still keeps up to 2048 px, so a big screenshot stays sharp at full size; a GIF has up to 200 frames, so 512
     let cap = if is_gif(&src) { 512.0 } else { 2048.0 };
@@ -267,8 +268,17 @@ fn decode(ff: PathBuf, src: String) -> Option<(u32, u32, Vec<Vec<u8>>)> {
     c.args(["-frames:v", if is_gif(&src) { "200" } else { "1" }, "-f", "rawvideo", "-"]);
     let o = c.stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok()?;
     let fsz = (w * h * 4) as usize;
-    let frames: Vec<Vec<u8>> = o.stdout.chunks_exact(fsz).map(|f| f.to_vec()).collect();
+    let frames: Vec<tiny_skia::Pixmap> = o.stdout.chunks_exact(fsz).filter_map(|f| premultiplied(f, w, h)).collect();
     (!frames.is_empty()).then_some((w, h, frames))
+}
+
+fn premultiplied(f: &[u8], w: u32, h: u32) -> Option<tiny_skia::Pixmap> {
+    let mut pm = tiny_skia::Pixmap::new(w, h)?;
+    for (d, s) in pm.data_mut().chunks_exact_mut(4).zip(f.chunks_exact(4)) {
+        let a = s[3] as u32;
+        d.copy_from_slice(&[(s[0] as u32 * a / 255) as u8, (s[1] as u32 * a / 255) as u8, (s[2] as u32 * a / 255) as u8, s[3]]);
+    }
+    Some(pm)
 }
 
 fn get(src: &str) -> Option<Rc<Decoded>> {
@@ -277,21 +287,14 @@ fn get(src: &str) -> Option<Rc<Decoded>> {
     }
     CACHE.with(|c| c.borrow_mut().insert(src.to_string(), None));
     let ff = crate::sheets::ffmpeg()?;
-    let s = src.to_string();
+    let (s, gen) = (src.to_string(), GEN.get());
     std::thread::spawn(move || {
-        let r = decode(ff, s.clone()).map(Arc::new);
+        let r = decode(ff, s.clone());
         let _ = slint::invoke_from_event_loop(move || {
-            let d = r.and_then(|r| {
-                let frames: Vec<tiny_skia::Pixmap> = r.2.iter().filter_map(|f| {
-                    let mut pm = tiny_skia::Pixmap::new(r.0, r.1)?;
-                    for (d, s) in pm.data_mut().chunks_exact_mut(4).zip(f.chunks_exact(4)) {
-                        let a = s[3] as u32;
-                        d.copy_from_slice(&[(s[0] as u32 * a / 255) as u8, (s[1] as u32 * a / 255) as u8, (s[2] as u32 * a / 255) as u8, s[3]]);
-                    }
-                    Some(pm)
-                }).collect();
-                (!frames.is_empty()).then(|| Rc::new(Decoded { w: r.0, h: r.1, frames }))
-            });
+            if GEN.get() != gen {
+                return;
+            }
+            let d = r.map(|(w, h, frames)| Rc::new(Decoded { w, h, frames }));
             CACHE.with(|c| c.borrow_mut().insert(s, d));
         });
     });
@@ -305,7 +308,9 @@ fn src_of(b: &BoxFx) -> Option<&str> {
 /// every frame the editor is open (render hook): stickers showing at the playhead are handed to mpv
 pub fn overlay(e: &Editor, m: &crate::mpv::Mpv) {
     let g = e.geo;
-    let mut want: HashMap<usize, (String, i32, i32, u32, u32, Rc<Decoded>, usize, f64)> = HashMap::new();
+    // slot: key, x, y, width and height on the video, the cut, the picture, which frame, how solid
+    type Shown = (String, i32, i32, u32, u32, crate::ed_cam::Cut, Rc<Decoded>, usize, f64);
+    let mut want: HashMap<usize, Shown> = HashMap::new();
     let mut n = 0;
     for b in e.p.boxes.iter() {
         let Some(src) = src_of(b) else { continue };
@@ -313,20 +318,22 @@ pub fn overlay(e: &Editor, m: &crate::mpv::Mpv) {
             continue;
         }
         let Some(d) = get(src) else { continue };
-        let (x, y, w, h) = e.box_rect(b);
-        let (w, h) = (w.round().max(2.0) as u32, h.round().max(2.0) as u32);
         // keep it inside mpv's OSD
-        if w > 4096 || h > 4096 || g.ow < 2.0 {
+        if g.ow < 2.0 {
             continue;
         }
         let fi = if d.frames.len() > 1 { (((e.t - b.start) * GIF_FPS) as usize) % d.frames.len() } else { 0 };
         let op = b.opacity.clamp(0.0, 1.0);
         // the pixels only change with the picture, frame, size, opacity and the part cut off at the left / top;
         // moving it is just a new position for the same pixels (redrawing on every mouse move made dragging lag)
-        let (xi, yi) = (x.round() as i32, y.round() as i32);
-        let key = format!("{src}|{fi}|{w}x{h}|{op:.2}|{},{}", (-xi).max(0), (-yi).max(0));
-        want.insert(FIRST_ID + n, (key, xi, yi, w, h, d, fi, op));
-        n += 1;
+        // with the webcam on top of the 9:16 also in the finished picture beside the clip (ed_cam.rs)
+        for (xi, yi, w, h, cut) in e.places(e.box_rect(b)).into_iter().filter_map(|p| crate::ed_cam::cut(p, 4096)) {
+            let key = format!("{src}|{fi}|{w}x{h}|{op:.2}|{cut:?}");
+            if n < MAX_IDS {
+                want.insert(FIRST_ID + n, (key, xi, yi, w, h, cut, d.clone(), fi, op));
+                n += 1;
+            }
+        }
     }
     SHOWN.with(|s| {
         let mut s = s.borrow_mut();
@@ -335,22 +342,15 @@ pub fn overlay(e: &Editor, m: &crate::mpv::Mpv) {
             crate::edui::ov(m, &["overlay-remove", &id.to_string()]);
             s.remove(&id);
         }
-        for (id, (key, x, y, w, h, d, fi, op)) in want {
+        for (id, (key, x, y, w, h, (cx, cy, vw, vh), d, fi, op)) in want {
             if let Some(v) = s.get_mut(&id).filter(|v| v.0 == key) {
                 if v.1 != (x, y) {
-                    let (vw, vh) = (w - (-x).max(0) as u32, h - (-y).max(0) as u32);
                     let addr = v.2.as_ptr() as usize;
-                    crate::edui::ov(m, &["overlay-add", &id.to_string(), &x.max(0).to_string(), &y.max(0).to_string(), &format!("&{addr}"), "0", "bgra", &vw.to_string(), &vh.to_string(), &(vw * 4).to_string()]);
+                    crate::edui::ov(m, &["overlay-add", &id.to_string(), &(x + cx as i32).to_string(), &(y + cy as i32).to_string(), &format!("&{addr}"), "0", "bgra", &vw.to_string(), &vh.to_string(), &(vw * 4).to_string()]);
                     v.1 = (x, y);
                 }
                 continue;
             }
-            // mpv refuses a bitmap that starts outside the OSD: crop the part that sticks out on the left / top
-            let (cx, cy) = ((-x).max(0) as u32, (-y).max(0) as u32);
-            if cx >= w || cy >= h {
-                continue;
-            }
-            let (vw, vh) = (w - cx, h - cy);
             let Some(mut pm) = tiny_skia::Pixmap::new(vw, vh) else { continue };
             let tr = tiny_skia::Transform::from_scale(w as f32 / d.w as f32, h as f32 / d.h as f32).post_translate(-(cx as f32), -(cy as f32));
             let paint = tiny_skia::PixmapPaint { opacity: op as f32, quality: tiny_skia::FilterQuality::Bicubic, ..Default::default() };
@@ -361,11 +361,17 @@ pub fn overlay(e: &Editor, m: &crate::mpv::Mpv) {
                 p.swap(0, 2);
             }
             let addr = buf.as_ptr() as usize;
-            crate::edui::ov(m, &["overlay-add", &id.to_string(), &x.max(0).to_string(), &y.max(0).to_string(), &format!("&{addr}"), "0", "bgra", &vw.to_string(), &vh.to_string(), &(vw * 4).to_string()]);
+            crate::edui::ov(m, &["overlay-add", &id.to_string(), &(x + cx as i32).to_string(), &(y + cy as i32).to_string(), &format!("&{addr}"), "0", "bgra", &vw.to_string(), &vh.to_string(), &(vw * 4).to_string()]);
             // the old pixels may only go once mpv has the new ones
             s.insert(id, (key, (x, y), buf));
         }
     });
+}
+
+/// editor closed: the pictures themselves go too, a GIF is up to 200 MB of them (they stayed until Echo quit, 24 Dec 2026)
+pub fn forget() {
+    GEN.set(GEN.get() + 1);
+    CACHE.with(|c| c.borrow_mut().clear());
 }
 
 /// editor closed: sticker bitmaps off the video

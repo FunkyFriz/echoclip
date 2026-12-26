@@ -7,6 +7,7 @@ import { EdgeLight } from "edgelight.slint";
 export global Ch {
     in-out property <bool> open;
     in-out property <bool> yes;     // what's picked in the window; nothing is kept before "Done"
+    in-out property <int> take-keys;     // one more = the window gets the keyboard back (src/focus.rs, after a dialog over it)
     callback done(bool);
 }
 
@@ -75,7 +76,7 @@ export component ChoicePair inherits HorizontalLayout {
     spacing: 16px;
     VerticalLayout {
         width: (root.width - 16px) / 2;
-        Card { pic: @image-url("choice/off.jpg"); title: Tr.t("No nonsense"); text: Tr.t("Your clips and nothing else."); on: !root.yes; clicked => { root.pick(false); } }
+        Card { pic: @image-url("choice/off.jpg"); title: Tr.t("Without Community"); text: Tr.t("No nonsense, just your clips."); on: !root.yes; clicked => { root.pick(false); } }
     }
     VerticalLayout {
         width: (root.width - 16px) / 2;
@@ -86,9 +87,15 @@ export component ChoicePair inherits HorizontalLayout {
 export component ChoiceLayer inherits Rectangle {
     background: #000000b8;
     TouchArea { scroll-event(e) => { accept } }
+    // It comes by itself, so a key or a click meant for Home could answer it: nothing counts until nothing was pressed for a moment
+    property <bool> ready;
+    calm := Timer { interval: 900ms; running: !root.ready; triggered => { root.ready = true; } }
     FocusScope {
         init => { self.focus(); }
+        property <int> asked: Ch.take-keys;
+        changed asked => { self.focus(); }
         key-pressed(e) => {
+            if (!root.ready) { calm.restart(); return accept; }
             if (e.text == Key.Escape) { Ch.done(false); }
             if (e.text == Key.LeftArrow || e.text == Key.RightArrow) { Ch.yes = e.text == Key.RightArrow; }
             if (e.text == Key.Return) { Ch.done(Ch.yes); }
@@ -119,7 +126,7 @@ export component ChoiceLayer inherits Rectangle {
                 padding-bottom: 24px;
                 Text { text: Tr.t("Do you want Community in Echo?"); font-size: T.fs-h2; font-weight: 700 + T.fw; color: T.text; wrap: word-wrap; }
                 Rectangle { height: 6px; }
-                Text { text: Tr.t("Shows clips that other players posted for everyone in the sidebar on Home."); font-size: T.fs-m; color: T.muted; wrap: word-wrap; }
+                Text { text: Tr.t("Adds clips from other players to Home."); font-size: T.fs-m; color: T.muted; wrap: word-wrap; }
                 Rectangle { height: 18px; }
                 ChoicePair { yes: Ch.yes; pick(v) => { Ch.yes = v; } }
             }
@@ -138,4 +145,5 @@ export component ChoiceLayer inherits Rectangle {
             }
         }
     }
+    if !root.ready: TouchArea { }    // the same for clicks
 }

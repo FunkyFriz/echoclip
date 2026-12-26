@@ -122,6 +122,7 @@ fn the_separate_tracks_stay_in_the_export_and_a_muted_row_stays_silent() {
     let streams = String::from_utf8_lossy(&probe.stdout).to_string();
     assert_eq!(streams.lines().count(), 3, "the mix + 2 tracks: {streams}");
     assert!(streams.contains("Voice chat: Discord"), "the track names come along: {streams}");
+    assert_eq!(crate::trim_join::tests::shown_names(&out)[1..], ["Game", "Voice chat: Discord"], "what VLC shows");
     assert_eq!(crate::ed_tracks::sound_tracks(&out), Some(3));
     let len = length(&out);
     assert!(len > 8.2 && len < 9.3, "length {len}");
@@ -152,4 +153,177 @@ fn probe_swaps_size_for_a_rotated_video() {
     let (w, h, ..) = crate::edrender::probe(&ff(), &rot);
     assert_eq!((w, h), (180, 320), "shown upright");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// the mean colour (Y, U, V) of a part of a file's picture at `t` seconds
+fn colour(f: &Path, t: f64, (x, y, w, h): (u32, u32, u32, u32)) -> [f64; 3] {
+    let o = Command::new(ff()).args(["-hide_banner", "-ss", &format!("{t:.2}"), "-i"]).arg(f)
+        .args(["-frames:v", "1", "-vf", &format!("crop={w}:{h}:{x}:{y},signalstats,metadata=print"), "-f", "null", "-"]).output().unwrap();
+    let s = String::from_utf8_lossy(&o.stderr).to_string();
+    ["YAVG=", "UAVG=", "VAVG="].map(|k| s.lines().find_map(|l| l.split(k).nth(1)).and_then(|v| v.trim().parse().ok()).unwrap_or_else(|| panic!("{s}")))
+}
+
+/// 9:16 with the webcam on top: a red webcam at the bottom left of a grey clip comes out as the top part, edge to edge,
+/// with only the game below; a zoom doesn't move it, and a colour box on it stays on it
+#[test]
+fn the_webcam_comes_out_on_top_of_the_game() {
+    let dir = std::env::temp_dir().join(format!("echo-edcam-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let c = dir.join("clip.mp4");
+    // the webcam: 160 x 90 at 0, 270 of 640 x 360; the right half of the game is a bit brighter
+    let ok = Command::new(ff()).args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+        "color=c=0x606060:s=640x360:r=30:d=4,drawbox=x=320:y=0:w=320:h=360:color=0xA0A0A0:t=fill,drawbox=x=0:y=270:w=160:h=90:color=red:t=fill", "-c:v", "libx264"])
+        .arg(&c).status().is_ok_and(|s| s.success());
+    if !ok { return; } // no ffmpeg here
+    let mut e = Editor::new(c, "clip".into(), 4.0, 640, 360);
+    e.tracks = 0;
+    e.p.vertical = Some(0.5);
+    e.set_cam(crate::ed_cam::Cam { on: true, x: 0.0, y: 0.75, w: 0.25, h: 0.25 });
+    let red = |v: [f64; 3]| v[2] > 200.0;
+    let grey = |v: [f64; 3]| (v[1] - 128.0).abs() < 4.0 && (v[2] - 128.0).abs() < 4.0;
+    for (preset, w, h) in [("", 202, 360), ("tt", 1080, 1920), ("yt", 608, 1080)] {
+        let mut plan = e.export_plan(&ff(), preset).expect("plan");
+        plan.out = dir.join("out.mp4");
+        let out = crate::edrender::run_export(&plan, &|_| {}, &|l| eprintln!("{l}")).expect("export");
+        assert_eq!(crate::edrender::probe(&ff(), &out).0, w, "{preset}");
+        assert_eq!(crate::edrender::probe(&ff(), &out).1, h, "{preset}");
+        let top = (h as f64 * 0.3164) as u32;
+        assert!(red(colour(&out, 1.0, (0, 0, w, top / 2 * 2 - 4))), "{preset}: the webcam fills the top");
+        let low = colour(&out, 1.0, (0, top + 6, w, h - top - 6));
+        assert!(grey(low), "{preset}: only the game below, {low:?}");
+        // the frame's middle is the clip's middle: darker left, brighter right
+        assert!(colour(&out, 1.0, (w / 2 + 8, h / 2, w / 4, 40))[0] > colour(&out, 1.0, (w / 8, h / 2, w / 4, 40))[0] + 40.0);
+    }
+    // a zoom onto the bright right side, and a blue box over the webcam's left half
+    let bx = |v: serde_json::Value| crate::editor::BoxFx::from_json(&v);
+    e.p.boxes.push(bx(serde_json::json!({"kind": "zoom", "start": 0.0, "end": 4.0, "x": 0.8, "y": 0.5, "w": 0.4, "h": 0.4})));
+    e.p.boxes.push(bx(serde_json::json!({"kind": "color", "color": "#0000FF", "opacity": 1.0, "start": 0.0, "end": 4.0, "x": 0.0625, "y": 0.875, "w": 0.125, "h": 0.25})));
+    let out = export(&e, &dir);
+    assert!(colour(&out, 2.0, (0, 0, 96, 100))[1] > 200.0, "the box is on the webcam");
+    assert!(red(colour(&out, 2.0, (106, 0, 96, 100))), "the webcam isn't zoomed");
+    assert!(colour(&out, 2.0, (4, 200, 60, 60))[0] > 140.0, "the game is: its bright side fills the frame");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// a test video in one colour
+fn plain(dir: &Path, name: &str, col: &str, size: &str, fps: u32, dur: u32, sound: bool) -> Option<PathBuf> {
+    let c = dir.join(name);
+    let mut cmd = Command::new(ff());
+    cmd.args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", &format!("color=c={col}:s={size}:r={fps}:d={dur}")]);
+    if sound { cmd.args(["-f", "lavfi", "-i", &format!("sine=f=500:d={dur}:r=44100"), "-c:a", "aac"]); }
+    cmd.args(["-c:v", "libx264", "-pix_fmt", "yuv420p"]).arg(&c).status().is_ok_and(|s| s.success()).then_some(c)
+}
+
+/// Quick montage: clips of another size, shape, frame rate and without sound become one video in the first clip's size,
+/// six seconds each with a fade between
+#[test]
+fn a_montage_of_different_clips_exports() {
+    let dir = std::env::temp_dir().join(format!("echo-edmont-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let made = (plain(&dir, "a.mp4", "red", "640x360", 30, 12, true), plain(&dir, "b.mp4", "green", "360x640", 60, 9, false), plain(&dir, "c.mp4", "blue", "320x320", 24, 4, true));
+    let (Some(a), Some(b), Some(c)) = made else { return }; // no ffmpeg here
+    let want = vec![(a.clone(), vec![(3.0, "kill".to_string())]), (b, vec![]), (c, vec![]), (dir.join("gone.mp4"), vec![])];
+    let pieces = crate::ed_montage::read(&ff(), want);
+    assert_eq!(pieces.len(), 3, "a file that can't be read is left out");
+    let mut e = Editor::new(a, "a".into(), 12.0, 640, 360);
+    e.src_fps = 30;
+    assert_eq!(crate::ed_montage::fill(&mut e, &pieces), 3);
+    assert!((e.total() - 16.0).abs() < 0.2, "{}", e.total());
+    let out = export(&e, &dir);
+    assert!((length(&out) - 16.0).abs() < 0.3, "{}", length(&out));
+    let p = crate::edrender::probe(&ff(), &out);
+    assert_eq!((p.0, p.1, p.2), (640, 360, true));
+    let mid = (300, 160, 40, 40);
+    let is = |t: f64| { let v = colour(&out, t, mid); if v[2] > 220.0 { "red" } else if v[1] > 220.0 { "blue" } else if v[1] < 115.0 && v[2] < 100.0 { "green" } else { "mixed" } };
+    for (t, want) in [(3.0, "red"), (5.9, "red"), (6.2, "mixed"), (6.6, "green"), (11.8, "green"), (12.6, "blue"), (15.6, "blue")] {
+        assert_eq!(is(t), want, "{t} s: {:?}", colour(&out, t, mid));
+    }
+    // upright and square clips stand in the middle with black beside them
+    assert!(colour(&out, 9.0, (10, 100, 60, 60))[0] < 20.0 && colour(&out, 14.0, (10, 100, 60, 60))[0] < 20.0);
+    assert!(loud(&out, 0, 1.0, 3.0) > -30.0 && loud(&out, 0, 7.0, 4.0) < -60.0 && loud(&out, 0, 13.0, 2.0) > -30.0, "sound where the clip has some");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// a piece with its own place for the 9:16 frame: the export shows that part, and glides there over the fade
+#[test]
+fn a_piece_shows_its_own_part_of_the_picture() {
+    let dir = std::env::temp_dir().join(format!("echo-edplace-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let c = dir.join("clip.mp4");
+    // the picture gets brighter from left to right: how bright the export is says where the frame stood
+    let ok = Command::new(ff()).args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "nullsrc=s=640x360:r=30:d=12,geq=lum='30+X*180/640':cb=128:cr=128", "-c:v", "libx264", "-qp", "8"])
+        .arg(&c).status().is_ok_and(|s| s.success());
+    if !ok { return; } // no ffmpeg here
+    let mut e = Editor::new(c, "clip".into(), 12.0, 640, 360);
+    e.tracks = 0;
+    e.p.vertical = Some(0.5);
+    let mut b = e.p.segs[0].clone();
+    (e.p.segs[0].start, e.p.segs[0].end) = (0.0, 4.0);
+    (b.start, b.end, b.at) = (4.0, 8.0, 4.0);
+    b.extra = serde_json::json!({"vx": 0.7, "tr": "fade", "td": 1.0}).as_object().cloned().unwrap();
+    let mut d = e.p.segs[0].clone();
+    (d.start, d.end, d.at) = (8.0, 12.0, 8.0);
+    e.p.segs.extend([b, d]);
+    let bright = |x: f64| 30.0 + x * 180.0;
+    for cam in [false, true] {
+        if cam { e.set_cam(crate::ed_cam::Cam { on: true, x: 0.0, y: 0.0, w: 0.25, h: 0.25 }); }
+        let out = export(&e, &dir);
+        for (t, x) in [(2.0, 0.5), (4.5, 0.6), (6.0, 0.7), (7.9, 0.7), (8.1, 0.5), (11.0, 0.5)] {
+            let got = colour(&out, t, (20, 140, 160, 200))[0];
+            // the middle 160 of the 202 pixels, so the same middle as the frame
+            assert!((got - bright(x)).abs() < 5.0, "webcam {cam}, {t} s: {got}, want {}", bright(x));
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 23 Dec 2026: Windows starts no command longer than 32,767 characters, so an edit with many cuts never exported there
+#[test]
+fn an_edit_with_very_many_cuts_exports() {
+    let dir = std::env::temp_dir().join(format!("echo-edmany-{}", std::process::id()));
+    let Some(c) = clip(&dir) else { return };
+    let mut e = Editor::new(c.clone(), "clip".into(), 20.0, 64, 64);
+    let one = e.p.segs[0].clone();
+    e.p.segs = (0..190).map(|i| {
+        let mut s = one.clone();
+        (s.start, s.end, s.at) = (i as f64 * 0.1, i as f64 * 0.1 + 0.1, i as f64 * 0.1);
+        s
+    }).collect();
+    let mut plan = e.export_plan(&ff(), "").expect("plan");
+    plan.out = dir.join("many.mp4");
+    assert!(plan.graph_plain.0.len() > 16_000, "{}", plan.graph_plain.0.len());
+    let out = crate::edrender::run_export(&plan, &|_| {}, &|l| eprintln!("{l}")).expect("export");
+    assert!((length(&out) - 19.0).abs() < 0.3, "{}", length(&out));
+    assert!(!plan.out.with_extension("graph.tmp").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// a video from another program can have an odd size; H.264 can't
+#[test]
+fn an_odd_size_exports() {
+    let dir = std::env::temp_dir().join(format!("echo-edodd-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let c = dir.join("odd.mp4");
+    let made = Command::new(ff()).args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=641x361:r=30:d=2,format=yuv444p", "-f", "lavfi", "-i", "sine=d=2:r=48000", "-c:v", "libx264", "-preset", "ultrafast"]).arg(&c).status().is_ok_and(|s| s.success());
+    if !made {
+        return;
+    }
+    let e = Editor::new(c, "odd".into(), 2.0, 641, 361);
+    let out = export(&e, &dir);
+    let o = Command::new("ffprobe").args(["-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0"]).arg(&out).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&o.stdout).trim(), "640,360");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn cutting_a_freeze_frame_keeps_one_transition() {
+    let mut e = Editor::new("/nowhere/clip.mp4".into(), "clip".into(), 20.0, 64, 64);
+    e.t = 4.0;
+    e.freeze_frame().unwrap();
+    let i = e.p.segs.iter().position(|s| s.freeze()).unwrap();
+    e.p.segs[i].extra.insert("tr".into(), serde_json::json!({ "type": "black" }));
+    e.t = e.p.segs[i].at + 1.0;
+    e.split().unwrap();
+    let tr: Vec<bool> = e.p.segs.iter().filter(|s| s.freeze()).map(|s| s.extra.contains_key("tr")).collect();
+    assert_eq!(tr, [true, false], "a second dip to black came in the middle of the picture");
 }

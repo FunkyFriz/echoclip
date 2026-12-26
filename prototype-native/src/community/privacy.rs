@@ -56,16 +56,62 @@ pub fn read(v: &Value) -> Got {
 pub const WHO: [(&str, &str); 3] = [("all", "Everyone"), ("follow", "People I follow"), ("off", "Nobody")];
 
 /// Settings > Cloud > Share links: what the card of a link shows above the clip in Discord
-pub const CARD: [(&str, &str); 2] = [("banner", "My banner"), ("colours", "My colours")];
+pub const CARD: [(&str, &str); 3] = [("banner", "My banner"), ("colours", "My colours"), ("basic", "Basic")];
 /// the account's choice; None = signed out, no profile, or a server that doesn't make such cards (then there's no row)
 pub fn card(g: &Got) -> Option<String> {
     let Got::Mine(m) = g else { return None };
     m.set["card"].as_str().filter(|v| CARD.iter().any(|c| c.0 == *v)).map(String::from)
 }
 
+/// the parts of that card (cloud/src/linkcard.js), each with its switch
+pub const PARTS: [(&str, &str); 6] = [("who", "Name and picture"), ("game", "Game"), ("time", "Length and fps"), ("about", "Description"), ("follow", "Follow button"), ("echo", "Get Echo button")];
+/// what a choice does, in one line under it
+pub fn said(card: &str) -> &'static str {
+    match card {
+        "banner" => "Your profile's banner above the clip. If you haven't uploaded one (Echo Premium), Echo makes it from your picture, name and colours.",
+        "colours" => "Your colour as the stripe on the left, without a banner.",
+        _ => "Only the title, your description and the clip, with your colour as the stripe on the left.",
+    }
+}
+/// what Settings draws the card with
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Card {
+    /// (key, label, "1" = on)
+    pub parts: Vec<(String, String, String)>,
+    pub name: String,
+    pub tint: String,
+    /// the very picture Discord gets on top: my banner, or the one the server draws with my name on it
+    pub strip: String,
+    /// my picture, or the one the card has for people without
+    pub face: String,
+    /// my name and picture stand under the strip, not on it
+    pub under: bool,
+}
+/// None = the server doesn't know the switches
+pub fn card_parts() -> Option<Card> {
+    let Got::Mine(m) = got() else { return None };
+    let (p, mine) = (m.set["parts"].as_object()?, &m.set["mine"]);
+    let on = |k: &str| p.get(k).is_none_or(|v| v != false);
+    let own = |k: &str| mine[k].as_str().filter(|s| s.starts_with('/')).unwrap_or("").to_string();
+    let named = mine["named"] == true;
+    Some(Card {
+        parts: PARTS.iter().map(|(k, l)| (format!("co_part_{k}"), l.to_string(), if on(k) { "1" } else { "" }.to_string())).collect(),
+        name: mine["name"].as_str().or(m.set["handle"].as_str()).unwrap_or("").chars().take(40).collect(),
+        // the violet the card has until a colour is picked
+        tint: mine["main"].as_str().filter(|c| *c != "#7c5cff").unwrap_or("#6a4cf5").to_string(),
+        face: Some(own("face")).filter(|f| !f.is_empty()).unwrap_or_else(|| "/echo-card.png".into()),
+        strip: own(if named && !on("who") { "bare" } else { "strip" }),
+        under: !named && !own("strip").is_empty(),
+    })
+}
+
 /// what a changed row sends; None = not one of these rows. Switches come as "true" / "false"
 pub fn body(key: &str, v: &str) -> Option<Value> {
     let k = key.strip_prefix("co_")?;
+    if let (Some(part), Got::Mine(m)) = (k.strip_prefix("part_").filter(|p| PARTS.iter().any(|x| x.0 == *p)), got()) {
+        // only this one: the list here can be older than what was changed on the website
+        return m.set["parts"].is_object().then(|| json!({ "parts": { part: v == "true" } }));
+    }
     match k {
         "listed" | "counts" | "follows" => Some(json!({ k: v == "true" })),
         "card" if CARD.iter().any(|c| c.0 == v) => Some(json!({ k: v })),
@@ -77,7 +123,10 @@ pub fn body(key: &str, v: &str) -> Option<Value> {
 /// the change shows at once; the server's answer comes over it
 pub fn put(m: &mut Mine, b: &Value) {
     for (k, v) in b.as_object().into_iter().flatten() {
-        m.set[k] = v.clone();
+        match v.as_object() {
+            Some(some) => some.iter().for_each(|(p, on)| m.set[k][p] = on.clone()),
+            None => m.set[k] = v.clone(),
+        }
     }
 }
 
@@ -143,7 +192,44 @@ mod tests {
         assert_eq!(card(&read(&v)).as_deref(), Some("colours"));
         v["profile"]["card"] = json!("something newer");
         assert_eq!(card(&read(&v)), None);
+        assert!(body("co_card", "basic").is_some());
         assert_eq!((body("co_card", "banner"), body("co_card", "x")), (Some(json!({ "card": "banner" })), None));
+    }
+
+    #[test]
+    fn a_part_of_the_card_keeps_the_others() {
+        assert_eq!((card_parts(), body("co_part_game", "false")), (None, None));
+        let mut v = answer();
+        v["profile"]["parts"] = json!({ "who": true, "game": true, "time": false, "about": true, "follow": true, "echo": true });
+        v["profile"]["mine"] = json!({ "name": "Nova", "main": "#e0457b" });
+        keep(read(&v));
+        let c = card_parts().unwrap();
+        assert_eq!((c.strip.as_str(), c.under), ("", false), "a server without the pictures: Echo's own drawing");
+        assert_eq!((c.parts.len(), c.parts[2].0.as_str(), c.parts[2].2.as_str(), c.parts[0].2.as_str()), (6, "co_part_time", "", "1"));
+        assert_eq!((c.name.as_str(), c.tint.as_str(), c.face.as_str()), ("Nova", "#e0457b", "/echo-card.png"));
+        // every picture of the card is an address Echo really loads
+        let loads = |p: &str| crate::pagelook::path(&json!(p)).is_some();
+        assert!(loads(&c.face) && !loads("/echo-card.png/x") && !loads("https://example.com/a.png"));
+        let b = body("co_part_game", "false").unwrap();
+        assert_eq!(b, json!({ "parts": { "game": false } }), "an older list here doesn't undo what the website changed");
+        let Got::Mine(mut m) = got() else { panic!() };
+        put(&mut m, &b);
+        assert_eq!((&m.set["parts"]["game"], &m.set["parts"]["time"], &m.set["parts"]["who"]), (&json!(false), &json!(false), &json!(true)));
+        v["profile"]["mine"]["strip"] = json!("/u/nova/strip.webp?v=1");
+        keep(read(&v));
+        let c = card_parts().unwrap();
+        assert_eq!((c.strip.as_str(), c.under), ("/u/nova/strip.webp?v=1", true));
+        // the one with the name on it, and the one without once the name is switched off
+        v["profile"]["mine"] = json!({ "strip": "/u/nova/card.png?v=a", "named": true, "bare": "/glow/e0457b.png" });
+        keep(read(&v));
+        let c = card_parts().unwrap();
+        assert_eq!((c.strip.as_str(), c.under), ("/u/nova/card.png?v=a", false));
+        v["profile"]["parts"]["who"] = json!(false);
+        keep(read(&v));
+        let c = card_parts().unwrap();
+        assert!(c.strip == "/glow/e0457b.png" && loads(&c.strip));
+        assert_eq!(body("co_part_x", "true"), None);
+        keep(Got::Nothing);
     }
 
     #[test]

@@ -2,8 +2,10 @@
 // anything a person typed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanTheme, nameLook, presetsNow, themeOf, themeColumns, themeCss, DEFAULT, PRESETS, SCHEMA } from "../src/theme.js";
+import { readFileSync } from "node:fs";
+import { cleanTheme, columnFill, nameLook, pageColours, seasonInk, presetsNow, themeOf, themeColumns, themeCss, DEFAULT, PRESETS, SCHEMA } from "../src/theme.js";
 import { appLook, frameOf } from "../src/applook.js";
+import { SIZES } from "../src/parts.js";
 
 const d = { color: "#7c5cff", color2: "", ink: "#fff", inkOf: () => "#000", pro: true, banner: false, bg: false };
 
@@ -80,7 +82,8 @@ test("every preset is a clean theme and its CSS only has checked values", () => 
   for (const [k, p] of Object.entries(PRESETS)) {
     const t = cleanTheme(p.t);
     assert.deepEqual(cleanTheme(t), t, k);
-    const css = themeCss(t, d);
+    // the Frost frame's own drawing is the one address allowed in there
+    const css = themeCss(t, d).replace(/url\("data:image\/svg\+xml,[\w%.()-]+"\)/, "");
     assert.doesNotMatch(css, /url\(|expression|<|javascript/i, k);
   }
 });
@@ -164,4 +167,54 @@ test("the small things take the buttons' colour, else the boxes' edge, and never
   assert.equal(of({ btn: { bg: "#c81e2e" }, box: { border: "#00ff88" } }), "#c81e2e");
   assert.equal(of({ box: { border: "#00ff88" } }), "#00ff88");
   assert.equal(of({ btn: { bg: "#101010" } }), "", "falls back to the page's colour");
+});
+
+test("the column's blur is never higher than the window, and only over a background picture", () => {
+  const t = cleanTheme({ col: { panel: "#120709", alpha: 60, glass: 6 } });
+  const css = themeCss(t, { ...d, bg: true });
+  assert.doesNotMatch(/main\.xp:before\{[^}]*\}/.exec(css)[0], /backdrop-filter/, "the column is as high as the page");
+  assert.match(css, /\.glass i\{[^}]*height:min\(100vh,100%\)[^}]*backdrop-filter:blur\(6px\)/);
+  assert.doesNotMatch(themeCss(t, { ...d, bg: false }), /backdrop-filter:blur\(6px\)/);
+});
+
+test("the page column shows on a plain page: its own colour is never the page's", () => {
+  const light = (h) => [1, 3, 5].reduce((n, i) => n + parseInt(h.slice(i, i + 2), 16), 0);
+  for (const bg of ["", "#050a14", "#17120e"]) {
+    const t = cleanTheme({ page: { bg }, col: { alpha: 100 } }), c = columnFill(t, false);
+    assert.ok(light(c) - light(bg || "#0a0a0a") >= 45, `${bg}: ${c}`);
+    assert.ok(themeCss(t, { ...d, bg: false }).includes(c));
+  }
+  assert.equal(columnFill(cleanTheme({ col: { alpha: 60 } }), true), "#0c0c0f", "dark over a picture");
+  assert.equal(columnFill(cleanTheme({ col: { alpha: 60, panel: "#120709" } }), false), "#120709", "a picked colour stays");
+});
+
+test("the preview on Customise is as wide as the widest page column", () => {
+  const css = readFileSync(new URL("../site/sub.css", import.meta.url), "utf8");
+  assert.equal(Number(/\.cz-pvw iframe \{[^}]*width: (\d+)px/.exec(css)[1]), SIZES.width.wide);
+});
+
+test("the badges' dark backing takes no room: they stay where they are without it", () => {
+  const r = /\.bds\{([^}]*)\}/.exec(themeCss(cleanTheme({ badges: { chip: true } }), d))[1], px = (k) => Number(new RegExp(`(?:^|;)${k}:(-?\\d+)px`).exec(r)[1]);
+  assert.equal(px("padding") + px("border") + px("margin"), 0);
+});
+
+test("a page's two colours are its look's, else the profile's own", () => {
+  const of = (theme, x = {}, pro = true) => pageColours({ color: "#2fa8e0", theme: JSON.stringify(theme), ...x }, pro);
+  assert.deepEqual(of(PRESETS.darkred.t), { main: "#9e1622", second: "#3a0a10" }, "the red look on a blue profile is red");
+  assert.deepEqual(of({}), { main: "#2fa8e0", second: "" });
+  assert.deepEqual(of({}, { color2: "#f0192e" }), { main: "#2fa8e0", second: "#f0192e" });
+  assert.deepEqual(of({}, { color2: "#f0192e" }, false), { main: "#2fa8e0", second: "" }, "the second colour is part of Premium");
+  assert.deepEqual(of({ btn: { bg: "#c81e2e" } }), { main: "#c81e2e", second: "" }, "only the buttons were coloured");
+  assert.equal(of({ head: { c1: "#0a0a0a" } }).main, "#2fa8e0", "one too dark to see is passed over");
+  assert.deepEqual(pageColours({ color: "red;}", theme: "{broken" }, true), { main: "#7c5cff", second: "" });
+});
+
+test("the Frost frame has its own colours until some are picked, and an Echo without it draws a ring in them", () => {
+  const t = cleanTheme({ av: { frame: "frost" } }), css = themeCss(t, d);
+  assert.ok(css.includes("#d4f1ff") && css.includes("dashes") && css.includes("data:image/svg+xml,"));
+  assert.deepEqual([seasonInk(t.av).c1, t.av.c1], ["#d4f1ff", ""], "what's saved stays empty: another frame has the page's colour again");
+  assert.equal(seasonInk({ frame: "frost", c1: "#ff0000", c2: "" }).c1, "#ff0000");
+  assert.equal(seasonInk({ frame: "ring", c1: "", c2: "" }).c1, "");
+  assert.deepEqual([frameOf(t.av, "#7c5cff", "", true).kind, frameOf(t.av, "#7c5cff", "", true).stops[0]], ["frost", "#d4f1ff"]);
+  assert.ok(!themeCss(t, { ...d, pro: false }).includes("svg"), "with Echo Premium only");
 });

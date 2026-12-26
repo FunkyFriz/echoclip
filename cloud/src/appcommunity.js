@@ -7,15 +7,20 @@
 //   GET /app/community/find      ?q= games, people, clips
 //   GET /app/clip                ?id= one public clip with the clips next to it (its comments: GET /s/<id>/talk)
 //   GET /app/community/me        signed in: me, the people I follow and their clips, who else there is, what's new for me
+import { pageGame } from "./onegame.js";
 import { clipSides } from "./feed.js";
-import { WHO, gameIconOf, LIVE, activeWeek, find, following, gameSize, gamesAll, list, talked, weekSize } from "./social.js";
-import { busiest, isGame, onePerPerson, spread } from "./ranks.js";
+import { WHO, gameIconOf, LIVE, find, following, gameSize, gamesAll, list, talked, weekSize } from "./social.js";
+import { busiest, isGame, spread } from "./ranks.js";
+import { inviteForApp } from "./invites.js";
+import { monthOf } from "./happened.js";
+import { frontClips, frontPeople } from "./frontclips.js";
 import { nameInk } from "./theme.js";
 import { smallFrame } from "./applook.js";
 import { forgetLooks, lookFree } from "./badges.js";
 import { titleOf } from "./cliptext.js";
 import { dbKey } from "./dbretry.js";
 import { extras, keepFor } from "./extras.js";
+import { noteCommunity, noteSignedIn } from "./comuse.js";
 
 const DAY = 86400, PAGE = 24, now = () => Math.floor(Date.now() / 1000);
 const all = async (env, sql, ...v) => ((await env.DB.prepare(sql).bind(...v).all()).results) || [];
@@ -48,30 +53,31 @@ async function lastWord(env, id) {
   return c ? { by: c.name || c.handle, text: c.text } : null;
 }
 const talkOf = async (env, game) => Promise.all((await talked(env, { game, limit: 4 })).map(async (r) => ({ clip: cardOf(r), said: r.said, last: r.last, word: await lastWord(env, r.id) })));
-const whoOf = async (env, game) => (await activeWeek(env, { game })).map((p) => ({ ...personOf(p), n: p.n, likes: p.likes || 0 }));
+// who = this week's people, as every Echo knows it; lately = the people of the last months, next to them when the week has too few
+const whoOf = async (env, game) => {
+  const r = await frontPeople(env, game), list = (l) => l.map((p) => ({ ...personOf(p), n: p.n, likes: p.likes || 0 }));
+  return r.week ? { who: list(r.people) } : { who: list(r.now), lately: list(r.people) };
+};
 
 /// Echo asks people once whether they want Community (its setup, or later on Home); a switch on the admin page stops the question
 export const mayAsk = (flags) => !flags.includes("community") && !flags.includes("off:community_ask");
 
 async function front(env) {
-  const t = now();
-  const [week, fresh, size, games, talk, who] = await Promise.all([list(env, { sort: "week", limit: 60 }), list(env, { sort: "new", limit: 30 }), weekSize(env), gamesOfWeek(env), talkOf(env, ""), whoOf(env, "")]);
-  // this week's best; in a quiet week the newest clips stand there instead, without places
-  const best = onePerPerson(week), ranked = week.length > 2, seen = new Set(), pool = [...best, ...fresh].filter((x) => !seen.has(x.id) && seen.add(x.id)), top = pool.slice(0, 3);
-  const rest = spread(pool.slice(3).sort((a, b) => b.public_at - a.public_at)).slice(0, 12);
-  return { v: 1, week: { n: size?.n || 0, people: size?.people || 0 }, ready: true, ranked,
-    best: top.map(cardOf), fresh: rest.map(cardOf), at: fresh.map((s) => s.public_at), games: games.map(gameOf), talk, who };
+  const [clips, size, games, talk, who] = await Promise.all([frontClips(env), weekSize(env), gamesOfWeek(env), talkOf(env, ""), whoOf(env, "")]);
+  // ranked = the week's three with places, for an Echo that doesn't know `best_of` yet
+  return { v: 1, week: { n: size?.n || 0, people: size?.people || 0 }, ready: true, ranked: clips.ranked && clips.span === "week", best_of: clips.span,
+    best: clips.best.map(cardOf), fresh: clips.rest.map(cardOf), at: clips.newest.map((s) => s.public_at), games: games.map(gameOf), talk, ...who };
 }
 
 async function clips(env, q) {
-  const what = ["new", "month", "top", "game"].find((x) => x === q.get("list")) || "new", game = String(q.get("game") || "").slice(0, 60), page = Math.max(1, Math.min(200, parseInt(q.get("p"), 10) || 1));
+  const what = ["new", "month", "top", "game"].find((x) => x === q.get("list")) || "new", game = await pageGame(env, String(q.get("game") || "").slice(0, 60)), page = Math.max(1, Math.min(200, parseInt(q.get("p"), 10) || 1));
   const sort = what === "game" ? (q.get("sort") === "new" ? "new" : "top") : what;
   if (what === "game" && !game) return { clips: [], more: false };
   const rows = await list(env, { sort, game: what === "game" ? game : "", page }), page1 = rows.slice(0, PAGE);
   const out = { clips: (sort === "new" && what === "new" ? spread(page1) : page1).map(cardOf), more: rows.length > PAGE };
   if (what !== "game" || page > 1) return out;
   const [size, talk, who, icon] = await Promise.all([gameSize(env, game), talkOf(env, game), whoOf(env, game), gameIconOf(env, game)]);
-  return { ...out, game: { name: game, n: size?.n || 0, people: size?.people || 0, icon: icon ? `/g/${icon}.png` : "", pic: rows[0]?.thumb ? `/s/${rows[0].id}.jpg` : "" }, talk, who };
+  return { ...out, game: { name: game, n: size?.n || 0, people: size?.people || 0, icon: icon ? `/g/${icon}.png` : "", pic: rows[0]?.thumb ? `/s/${rows[0].id}.jpg` : "" }, talk, ...who };
 }
 
 /// one clip for Echo's own page of it. The clip has to be read; the rest comes empty when it can't be, which is a value
@@ -90,7 +96,7 @@ async function oneClip(env, id, L, extra) {
 
 // ----- signed in -----
 /// what happened on somebody's clips and wall in the last 30 days: comments with their words, likes and followers as numbers only
-export async function activity(env, me) {
+export async function activity(env, me, most = 50) {
   const t = now(), from = t - 30 * DAY, fine = "NOT EXISTS (SELECT 1 FROM suspended u WHERE u.user_id = c.user_id AND (u.until IS NULL OR u.until = 0 OR u.until > ?)) AND c.user_id NOT IN (SELECT blocked FROM blocks WHERE user_id = ?)";
   const [said, likes, fans] = await Promise.all([
     all(env, `SELECT c.id, c.text, c.at, c.share_id AS place, c.parent, ${WHO}, s.title, s.key, s.user_id AS owner, s.thumb, o.user_id AS asked
@@ -104,22 +110,23 @@ export async function activity(env, me) {
     ...said.map((c) => ({ k: c.asked === me && c.owner !== me ? "answer" : c.key ? "comment" : "wall", at: c.at, by: personOf(c), text: c.text, clip: c.key ? c.place : "", ...clipOf(c) })),
     ...likes.map((l) => ({ k: "likes", at: l.at, n: l.n, clip: l.id, ...clipOf(l) })),
     ...(fans?.n ? [{ k: "fans", at: fans.at, n: fans.n }] : []),
-  ].sort((a, b) => b.at - a.at).slice(0, 50);
+  ].sort((a, b) => b.at - a.at).slice(0, most);
 }
 
-async function mine(env, user) {
+async function mine(env, user, extra) {
   const t = now();
   free = await lookFree(env);
   const [p, feed, people, blocked, news, posted] = await Promise.all([
     env.DB.prepare(`SELECT ${WHO} FROM profiles p WHERE p.user_id = ?`).bind(user.id).first(), following(env, user.id),
     all(env, `SELECT ${WHO} FROM follows f JOIN profiles p ON p.user_id = f.followee WHERE f.follower = ? ORDER BY f.created DESC LIMIT 500`, user.id),
-    all(env, "SELECT p.handle FROM blocks b JOIN profiles p ON p.user_id = b.blocked WHERE b.user_id = ? LIMIT 500", user.id), activity(env, user.id),
+    all(env, "SELECT p.handle FROM blocks b JOIN profiles p ON p.user_id = b.blocked WHERE b.user_id = ? LIMIT 500", user.id), activity(env, user.id, 200),
     all(env, "SELECT id FROM shares WHERE user_id = ? AND public = 1 AND (expires = 0 OR expires IS NULL OR expires > ?) ORDER BY public_at DESC LIMIT 500", user.id, t)]);
+  const month = await extra("activity", () => monthOf(env, user.id, news, { all, personOf, cardOf, now }), null);
   // people to follow: whoever posted lately and wants to be found, with the games they clip
   const more = await all(env, `SELECT ${WHO}, COUNT(*) AS n, GROUP_CONCAT(DISTINCT s.game) AS games FROM shares s JOIN profiles p ON p.user_id = s.user_id
     WHERE ${LIVE} AND p.listed = 1 AND p.user_id != ? AND p.user_id NOT IN (SELECT followee FROM follows WHERE follower = ?) AND p.user_id NOT IN (SELECT blocked FROM blocks WHERE user_id = ?)
     AND NOT EXISTS (SELECT 1 FROM suspended u WHERE u.user_id = p.user_id AND (u.until IS NULL OR u.until = 0 OR u.until > ?)) GROUP BY p.user_id ORDER BY MAX(s.public_at) DESC LIMIT 12`, t, user.id, user.id, user.id, t);
-  return { me: p ? personOf(p) : null, age: !!user.age_at, feed: feed.map(cardOf), follows: people.map(personOf), more: more.map((x) => ({ ...personOf(x), n: x.n, games: String(x.games || "").split(",").filter(Boolean).slice(0, 3) })), blocked: blocked.map((b) => b.handle), news, posted: posted.map((s) => s.id) };
+  return { me: p ? personOf(p) : null, age: !!user.age_at, feed: feed.map(cardOf), follows: people.map(personOf), more: more.map((x) => ({ ...personOf(x), n: x.n, games: String(x.games || "").split(",").filter(Boolean).slice(0, 3) })), blocked: blocked.map((b) => b.handle), news: news.slice(0, 50), month, posted: posted.map((s) => s.id) };
 }
 
 /// kept a minute per copy of the server: every Echo with a Community page open asks for the same thing
@@ -136,32 +143,40 @@ async function once(env, key, make) {
   return v;
 }
 
-/// L = { json, fail, allow, netOf, badgesFor(env, profile): its badges and dates }
+/// L = { json, fail, allow, netOf, sha256, badgesFor(env, profile): its badges and dates }
 export const appCommunityRoutes = (L) => {
-  const open = (work) => async (req, env, url) => {
+  // counts = what a call says about the use of Community (comuse.js)
+  const open = (work, counts) => async (req, env, url, ctx) => {
     if (!(await L.allow(env, `appcomm:${L.netOf(req)}`, 900, 3600))) return L.fail("Slow down a little - try again in a while", 429);
     free = await lookFree(env);
     const extra = extras("Community in Echo"), v = await work(env, url.searchParams, extra);
     if (!v) return L.fail("This clip isn't public (anymore)", 404);
     const r = L.json(v);
     r.headers.set("cache-control", keepFor(extra, "public, max-age=60"));
+    if (ctx && counts(req)) ctx.waitUntil(noteCommunity(env, req, counts(req), L));
     return r;
   };
   return {
-    "GET /app/community": open((env) => once(env, "front", () => front(env))),
-    "GET /app/community/clips": open((env, q) => clips(env, q)),
+    "GET /app/community": open((env) => once(env, "front", () => front(env)), (req) => (new URL(req.url).searchParams.get("open") === "1" ? "opened" : "open")),   // open=1: a page of it is up
+    "GET /app/community/clips": open((env, q) => clips(env, q), () => "used"),
     "GET /app/community/find": open(async (env, q) => {
       const r = await find(env, q.get("q"), { people: 12, clips: 24, games: 8 });
       return { q: r.q, games: r.games.filter((g) => g.icon || g.n > 1).map((g) => gameOf({ ...g, people: 0 })), people: r.people.map((p) => ({ ...personOf(p), n: p.n })), clips: r.clips.map(cardOf) };
-    }),
-    "GET /app/clip": open((env, q, extra) => (/^[a-z0-9]{6,20}$/.test(q.get("id") || "") ? oneClip(env, q.get("id"), L, extra) : null)),
+    }, () => "used"),
+    "GET /app/clip": open((env, q, extra) => (/^[a-z0-9]{6,20}$/.test(q.get("id") || "") ? oneClip(env, q.get("id"), L, extra) : null),
+      // the player asks without a sign-in; with one it is the window for changing my own clip, there with Community off too
+      (req) => (req.headers.get("authorization") ? "" : "used")),
   };
 };
 export const appCommunitySigned = (L) => ({
-  "GET /app/community/me": async (req, env, url, user) => {
+  "GET /app/community/me": async (req, env, url, user, ctx) => {
     if (!(await L.allow(env, `appme:${user.id}`, 300, 3600))) return L.fail("Slow down a little - try again in a while", 429);
-    const r = L.json(await mine(env, user));
+    // the moderation team also gets its role and how many things are reported
+    const [me, mod, inv] = await Promise.all([mine(env, user, extras("my part of Community")), L.modFrom(req, env), inviteForApp(env, user)]);
+    const open = mod ? await env.DB.prepare("SELECT COUNT(DISTINCT kind || target) AS n FROM reports WHERE status = 'open'").first() : null;
+    const r = L.json({ ...me, ...inv, ...(mod ? { mod: { level: mod.level || "mod", open: (open && open.n) || 0 } } : {}) });
     r.headers.set("cache-control", "no-store");
+    if (ctx) ctx.waitUntil(noteSignedIn(env, req, user.id, L));
     return r;
   },
 });

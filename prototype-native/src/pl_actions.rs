@@ -1,5 +1,5 @@
-//! the player's buttons that used to be look-only (Echo's recorder.rs frame_png / set_thumb / audio_file /
-//! make_gif + Replace). Everything runs ffmpeg on a worker thread; the result comes back as a toast.
+//! the player's buttons that used to be look-only (Echo's recorder.rs frame_png / set_thumb /
+//! make_gif, the sound as MP3 / WAV, Replace). Everything runs ffmpeg on a worker thread; the result comes back as a toast.
 use crate::{confirm_box, prog_box, prog_done, prog_set, toast, AppWindow, Play, Player};
 use slint::ComponentHandle;
 use std::cell::RefCell;
@@ -32,7 +32,7 @@ pub fn reopen(idx: usize) -> bool {
     let f = REOPEN.with(|r| r.borrow().clone());
     f.is_some_and(|f| f(idx))
 }
-fn with_mpv(f: impl FnOnce(&crate::mpv::Mpv)) {
+pub fn with_mpv(f: impl FnOnce(&crate::mpv::Mpv)) {
     PL.with(|p| {
         if let Some(p) = p.borrow().as_ref() {
             if let Some(m) = p.borrow().mpv.as_ref() {
@@ -43,7 +43,7 @@ fn with_mpv(f: impl FnOnce(&crate::mpv::Mpv)) {
 }
 
 fn run_ff(ff: &Path, args: &[&str], input: &Path, tail: &[&str], out: &Path) -> Result<(), String> {
-    let o = crate::edrender::hidden_cmd(ff).args(["-hide_banner", "-loglevel", "error", "-y"]).args(args).arg("-i").arg(input).args(tail).arg(out)
+    let o = crate::edrender::long_cmd(ff).args(["-hide_banner", "-loglevel", "error", "-y"]).args(args).arg("-i").arg(input).args(tail).arg(out)
         .stdin(Stdio::null()).stdout(Stdio::null()).output().map_err(|e| e.to_string())?;
     if o.status.success() && out.exists() {
         Ok(())
@@ -54,10 +54,11 @@ fn run_ff(ff: &Path, args: &[&str], input: &Path, tail: &[&str], out: &Path) -> 
 
 /// run_ff with ffmpeg's progress: `tick` gets the seconds of output written so far (-progress on stdout). The errors
 /// are read on their own thread, so a chatty ffmpeg can't block on a full pipe.
-fn run_ff_prog(ff: &Path, args: &[&str], input: &Path, tail: &[&str], out: &Path, tick: &dyn Fn(f64)) -> Result<(), String> {
+pub fn run_ff_prog(ff: &Path, args: &[&str], input: &Path, tail: &[&str], out: &Path, tick: &dyn Fn(f64)) -> Result<(), String> {
     use std::io::{BufRead, Read};
-    let mut ch = crate::edrender::hidden_cmd(ff).args(["-hide_banner", "-loglevel", "error", "-y", "-progress", "pipe:1", "-nostats"]).args(args).arg("-i").arg(input).args(tail).arg(out)
+    let mut ch = crate::edrender::long_cmd(ff).args(["-hide_banner", "-loglevel", "error", "-y", "-progress", "pipe:1", "-nostats"]).args(args).arg("-i").arg(input).args(tail).arg(out)
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+    let _job = echo_core::recorder::jobname::started(ch.id(), "trim");
     let err = ch.stderr.take().map(|mut e| std::thread::spawn(move || {
         let mut t = String::new();
         let _ = e.read_to_string(&mut t);
@@ -91,7 +92,7 @@ pub fn bar_ticker(pb: i32) -> impl Fn(f64) {
 }
 
 /// Echo's trim_clip encoders (recorder.rs): AMF -> NVENC -> QSV -> libx264, at about the
-/// source bitrate (4-80 Mb/s), AAC 192k. Linux skips AMF / QSV, and NVENC without libcuda (recorder.rs skip_enc).
+/// source bitrate (4-80 Mb/s), AAC 192k. Linux skips AMF / QSV, and NVENC without libcuda (encgpu.rs).
 /// VAAPI (Linux, AMD / Intel) only on PCs with few CPU threads (`vaapi_first`): 7 Dec 2026, 30 s of a 1440p clip on a
 /// 9800X3D (16 threads) + RX 9070 XT: h264_vaapi 23-27 s (CPU or GPU decoding, async_depth 16 the same), libx264
 /// veryfast 6.5 s - a strong CPU wins, a weak one doesn't (libx264's speed goes with the cores). ⚠ VAAPI on Intel
@@ -101,8 +102,7 @@ fn venc_chain(src: &Path, dur: f64) -> Vec<Vec<String>> {
     let size = std::fs::metadata(src).map(|m| m.len()).unwrap_or(0) as f64;
     let kbps = if dur > 0.0 { ((size * 8.0 / dur / 1000.0) as u64).clamp(4000, 80000) } else { 20000 };
     let b = format!("{kbps}k");
-    let cuda = cfg!(windows)
-        || ["/usr/lib64/libcuda.so.1", "/usr/lib/x86_64-linux-gnu/libcuda.so.1", "/usr/lib/libcuda.so.1", "/usr/lib64/nvidia/libcuda.so.1"].iter().any(|p| Path::new(p).exists());
+    let cuda = echo_core::encgpu::cuda();
     let mut v: Vec<Vec<&str>> = vec![];
     if cfg!(windows) {
         v.push(vec!["-c:v", "h264_amf", "-frame_skipping", "0", "-quality", "quality", "-b:v", &b, "-maxrate", &b]);
@@ -140,7 +140,14 @@ fn key_before(ff: &Path, src: &Path, s0: f64) -> Option<f64> {
     String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| l.trim().trim_end_matches(',').parse::<f64>().ok()).filter(|&k| k <= s0 + 0.001).reduce(f64::max)
 }
 
-/// 19 Dec 2026: a copy would start more than a quarter second before the selection, so it re-encodes like Exact.
+/// In an MP4 only the pictures up to the next keyframe are made again and the rest is copied (trim_join.rs), so a trim is over at once and
+/// still exact. From 19 to 24 Dec 2026 every start between two keyframes was re-encoded, the whole clip for two seconds at its start, and a
+/// trim took minutes on a slow PC.
+fn joins(out: &Path) -> bool {
+    out.extension().is_some_and(|e| matches!(e.to_string_lossy().to_lowercase().as_str(), "mp4" | "mov" | "m4v"))
+}
+
+/// Other files (.mkv, .webm): a copy would start more than a quarter second before the selection, so it re-encodes like Exact.
 /// Echo's recordings have a keyframe every 2 s (gsr -keyint 2): a copy moved the start back up to 2 s, and dragging
 /// the start a bit further and pressing Replace again changed nothing ("it doesn't trim past a certain point").
 pub fn copy_starts_early(s0: f64, key: Option<f64>) -> bool {
@@ -148,10 +155,11 @@ pub fn copy_starts_early(s0: f64, key: Option<f64>) -> bool {
 }
 
 /// Save copy / Replace: [s0, s1] of `src` into `out`. Cuts (`keep` = the parts that stay) or Exact = re-encode through
-/// the encoder chain above; otherwise a stream copy, unless that would start well before s0 (copy_starts_early).
+/// the encoder chain above; otherwise a stream copy that starts at s0 (joins, copy_starts_early).
 /// `dur` = the whole clip's length.
 pub fn encode_trim(ff: &Path, src: &Path, s0: f64, s1: f64, exact: bool, keep: &[(f64, f64)], has_cuts: bool, dur: f64, out: &Path, tick: &dyn Fn(f64)) -> Result<(), String> {
-    let exact = exact || (!has_cuts && copy_starts_early(s0, key_before(ff, src, s0)));
+    let mp4 = joins(out);
+    let mut exact = exact || (!has_cuts && !mp4 && copy_starts_early(s0, key_before(ff, src, s0)));
     if let Some(d) = out.parent() {
         let _ = std::fs::create_dir_all(d);
     }
@@ -165,7 +173,7 @@ pub fn encode_trim(ff: &Path, src: &Path, s0: f64, s1: f64, exact: bool, keep: &
     let moved: Vec<(f64, f64)> = keep.iter().map(|&(a, b)| (a - at, b - at)).collect();
     let total: f64 = if has_cuts { keep.iter().map(|k| k.1 - k.0).sum() } else { s1 - s0 };
     let tick = |t: f64| if total > 0.0 { tick(t / total) };
-    let (pre, mid): (Vec<String>, Vec<String>) = if has_cuts {
+    let (pre, mut mid): (Vec<String>, Vec<String>) = if has_cuts {
         // every sound track is cut too, and keeps its name (Game, Voice chat, ...)
         let tracks = sound_tracks(ff, src);
         let mut mid: Vec<String> = vec!["-filter_complex".into(), crate::pl_cuts::cut_graph(&moved, tracks), "-map".into(), "[v]".into()];
@@ -176,16 +184,34 @@ pub fn encode_trim(ff: &Path, src: &Path, s0: f64, s1: f64, exact: bool, keep: &
     } else {
         (vec!["-ss".into(), format!("{s0:.3}")], ["-t", &format!("{:.3}", s1 - s0), "-map", "0:v:0", "-map", "0:a?"].iter().map(|s| s.to_string()).collect())
     };
+    mid.extend(crate::ed_tracks::titles(ff, src));
     let pre: Vec<&str> = pre.iter().map(String::as_str).collect();
     // +faststart only where the muxer has it (Echo's clips are .mp4; a .mkv / .webm import keeps its own container)
-    let fast: &[&str] = if out.extension().is_some_and(|e| matches!(e.to_string_lossy().to_lowercase().as_str(), "mp4" | "mov" | "m4v")) { &["-movflags", "+faststart"] } else { &[] };
+    let fast: &[&str] = if mp4 { &["-movflags", "+faststart"] } else { &[] };
+    if !has_cuts && !exact && mp4 {
+        match crate::trim_join::join(ff, src, s0, s1, out, &|pre, input, tail, to| run_ff_prog(ff, pre, input, tail, to, &tick)) {
+            Ok(()) => {
+                crate::lib_net::log_line(&format!("trim: {} ({:.1}s) copied from its first keyframe on", out.display(), s1 - s0));
+                return Ok(());
+            }
+            Err(e) => {
+                let _ = std::fs::remove_file(out);
+                crate::lib_net::log_line(&format!("trim: re-encodes the whole clip - {e}"));
+                exact = true;
+            }
+        }
+    }
     if !has_cuts && !exact {
         let mut tail: Vec<&str> = mid.iter().map(String::as_str).collect();
-        tail.extend(["-c", "copy", "-avoid_negative_ts", "make_zero"]);
+        tail.extend(["-c", "copy"]);
+        // the start is on a keyframe here, or as good as
+        tail.extend(["-avoid_negative_ts", "make_zero"]);
         tail.extend(fast);
-        return run_ff_prog(ff, &pre, src, &tail, out, &tick).inspect_err(|_| {
+        run_ff_prog(ff, &pre, src, &tail, out, &tick).inspect_err(|_| {
             let _ = std::fs::remove_file(out);
-        });
+        })?;
+        crate::lib_net::log_line(&format!("trim: {} ({:.1}s) copied", out.display(), s1 - s0));
+        return Ok(());
     }
     let mut last = String::from("ffmpeg failed");
     for enc in venc_chain(src, dur) {
@@ -416,7 +442,7 @@ pub fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, clip: &Path, thumbs: &Path, w
                 }
                 let size = std::fs::metadata(&tmp).map(|m| m.len()).unwrap_or(0);
                 if size > 0 && (size <= 10 * 1024 * 1024 || w == 270) {
-                    std::fs::rename(&tmp, &out).map_err(|e| e.to_string())?;
+                    echo_core::recorder::rename_patient(&tmp, &out)?;
                     return Ok((gif_msg(&out), Some(out)));
                 }
             }
@@ -435,11 +461,20 @@ pub fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, clip: &Path, thumbs: &Path, w
             }
             let name = stem.clone();
             let (p2, th) = (p.clone(), thumbs.to_path_buf());
-            confirm_box(a, "Replace original?", &format!("\"{name}\" will be overwritten with the trimmed part. This can't be undone."), "Replace", move |a| {
+            // the cuts of this clip, taken now: after a wait for its upload the player may show another one, and this one was cut
+            // with that one's cuts (23 Dec 2026)
+            let mut cut = Trim::of(s0, s1, p.borrow().duration.max(0.0), pl.get_exact(), |dur| crate::pl_cuts::cuts_secs(&pl, dur));
+            cut.sound = crate::pl_cuts::sound::wanted(&src);
+            let say = if cut.whole() && cut.sound.is_some() {
+                format!("\"{name}\" will be overwritten with the changed sound. This can't be undone.")
+            } else {
+                format!("\"{name}\" will be overwritten with the trimmed part. This can't be undone.")
+            };
+            confirm_box(a, "Replace original?", &say, "Replace", move |a| {
                 // 17 Dec 2026 (bug hunt 2, R1): not while Echo uploads this clip - the upload kept sending the old file
                 // and the cloud kept the untrimmed clip for good. Waits like rename / move do.
                 let rel = crate::rec_core::rec().and_then(|r| r.rel_of(&src.to_string_lossy())).into_iter().collect();
-                crate::cloud::when_free(a, rel, "Trimming once the upload is done…", move |a| replace(a, &p2, ff, src, th, s0, s1));
+                crate::cloud::when_free(a, rel, "Trimming once the upload is done…", move |a| replace(a, &p2, ff, src, th, cut));
             });
         }
         _ => return false,
@@ -447,19 +482,95 @@ pub fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, clip: &Path, thumbs: &Path, w
     true
 }
 
+/// What Replace keeps of the clip it was clicked for
+struct Trim {
+    s0: f64,
+    s1: f64,
+    dur: f64,
+    exact: bool,
+    keep: Vec<(f64, f64)>,
+    /// single sounds louder, quieter or off (pl_tracks.rs)
+    sound: Option<crate::pl_tracks::Mix>,
+}
+impl Trim {
+    fn of(s0: f64, s1: f64, dur: f64, exact: bool, cuts: impl Fn(f64) -> Vec<(f64, f64)>) -> Trim {
+        Trim { s0, s1, dur, exact, keep: crate::pl_cuts::kept(s0, s1, &cuts(dur)), sound: None }
+    }
+    fn whole(&self) -> bool {
+        !self.has_cuts() && self.s0 < 0.05 && self.s1 > self.dur - 0.05
+    }
+    fn has_cuts(&self) -> bool {
+        self.keep.len() != 1 || (self.keep[0].0 - self.s0).abs() > 1e-3 || (self.keep[0].1 - self.s1).abs() > 1e-3
+    }
+}
+
+#[cfg(test)]
+mod trim_tests {
+    use super::Trim;
+
+    /// 23 Dec 2026: a Replace that waited for an upload took the cuts of the clip opened meanwhile
+    #[test]
+    fn replace_keeps_the_cuts_from_its_click() {
+        let cuts = std::cell::RefCell::new(vec![(4.0, 6.0)]);
+        let t = Trim::of(1.0, 9.0, 10.0, false, |_| cuts.borrow().clone());
+        *cuts.borrow_mut() = vec![]; // another clip is open now
+        assert_eq!((t.keep.clone(), t.has_cuts()), (vec![(1.0, 4.0), (6.0, 9.0)], true));
+        assert!(!Trim::of(1.0, 9.0, 10.0, false, |_| vec![]).has_cuts());
+    }
+}
+
+#[cfg(test)]
+mod place_tests {
+    use super::{change_places, is_edit_of};
+    use std::path::Path;
+
+    #[test]
+    fn the_original_only_goes_when_the_new_one_can_take_its_place() {
+        let d = std::env::temp_dir().join(format!("echo-places-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("bin")).unwrap();
+        let (src, new, gone) = (d.join("x.mp4"), d.join("x (edit).mp4"), d.join("bin/x.mp4"));
+        let bin = |p: &Path| std::fs::rename(p, &gone).map_err(|e| e.to_string());
+        let quick = std::time::Duration::from_millis(1);
+        let text = |p: &Path| std::fs::read_to_string(p).unwrap_or_default();
+        std::fs::write(&src, "old").unwrap();
+        // the edit was deleted while it waited for an upload: the original must not go
+        assert!(change_places(&new, &src, Some(&bin), quick).is_err());
+        assert_eq!((text(&src).as_str(), gone.exists()), ("old", false));
+        // the bin says no: both stay, under their names
+        std::fs::write(&new, "new").unwrap();
+        assert_eq!(change_places(&new, &src, Some(&|_| Err("no bin".into())), quick), Err("no bin".into()));
+        assert_eq!((text(&src).as_str(), text(&new).as_str()), ("old", "new"));
+        assert!(change_places(&new, &src, Some(&bin), quick).is_ok());
+        assert_eq!((text(&src).as_str(), text(&gone).as_str(), new.exists()), ("new", "old", false));
+        // the player's own Replace writes over it
+        std::fs::write(&new, "newer").unwrap();
+        assert!(change_places(&new, &src, None, quick).is_ok());
+        assert_eq!(text(&src), "newer");
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 2, "nothing is left behind");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn only_edits_of_this_clip_are_forgotten() {
+        assert!(is_edit_of(r#"{"v":1,"clip":"/c/x.mp4"}"#, Path::new("/c/x.mp4")));
+        assert!(is_edit_of(r#"{"v":1,"clip":"/not there/x.mp4"}"#, Path::new("/c/x.mp4")), "moved since");
+        assert!(!is_edit_of(r#"{"v":1,"clip":"/c/xx.mp4"}"#, Path::new("/c/x.mp4")) && !is_edit_of("{", Path::new("/c/x.mp4")));
+    }
+}
+
 /// Replace: the trimmed part (minus cuts made on the strip) over the original, re-encoded with Echo's encoder chain
 /// when Exact is on or there are cuts. mpv lets go of the file first (Windows keeps it locked otherwise), Echo's
 /// caches for the old file go, the card is reloaded, and the clip reopens like a fresh one (new length, new seek
 /// pictures, no stale picture). Echo's toast: "Clip trimmed".
-fn replace(a: &AppWindow, p: &Rc<RefCell<Player>>, ff: PathBuf, src: PathBuf, thumbs: PathBuf, s0: f64, s1: f64) {
+fn replace(a: &AppWindow, p: &Rc<RefCell<Player>>, ff: PathBuf, src: PathBuf, thumbs: PathBuf, cut: Trim) {
     let pl = a.global::<Play>();
     if pl.get_busy() || pl.get_gif_busy() {
         return; // one job at a time
     }
-    let exact = pl.get_exact();
-    let dur = p.borrow().duration.max(0.0);
-    let keep = crate::pl_cuts::kept(s0, s1, &crate::pl_cuts::cuts_secs(&pl, dur));
-    let has_cuts = keep.len() != 1 || (keep[0].0 - s0).abs() > 1e-3 || (keep[0].1 - s1).abs() > 1e-3;
+    let (has_cuts, whole) = (cut.has_cuts(), cut.whole());
+    let Trim { s0, s1, dur, exact, keep, sound } = cut;
+    let only_sound = whole && sound.is_some();
     if keep.is_empty() {
         toast(a, "Nothing left - the cuts cover the whole selection");
         return;
@@ -481,8 +592,10 @@ fn replace(a: &AppWindow, p: &Rc<RefCell<Player>>, ff: PathBuf, src: PathBuf, th
     prog_set(pb, None, None, Some(0.0));
     let w = a.as_weak();
     PL.with(|x| *x.borrow_mut() = Some(p.clone()));
+    let held = echo_core::recorder::hold_clip(&src); // an upload that ends now mustn't free up its space
     std::thread::spawn(move || {
-        let r = encode_trim(&ff, &src, s0, s1, exact, &keep, has_cuts, dur, &tmp, &bar_ticker(pb));
+        let tick = bar_ticker(pb);
+        let r = crate::pl_tracks::save(&ff, &src, whole, sound.as_ref(), &tmp, &|to| encode_trim(&ff, &src, s0, s1, exact, &keep, has_cuts, dur, to, &tick), s1 - s0, &tick);
         let _ = slint::invoke_from_event_loop(move || {
             let Some(a) = w.upgrade() else { return };
             if let Err(e) = r {
@@ -492,79 +605,217 @@ fn replace(a: &AppWindow, p: &Rc<RefCell<Player>>, ff: PathBuf, src: PathBuf, th
                 toast(&a, format!("Replace failed: {e}"));
                 return;
             }
-            // mpv lets go of the old file (only when the player still shows it - it may be closed or on another clip now)
-            if showing(&src) {
-                with_mpv(|m| m.command(&["stop"]));
-            }
-            let w2 = a.as_weak();
-            std::thread::spawn(move || {
-                // Windows: the file can stay locked a moment after mpv closes it (os error 32) - retry ~4 s
-                let mut res = Err(String::new());
-                for _ in 0..20 {
-                    res = std::fs::rename(&tmp, &src).map_err(|e| e.to_string());
-                    if res.is_ok() {
-                        break;
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(200));
+            swap_in(&a, ff, tmp, src, thumbs, Old::Over, only_sound, move |a, res| {
+                drop(held);
+                prog_done(pb, 300);
+                a.global::<Play>().set_busy(false);
+                match res {
+                    Ok(()) => toast(a, if only_sound { "Sound changed" } else { "Clip trimmed" }),
+                    Err(e) => toast(a, format!("Couldn't replace the clip (it's open in another program?) {e}")),
                 }
-                let mut px = None;
-                if res.is_ok() {
-                    // Echo's trim_clip(replace) drops these; the card picture + length are made again right away
-                    for x in ["strip.jpg", "strip2.jpg", "strip3.jpg", "scrub.jpg", "marks.json", "deaths.json", "keys.json", "thumbt", "a1.m4a", "a2.m4a"] {
-                        let _ = std::fs::remove_file(thumbs.join(format!("{stem}.{x}")));
-                    }
-                    let jpg = thumbs.join(format!("{stem}.jpg"));
-                    let _ = run_ff(&ff, &["-ss", "0.5"], &src, &["-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "4"], &jpg);
-                    if let Some(d) = crate::pl_media::duration(&ff, &src) {
-                        let _ = std::fs::write(thumbs.join(format!("{stem}.dur")), format!("{d:.3}"));
-                    }
-                    let hi = crate::library::card_hi_path(&jpg);
-                    let _ = std::fs::remove_file(&hi);
-                    let hi_ok = crate::library::make_card_hi(&src, &jpg, &hi);
-                    px = crate::library::decode(if hi_ok { &hi } else { &jpg });
-                } else {
-                    let _ = std::fs::remove_file(&tmp);
-                }
-                let _ = slint::invoke_from_event_loop(move || {
-                    prog_done(pb, 300);
-                    let Some(a) = w2.upgrade() else { return };
-                    a.global::<Play>().set_busy(false);
-                    // Echo's trim_clip(replace): a clip that's in the cloud gets the cut version uploaded over its
-                    // cloud copy (background; does nothing for a clip that isn't in the cloud)
-                    if res.is_ok() {
-                        crate::cloud::after_replace(&src);
-                    }
-                    let lib = crate::LIB.with(|l| l.borrow().clone());
-                    let idx = lib.as_ref().and_then(|l| l.index_of_path(&src));
-                    if let (Some(l), Some(idx)) = (lib.as_ref(), idx) {
-                        if res.is_ok() {
-                            l.reload(idx, thumbs.parent().unwrap_or(&thumbs));
-                            l.refresh();
-                        }
-                        if let Some(px) = px {
-                            l.thumb_ready(idx, slint::Image::from_rgb8(px));
-                        }
-                    }
-                    // open it again like a fresh clip (resets trim / cuts, new seek pictures); else just reload mpv
-                    let reopened = !showing(&src) || idx.is_some_and(reopen);
-                    if !reopened {
-                        let pl = a.global::<Play>();
-                        pl.set_trimming(false);
-                        pl.set_t0(0.0);
-                        pl.set_t1(1.0);
-                        crate::pl_cuts::reset(&pl);
-                        with_mpv(|m| {
-                            m.set("ab-loop-a", "no");
-                            m.set("ab-loop-b", "no");
-                            m.command(&["loadfile", &src.to_string_lossy(), "replace", "-1", "pause=no"]);
-                        });
-                    }
-                    match res {
-                        Ok(()) => toast(&a, "Clip trimmed"),
-                        Err(e) => toast(&a, format!("Couldn't replace the clip (it's open in another program?) {e}")),
-                    }
-                });
             });
+        });
+    });
+}
+
+/// what happens to the file whose place is taken
+#[derive(Clone, Copy, PartialEq)]
+pub enum Old {
+    /// written over (Replace in the player; the question before says so)
+    Over,
+    /// into the Recycle Bin / Trash (the editor: an edit can't be undone from its result)
+    Bin,
+}
+
+/// what Echo keeps about a clip that isn't true any more
+fn forget(thumbs: &Path, stem: &str, what: &[&str]) {
+    for x in what {
+        let _ = std::fs::remove_file(thumbs.join(format!("{stem}.{x}")));
+    }
+}
+/// every saved edit made of `clip`: opened on its new video, it would cut a second time
+fn forget_edits(thumbs: &Path, clip: &Path) {
+    for f in std::fs::read_dir(thumbs).into_iter().flatten().flatten().map(|f| f.path()) {
+        if f.to_string_lossy().ends_with(".project.json") && std::fs::read_to_string(&f).is_ok_and(|t| is_edit_of(&t, clip)) {
+            let _ = std::fs::remove_file(f);
+        }
+    }
+}
+fn is_edit_of(project: &str, clip: &Path) -> bool {
+    let v = serde_json::from_str::<serde_json::Value>(project).unwrap_or_default();
+    // made before the clip moved to another folder: the editor finds it by its name then (library.rs `index_moved`)
+    v["clip"].as_str().map(Path::new).is_some_and(|p| p == clip || (p.file_name() == clip.file_name() && !p.exists()))
+}
+
+type ToBin<'a> = &'a dyn Fn(&Path) -> Result<(), String>;
+/// `tmp` becomes `src`. On an error `src` is where it was, except when only the very last step failed after `bin` (then it's in the bin).
+/// Windows: a file can stay locked a moment after mpv closes it (os error 32), so each step is tried for about 4 s.
+fn change_places(tmp: &Path, src: &Path, bin: Option<ToBin>, pause: std::time::Duration) -> Result<(), String> {
+    let patient = |step: &dyn Fn() -> Result<(), String>| {
+        let mut res = step();
+        for _ in 0..19 {
+            if res.is_ok() || !tmp.is_file() {
+                break;
+            }
+            std::thread::sleep(pause);
+            res = step();
+        }
+        res
+    };
+    let mv = |a: &Path, b: &Path| std::fs::rename(a, b).map_err(|e| e.to_string());
+    if let Some(bin) = bin.filter(|_| src.exists()) {
+        // before the old one goes: is the new one still there, and does nothing hold it?
+        let try_name = tmp.with_extension("moving.tmp");
+        patient(&|| mv(tmp, &try_name))?;
+        patient_back(&try_name, tmp, pause)?;
+        patient(&|| bin(src))?;
+    }
+    patient(&|| mv(tmp, src))
+}
+/// the finished video keeps its name, whatever it takes
+fn patient_back(from: &Path, to: &Path, pause: std::time::Duration) -> Result<(), String> {
+    let mut res = Err(String::new());
+    for _ in 0..20 {
+        res = std::fs::rename(from, to).map_err(|e| e.to_string());
+        if res.is_ok() {
+            break;
+        }
+        std::thread::sleep(pause);
+    }
+    // something holds it: it can still be read
+    res.or_else(|_| std::fs::copy(from, to).map(|_| _ = std::fs::remove_file(from)).map_err(|e| e.to_string()))
+}
+
+/// The finished file `tmp` takes the place of the clip `src`: Echo's caches for the old one go, its card is loaded again, a copy in the
+/// cloud follows, and the player opens it like a fresh clip. When it can't, `src` stays as it was (`Old::Bin`: `tmp` stays too).
+/// `same_times`: only the sound is new, so its marks, keys and chosen picture still fit.
+#[allow(clippy::too_many_arguments)]
+fn swap_in(a: &AppWindow, ff: PathBuf, tmp: PathBuf, src: PathBuf, thumbs: PathBuf, old: Old, same_times: bool, done: impl FnOnce(&AppWindow, Result<(), String>) + Send + 'static) {
+    let stem = src.file_stem().unwrap_or_default().to_string_lossy().to_string();
+    // mpv lets go of the old file (only when the player still shows it - it may be closed or on another clip now)
+    if showing(&src) {
+        with_mpv(|m| m.command(&["stop"]));
+    }
+    let w2 = a.as_weak();
+    std::thread::spawn(move || {
+        let bin: &dyn Fn(&Path) -> Result<(), String> = &crate::library::recycle_file;
+        let res = change_places(&tmp, &src, (old == Old::Bin).then_some(bin), std::time::Duration::from_millis(200));
+        let mut px = None;
+        if res.is_ok() {
+            forget(&thumbs, &stem, &["edsound.json", "levels.json", "a0.m4a", "a1.m4a", "a2.m4a", "a3.m4a", "a4.m4a", "a5.m4a", "a6.m4a"]);
+        }
+        if res.is_ok() && !same_times {
+            // Echo's trim_clip(replace) drops these; the card picture + length are made again right away
+            forget(&thumbs, &stem, &["strip.jpg", "strip2.jpg", "strip3.jpg", "scrub.jpg", "marks.json", "deaths.json", "keys.json", "thumbt"]);
+            let jpg = thumbs.join(format!("{stem}.jpg"));
+            let _ = run_ff(&ff, &["-ss", "0.5"], &src, &["-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "4"], &jpg);
+            if let Some(d) = crate::pl_media::duration(&ff, &src) {
+                let _ = std::fs::write(thumbs.join(format!("{stem}.dur")), format!("{d:.3}"));
+            }
+            let hi = crate::library::card_hi_path(&jpg);
+            let _ = std::fs::remove_file(&hi);
+            let hi_ok = crate::library::make_card_hi(&src, &jpg, &hi);
+            px = crate::library::decode(if hi_ok { &hi } else { &jpg });
+        }
+        if res.is_err() && old == Old::Over {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(a) = w2.upgrade() else { return };
+            // Echo's trim_clip(replace): a clip that's in the cloud gets the cut version uploaded over its
+            // cloud copy (background; does nothing for a clip that isn't in the cloud)
+            if res.is_ok() {
+                crate::cloud::after_replace(&src);
+            }
+            let lib = crate::LIB.with(|l| l.borrow().clone());
+            let idx = lib.as_ref().and_then(|l| l.index_of_path(&src));
+            if let (Some(l), Some(idx)) = (lib.as_ref(), idx) {
+                if res.is_ok() {
+                    l.reload(idx, thumbs.parent().unwrap_or(&thumbs));
+                    l.refresh();
+                    crate::home_inbox::new_file(&src);
+                }
+                if let Some(px) = px {
+                    l.thumb_ready(idx, slint::Image::from_rgb8(px));
+                }
+            }
+            // the count and the space next to the list
+            crate::UI_SYNC.with(|f| if let Some(f) = f.borrow().as_ref() { f(true) });
+            // open it again like a fresh clip (resets trim / cuts, new seek pictures); else just reload mpv
+            let reopened = !showing(&src) || idx.is_some_and(reopen);
+            if !reopened {
+                let pl = a.global::<Play>();
+                pl.set_trimming(false);
+                pl.set_t0(0.0);
+                pl.set_t1(1.0);
+                crate::pl_cuts::reset(&pl);
+                crate::pl_cuts::sound::reset(&a);
+                with_mpv(|m| {
+                    m.set("ab-loop-a", "no");
+                    m.set("ab-loop-b", "no");
+                    m.command(&["loadfile", &src.to_string_lossy(), "replace", "-1", "pause=no"]);
+                });
+            }
+            done(&a, res);
+        });
+    });
+}
+
+/// Export > Replace the original, in the editor: the question before it
+pub fn ask_over(a: &AppWindow, clip: &Path, silent: bool, go: impl FnOnce(&AppWindow) + 'static) {
+    let name = clip.file_stem().unwrap_or_default().to_string_lossy();
+    let mut say = format!("The edited video is saved as \"{name}\". The old one goes to the {}.", crate::lib_set::bin());
+    if silent {
+        say += "\n\nEvery lane with sound is muted or deleted, so this video will be silent.";
+    }
+    confirm_box(a, "Replace original?", &say, "Replace", go);
+}
+
+/// ... and after the export: `made` takes the place of `clip`, once no upload holds it. When it can't, it stays a clip of its own with
+/// `project`, its edit, like any other export.
+pub fn take_place(a: &AppWindow, p: &Rc<RefCell<Player>>, made: PathBuf, clip: PathBuf, thumbs: PathBuf, project: String) {
+    let Some(ff) = crate::sheets::ffmpeg() else { return };
+    PL.with(|x| *x.borrow_mut() = Some(p.clone()));
+    if let Some(l) = crate::LIB.with(|l| l.borrow().clone()) {
+        if let Some(i) = l.index_of_path(&clip) {
+            crate::home_inbox::keep_seen(&l, i); // like Replace in the player
+        }
+    }
+    // the wait can end with Echo: then the export is a clip of its own whose edit opens
+    if let Err(x) = std::fs::write(crate::editor::project_path(&thumbs, &made), &project) {
+        crate::lib_net::log_line(&format!("editor: couldn't save the project: {x}"));
+    }
+    let held = echo_core::recorder::hold_clip(&clip); // "Free up space after uploading" would take the new file for the old one
+    let rel = crate::rec_core::rec().and_then(|r| r.rel_of(&clip.to_string_lossy())).into_iter().collect();
+    crate::cloud::when_free(a, rel, "Replacing once the upload is done…", move |a| {
+        if crate::edui::with_ed(|e| e.clip == clip).unwrap_or(false) {
+            // opened again meanwhile: the new edit is made for the old video
+            toast(a, format!("Couldn't replace the original. The edit is a clip of its own: \"{}\"", made.file_stem().unwrap_or_default().to_string_lossy()));
+            return crate::cloud::sync_ui(a);
+        }
+        let own = thumbs.join(format!("{}.jpg", made.file_stem().unwrap_or_default().to_string_lossy()));
+        let (kept, dir, was) = (made.clone(), thumbs.clone(), clip.clone());
+        swap_in(a, ff, made, clip, thumbs, Old::Bin, false, move |a, res| match res {
+            Ok(()) => {
+                drop(held);
+                let _ = std::fs::remove_file(crate::editor::project_path(&dir, &kept));
+                forget_edits(&dir, &was);
+                let _ = std::fs::remove_file(crate::editor::project_path(&dir, &was)); // it was an edit itself: that one is an older cut now
+                for x in ["jpg", "dur"] {
+                    let _ = std::fs::remove_file(own.with_extension(x)); // the picture and length made for its first name
+                }
+                toast(a, format!("Replaced. The old video is in the {}", crate::lib_set::bin()));
+            }
+            Err(e) => {
+                let (there, name) = (was.exists(), kept.file_stem().unwrap_or_default().to_string_lossy().to_string());
+                crate::lib_net::log_line(&format!("editor: not replaced, the original {}: {e}", if there { "stays" } else { "is in the bin" }));
+                if !kept.exists() {
+                    toast(a, "Couldn't replace the original, because the edited video was moved or deleted meanwhile");
+                } else {
+                    toast(a, if there { format!("Couldn't replace the original. The edit is a clip of its own: \"{name}\"") } else { format!("The old video is in the {}. The edit is a clip of its own: \"{name}\"", crate::lib_set::bin()) });
+                }
+                crate::cloud::sync_ui(a);
+            }
         });
     });
 }
@@ -578,7 +829,7 @@ fn cloud_share_thumb(ff: &Path, input: &Path, thumbs: &Path, rel: &str, pos: f64
         return String::new();
     }
     let lp = thumbs.join("links.json");
-    let Some(mut links) = std::fs::read_to_string(&lp).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()) else { return String::new() };
+    let Some(links) = std::fs::read_to_string(&lp).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()) else { return String::new() };
     let Some(k) = links.as_object().and_then(|m| m.keys().find(|k| k.replace('\\', "/").eq_ignore_ascii_case(rel)).cloned()) else { return String::new() };
     let e = links[&k].clone();
     let key = e["key"].as_str().unwrap_or("").to_string();
@@ -616,11 +867,9 @@ fn cloud_share_thumb(ff: &Path, input: &Path, thumbs: &Path, rel: &str, pos: f64
     req["thumb"] = serde_json::json!(b64);
     match crate::lib_net::ec_call("POST", "/share", &token, Some(req)) {
         Ok(j) => {
-            if let Some(x) = j["expires"].as_u64() {
-                links[&k]["expires"] = serde_json::json!(x);
-                if let Ok(s) = serde_json::to_string(&links) {
-                    let _ = std::fs::write(&lp, s);
-                }
+            // only this link's days: the list may have changed while the picture was made and sent
+            if let (Some(x), Some(r)) = (j["expires"].as_u64(), crate::rec_core::rec()) {
+                r.link_expires(&k, &key, x);
             }
             crate::lib_net::log_line(&format!("cloud: share page thumbnail updated for {rel}"));
             " (+ share page)".into()
@@ -673,8 +922,8 @@ pub fn wire_tags(a: &AppWindow, p: Rc<RefCell<Player>>) {
     }
 }
 
-/// The play line every frame while a clip plays (pl_clock.rs). Runs for the app's life.
-pub fn start_clock(app: &AppWindow, player: Rc<RefCell<Player>>, ds: Rc<crate::pl_seek::DragSeek>) -> slint::Timer {
+/// The play line every frame while a clip plays (pl_clock.rs). Runs for the app's life, not in the tray.
+pub fn start_clock(app: &AppWindow, player: Rc<RefCell<Player>>, ds: Rc<crate::pl_seek::DragSeek>) {
     let t = slint::Timer::default();
     let w = app.as_weak();
     t.start(slint::TimerMode::Repeated, crate::pl_clock::EVERY, move || {
@@ -688,12 +937,16 @@ pub fn start_clock(app: &AppWindow, player: Rc<RefCell<Player>>, ds: Rc<crate::p
                 let pl = a.global::<Play>();
                 pl.set_snap(true);
                 pl.set_progress(f);
+                // the whole window is drawn again for each step of the line, so it only steps when that can be seen
+                if crate::pl_clock::seen(pl.get_line(), f, (a.get_video_w() - 36.0) * a.window().scale_factor()) {
+                    pl.set_line(f);
+                }
                 // keys on clips follow the line
                 if let Some(t) = m.val_f64("time-pos") { keys_frame(&a, t); }
             }
         }
     });
-    t
+    crate::idle::keep(t);
 }
 
 // ---------------- keys on clips (21 Dec 2026) ----------------
@@ -702,7 +955,7 @@ pub fn start_clock(app: &AppWindow, player: Rc<RefCell<Player>>, ds: Rc<crate::p
 
 thread_local! {
     /// the open clip's keys, and the last picture handed over (nothing is set while it doesn't change)
-    static KEYS: std::cell::RefCell<(Vec<crate::keys::Ev>, String)> = std::cell::RefCell::new((vec![], String::new()));
+    static KEYS: std::cell::RefCell<(Vec<crate::keys::Ev>, String)> = const { std::cell::RefCell::new((vec![], String::new())) };
 }
 
 /// a clip opened in the player
@@ -714,6 +967,28 @@ pub fn keys_open(a: &AppWindow, clip: &std::path::Path, thumbs: &std::path::Path
     k.set_look(look.into());
     KEYS.with(|c| *c.borrow_mut() = (ev, String::new()));
     keys_frame(a, 0.0);
+}
+
+/// the editor's Clip panel: does the open clip have keys, and what the edit says about them (ed_keys.rs)
+pub fn keys_panel(a: &AppWindow, e: &crate::editor::Editor) {
+    let g = a.global::<crate::EdKeys>();
+    let l = e.keys_layer();
+    g.set_has(l.is_some());
+    if let Some(l) = l {
+        g.set_on(l.on);
+        g.set_side(l.side.to_string().into());
+        g.set_size(l.size as f32);
+    }
+}
+
+/// what belongs to 9:16 in the editor's side panel (ed_vertical.rs): the webcam on top, a piece's own place
+pub fn vertical_panel(a: &AppWindow, e: &crate::editor::Editor) {
+    let g = a.global::<crate::EdVert>();
+    g.set_cam_can(e.w > e.h);
+    g.set_cam(e.cam().is_some());
+    let own = e.own_choice();
+    g.set_own_can(own.is_some());
+    g.set_own(own == Some(true));
 }
 
 /// the play line is at `t` seconds
@@ -738,6 +1013,53 @@ pub fn keys_frame(a: &AppWindow, t: f64) {
         if look == "lanes" {
             k.set_bars(slint::ModelRc::new(slint::VecModel::from(bars.into_iter().map(|(lane, y0, y1)| crate::KeyBar { lane, y0, y1 }).collect::<Vec<_>>())));
         }
+    });
+}
+
+// ---------- Quick montage: from the library's selection into the open editor. The way in is the one of "Edit together"
+// (lib_cards.rs); ed_montage.rs picks the seconds and makes the pieces. ----------
+
+/// the picked clips, oldest first, each with a few seconds
+pub fn montage_start(a: &AppWindow, lib: &crate::library::LibModel) {
+    let ids: Vec<usize> = lib.picked.borrow().iter().cloned().collect();
+    let mut clips = crate::ed_library::together_order(ids.iter().map(|i| lib.clip(*i)).collect());
+    clips.retain(|c| !c.sound);
+    let Some(first) = clips.first().filter(|_| clips.len() > 1).and_then(|c| lib.index_of_path(&c.path)) else {
+        crate::toast(a, "Select at least two clips on this PC for a montage");
+        return;
+    };
+    crate::ed_library::forget();
+    crate::ed_montage::queue(clips.iter().map(|c| (c.path.clone(), crate::pl_zoom::marks(&c.path, &c.thumbs).into_iter().map(|m| (m.t as f64, m.k.to_string())).collect())).collect());
+    a.invoke_pick_clear();
+    if let Some(open) = crate::OPEN_EDITOR.with(|o| o.borrow().clone()) {
+        open(first);
+    }
+}
+
+/// the editor finished opening
+pub fn montage_after_open(a: &AppWindow) {
+    let Some(want) = crate::ed_montage::take() else { return };
+    let Some(ff) = crate::sheets::ffmpeg() else {
+        crate::toast(a, "Adding files needs ffmpeg (Echo's copy wasn't found)");
+        return;
+    };
+    // opened on another clip after all (the video "Edit the project?" led to): nothing goes in there
+    if crate::edui::with_ed(|e| want.first().is_some_and(|w| w.0 == e.clip)) != Some(true) { return; }
+    let (w, clip, asked) = (a.as_weak(), want[0].0.clone(), want.len());
+    std::thread::spawn(move || {
+        let pieces = crate::ed_montage::read(&ff, want);
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(a) = w.upgrade() else { return };
+            if crate::edui::with_ed(|e| e.clip == clip && { crate::ed_montage::fill(e, &pieces); true }) != Some(true) { return; }
+            crate::edui::elog(format!("editor: montage of {} clips ({asked} asked)", pieces.len()));
+            // the edit from its start, all of it in view
+            crate::edui::with_ed(|e| {
+                (e.scroll, e.pps) = (0.0, ((e.tl_w - 60.0) / e.total().max(1.0)).clamp(5.0, 400.0));
+                with_mpv(|m| e.seek_out(m, true));
+            });
+            crate::edui::repush(&a);
+            if pieces.len() < asked { crate::toast(&a, "Some of the clips couldn't be read"); }
+        });
     });
 }
 
@@ -824,28 +1146,62 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// keyframes every 2 s, the start at 5.3 s, no Exact: the copy would start at 4 s, so it re-encodes and the clip
-    /// is the 2.7 s asked for (it was 4.7 s, and moving the start a little further changed nothing)
+    /// Keyframes every 2 s, the start at 5.3 s, no Exact: the clip begins with the picture that was asked for and is as long as asked, and
+    /// it's a copy. (First it was 4.7 s long, then re-encoded, which took minutes for a long clip.)
     #[test]
-    fn a_trim_between_keyframes_starts_where_it_was_asked() {
+    fn a_trim_between_keyframes_starts_where_it_was_asked_and_is_copied_from_the_next_one() {
         let ff = Path::new("ffmpeg");
         let dir = std::env::temp_dir().join(format!("echo-trim-test3-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let src = dir.join("in.mp4");
-        let made = std::process::Command::new(ff)
-            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=30:duration=10", "-f", "lavfi", "-i", "sine=duration=10", "-c:v", "libx264", "-g", "60", "-c:a", "aac", "-shortest"])
-            .arg(&src)
-            .status();
-        if !made.is_ok_and(|s| s.success()) {
+        let run = |args: &[&str]| std::process::Command::new(ff).args(["-hide_banner", "-loglevel", "error", "-y"]).args(args).output();
+        let made = run(&["-f", "lavfi", "-i", "testsrc=size=320x180:rate=30:duration=10", "-f", "lavfi", "-i", "sine=duration=10", "-c:v", "libx264", "-g", "60", "-c:a", "aac", "-shortest", &src.to_string_lossy()]);
+        if !made.is_ok_and(|o| o.status.success()) {
             eprintln!("no ffmpeg with libx264 here - skipped");
             return;
         }
         let k = key_before(ff, &src, 5.3).expect("keyframe");
         assert!((k - 4.0).abs() < 0.1, "keyframe {k}");
-        let out = dir.join("out.mp4");
-        encode_trim(ff, &src, 5.3, 8.0, false, &[(5.3, 8.0)], false, 10.0, &out, &|_| {}).unwrap();
-        let d = crate::pl_media::duration(ff, &out).unwrap();
-        assert!((d - 2.7).abs() < 0.2, "length {d}");
+        // the first picture, as numbers
+        let first = |f: &Path, at: &str| run(&["-ss", at, "-i", &f.to_string_lossy(), "-map", "0:v:0", "-frames:v", "1", "-f", "framemd5", "-"])
+            .map(|o| String::from_utf8_lossy(&o.stdout).lines().last().and_then(|l| l.rsplit(',').next()).unwrap_or("").trim().to_string()).unwrap();
+        let trim = |src: &Path, name: &str, s0: f64, s1: f64, len: f64| {
+            let out = dir.join(name);
+            encode_trim(ff, src, s0, s1, false, &[(s0, s1)], false, len, &out, &|_| {}).unwrap();
+            let d = crate::pl_media::duration(ff, &out).unwrap();
+            assert!((d - (s1 - s0)).abs() < 0.2, "{name}: length {d}");
+            out
+        };
+        let out = trim(&src, "out.mp4", 5.3, 8.0, 10.0);
+        // from the next keyframe on (6.0) the very same pictures: a re-encoded one is never the same to the bit
+        assert!(first(&out, "0.7").len() == 32 && first(&out, "0.7") == first(&src, "6.0"));
+        // nothing of what was cut off is left in the file
+        assert!(echo_core::recorder::hidden_start(&out) < 0.02);
+        // the preview goes round without standing still: 3 rounds, never the same picture for a quarter second. Also with a file that hides
+        // its first pictures, as other programs' trims do
+        let hides = dir.join("hides.mp4");
+        assert!(run(&["-ss", "5.3", "-i", &src.to_string_lossy(), "-t", "2.7", "-c", "copy", &hides.to_string_lossy()]).unwrap().status.success());
+        let hidden = echo_core::recorder::hidden_start(&hides);
+        assert!((hidden - 1.3).abs() < 0.1, "{hidden}");
+        for clip in [&out, &hides] {
+            let mut c = crate::hover_vid::decoder(ff, clip, (64, 36), 30, 0.0);
+            let mut child = c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+            let mut pipe = child.stdout.take().unwrap();
+            let (mut last, mut same, mut most) = (vec![], 0, 0);
+            for _ in 0..(3.0 * 2.7 * 30.0) as usize {
+                let mut b = vec![0u8; 64 * 36 * 3];
+                std::io::Read::read_exact(&mut pipe, &mut b).unwrap();
+                same = if b == last { same + 1 } else { 0 };
+                (most, last) = (most.max(same), b);
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+            assert!(most < 8, "stood still for {most} pictures");
+        }
+        // trimmed once more, from the part that isn't on a keyframe either
+        trim(&out, "again.mp4", 0.2, 2.5, 2.7);
+        // a file without such a list still starts at the right place
+        trim(&src, "out.mkv", 5.3, 8.0, 10.0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -853,5 +1209,111 @@ mod tests {
     fn the_gpu_encoder_comes_first_only_on_a_weak_cpu() {
         assert!(vaapi_first(4) && vaapi_first(8));
         assert!(!vaapi_first(12) && !vaapi_first(16));
+    }
+}
+
+/// "Post a clip": the list of games over its Game box (ui/gamepick.slint). Which games: community/gamelist.rs
+pub mod gamepick {
+    use crate::community::feed::Game;
+    use crate::community::gamelist::{rows, step};
+    use crate::community::pics;
+    use crate::community::state::{find_path, with};
+    use crate::community::suggest::words;
+    use crate::{AppWindow, GameRow, Gp};
+    use slint::{ComponentHandle, Image, Model, ModelRc, Timer, VecModel};
+    use std::cell::RefCell;
+    use std::time::Duration;
+
+    #[derive(Default)]
+    struct Now {
+        /// the game the box had when it was entered
+        was: String,
+        typed: String,
+        /// my games, the newest clip's first
+        mine: Vec<String>,
+    }
+    thread_local! {
+        static NOW: RefCell<Now> = RefCell::default();
+        static WAIT: Timer = Timer::default();
+    }
+
+    pub fn wire(a: &AppWindow) {
+        let g = a.global::<Gp>();
+        let w = a.as_weak();
+        g.on_enter(move |name| {
+            let Some(a) = w.upgrade() else { return };
+            NOW.with(|n| *n.borrow_mut() = Now { was: name.into(), typed: String::new(), mine: mine() });
+            show(&a, false);
+        });
+        g.on_away(|| !crate::WIN_FOCUSED.with(|f| f.get()));
+        let w = a.as_weak();
+        g.on_typed(move |t| {
+            let Some(a) = w.upgrade() else { return };
+            NOW.with(|n| n.borrow_mut().typed = t.to_string());
+            show(&a, false);
+            ask(&a, &t);
+        });
+        let w = a.as_weak();
+        g.on_step(move |down| {
+            let Some(a) = w.upgrade() else { return };
+            let g = a.global::<Gp>();
+            g.set_on(step(g.get_rows().row_count(), g.get_on(), down));
+        });
+    }
+
+    fn mine() -> Vec<String> {
+        let Some(l) = crate::LIB.with(|l| l.borrow().clone()) else { return vec![] };
+        let mut v: Vec<_> = (0..l.len()).map(|i| l.clip(i)).filter(|c| !c.gone.get() && !c.game.is_empty()).map(|c| (std::cmp::Reverse(c.mtime), c.game.clone())).collect();
+        v.sort_by_key(|x| x.0);
+        let mut seen = std::collections::HashSet::new();
+        v.into_iter().map(|x| x.1).filter(|g| seen.insert(g.clone())).collect()
+    }
+
+    /// the Community page's games that are here already: its front page's, and what the search found for these words
+    fn there(typed: &str) -> Vec<Game> {
+        with(|s| {
+            let found = words(typed).and_then(|q| s.found(&q).map(|l| l.games.clone())).unwrap_or_default();
+            found.into_iter().chain(s.front.iter().flat_map(|f| f.games.iter().cloned())).collect()
+        })
+    }
+
+    /// asks the page's search too, once the typing stops
+    fn ask(a: &AppWindow, typed: &str) {
+        let Some(q) = words(typed).filter(|q| with(|s| s.found(q).is_none())) else { return WAIT.with(|t| t.stop()) };
+        let w = a.as_weak();
+        WAIT.with(|t| {
+            t.start(slint::TimerMode::SingleShot, Duration::from_millis(250), move || {
+                let Some(a) = w.upgrade() else { return };
+                let q = q.clone();
+                crate::lib_net::call_ui(&a, "GET", &find_path(&q), String::new(), None, move |a, r| {
+                    let Ok(v) = r else { return };
+                    with(|s| s.finds(&q, v));
+                    if NOW.with(|n| words(&n.borrow().typed).as_deref() == Some(q.as_str())) {
+                        show(a, true);
+                    }
+                });
+            })
+        });
+    }
+
+    fn show(a: &AppWindow, keep: bool) {
+        let list = NOW.with(|n| {
+            let n = n.borrow();
+            rows(&n.typed, &n.was, &n.mine, &there(&n.typed))
+        });
+        let g = a.global::<Gp>();
+        // the search's answer can come after an arrow key: the picked game stays picked
+        let on = usize::try_from(g.get_on()).ok().filter(|_| keep).and_then(|i| g.get_rows().row_data(i)).and_then(|r| list.iter().position(|p| echo_core::recorder::same_game(&p.name, &r.name)));
+        g.set_on(on.map_or(-1, |i| i as i32));
+        g.set_rows(ModelRc::new(VecModel::from(
+            list.into_iter()
+                .map(|p| {
+                    let own = Some(&p.mine).filter(|m| !m.is_empty()).and_then(|m| crate::library::LibModel::game_icon_path(m)).and_then(|f| Image::load_from_path(&f).ok());
+                    let pic = if own.is_none() && !p.icon.is_empty() { pics::at(&p.icon, 64, 0.0) } else { -1 };
+                    let n = if p.n > 0 { crate::pagelook::counted(p.n, "{} clip", "{} clips") } else { String::new() };
+                    GameRow { name: p.name.into(), n: n.into(), has: own.is_some(), icon: own.unwrap_or_default(), pic }
+                })
+                .collect::<Vec<_>>(),
+        )));
     }
 }

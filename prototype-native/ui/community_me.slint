@@ -1,11 +1,12 @@
 // My picture in the top bar, only with Community on: a click opens my page, Activity, my links, the account and signing out.
 // Signed out it's an outline that signs in. A dot says that Activity has something new.
-import { T, Ic, Icon, TipArea } from "theme.slint";
+import { T, MenuIn, Ic, Icon, TipArea } from "theme.slint";
 import { Tr } from "i18n.slint";
 import { CtxRow } from "ctxmenu.slint";
 import { EdgeLight } from "edgelight.slint";
 import { Co, CoFace } from "community_parts.slint";
 import { MeIc } from "me_icons.slint";
+import { Md } from "mod_box.slint";
 
 // drawings from the shared icon list (account, tc-bell, sign-out)
 export component CoMe inherits Rectangle {
@@ -39,7 +40,7 @@ export component CoMe inherits Rectangle {
         width: box.width;
         height: box.height;
         close-policy: close-on-click-outside;
-        box := Rectangle {
+        box := MenuIn {
             width: clamp(rows.preferred-width, 210px, 340px);
             height: rows.preferred-height;
             background: T.panel;
@@ -52,7 +53,9 @@ export component CoMe inherits Rectangle {
                 CtxRow { icon: MeIc.person; text: Co.me.name == "" ? Tr.t("Make my profile") : Tr.t("Your profile"); clicked => { menu.close(); Co.act("me", ""); } }
                 CtxRow { icon: MeIc.bell; text: Tr.t("Activity"); right: Co.bell ? "•" : ""; clicked => { menu.close(); Co.act("open", "news"); } }
                 CtxRow { icon: Ic.link; text: Tr.t("My links"); clicked => { menu.close(); Co.act("links", ""); } }
+                if Co.invites: CtxRow { icon: MeIc.invite; text: Tr.t("Invite a friend"); clicked => { menu.close(); Co.act("invite", ""); } }
                 CtxRow { icon: Ic.cloud; text: Tr.t("Account and plan"); clicked => { menu.close(); Co.act("account", ""); } }
+                if Md.on: CtxRow { icon: MeIc.team; text: Tr.t("Moderation"); right: Md.reports; clicked => { menu.close(); Md.act("page", ""); } }
                 CtxRow { icon: MeIc.leave; text: Tr.t("Sign out"); clicked => { menu.close(); Co.act("signout", ""); } }
             }
         }

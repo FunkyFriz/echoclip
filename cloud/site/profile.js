@@ -6,6 +6,12 @@ window.echoOnAccount = window.echoOnAccount || ((fn) => { if (window.echoAccount
 (() => {
   const b = document.getElementById("fbtn");
   if (!b) return;
+  // back from the Customise page: the page as it was before the save isn't shown again (customize.js renew)
+  if (window.addEventListener) window.addEventListener("pageshow", (e) => {
+    let saved = 0;
+    try { saved = Number(localStorage.getItem("echo_page_saved")) || 0; } catch { /* private window */ }
+    if (e.persisted && saved > performance.timeOrigin) location.reload();
+  });
   let api = null, on = false;
   const FLAG = "M6 21V4 M6 5c4-2.5 8 2 12 0v8.5c-4 2-8-2.5-12 0", h = b.dataset.h;
   const more = document.getElementById("more") && window.echoMenu ? echoMenu(document.getElementById("more")) : null;
@@ -156,7 +162,7 @@ window.echoOnAccount = window.echoOnAccount || ((fn) => { if (window.echoAccount
       console.log("wall", r.status || "", r.no);
     };
     const talk = echoTalk({ el: wall, call, token, post: path, hash: "#wall", title: "Wall", ownerWord: "owner", sendWord: "Post",
-      hint: "Write something on the wall", where: "on the wall", emptyText: "Nothing here yet. Say hi.", offText: "The wall is closed.",
+      hint: "Write something on the wall", where: "on the wall", emptyText: "Nothing here yet. Say hi.", bareText: "Nothing here yet.", offText: "The wall is closed.",
       closedText: `Only people @${wall.dataset.h} follows can write here.`, reload: load });
     echoOnAccount((e) => talk.setMe(e.detail.me));
     load();

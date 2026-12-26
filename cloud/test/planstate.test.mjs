@@ -55,7 +55,7 @@ test("a paid row without a subscription doesn't count", () => {
 });
 
 test("the copy of older accounts only touches rows that still need it", () => {
-  for (const q of PLAN_BACKFILL) assert.match(q, / WHERE .*(gift_gb = 0|plan_ends = 0|paid_sub IS NULL)/);
+  for (const q of PLAN_BACKFILL) assert.match(q, / WHERE .*(gift_gb = 0|plan_ends = 0|paid_sub IS NULL|free_gb = 0)/);
 });
 
 // the same statements on a real SQLite: older accounts are copied over, then settle() writes what the account has
@@ -67,7 +67,8 @@ const sqlite = () => {
     plan_until INTEGER NOT NULL DEFAULT 0, plan_ends INTEGER NOT NULL DEFAULT 0, sub_cents INTEGER NOT NULL DEFAULT -1, sub_currency TEXT,
     over_since INTEGER NOT NULL DEFAULT 0, over_stage INTEGER NOT NULL DEFAULT 0, over_removed INTEGER NOT NULL DEFAULT 0,
     gift_gb INTEGER NOT NULL DEFAULT 0, gift_until INTEGER NOT NULL DEFAULT 0, paid_sub TEXT, paid_gb INTEGER NOT NULL DEFAULT 0,
-    paid_until INTEGER NOT NULL DEFAULT 0, paid_ends INTEGER NOT NULL DEFAULT 0)`);
+    paid_until INTEGER NOT NULL DEFAULT 0, paid_ends INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL DEFAULT 1800000000,
+    free_gb INTEGER NOT NULL DEFAULT 0, invite_n INTEGER NOT NULL DEFAULT 0, invite_own INTEGER NOT NULL DEFAULT 0)`);
   const prep = (sql) => { const st = db.prepare(sql); let a = []; const q = { bind: (...x) => { a = x; return q; }, first: async () => st.get(...a) ?? null, run: async () => st.run(...a) }; return q; };
   return { db, env: { DB: { prepare: prep } }, get: (id) => db.prepare("SELECT * FROM users WHERE id = ?").get(id) };
 };
@@ -90,12 +91,16 @@ test("real SQLite: copy of older accounts, then given 500 GB + bought 1 TB + the
   await settle(env, "g", FREE, T + 31 * DAY);
   u = get("g");
   assert.equal(u.plan, "500 GB"); assert.equal(u.quota_bytes, 500e9); assert.equal(u.polar_sub, "gift:admin"); assert.equal(u.sub_cents, 0);
-  // the given plan taken away too -> free, money "not known", the over-warning untouched by a smaller plan
+  // the given plan taken away too -> free, money "not known". The over-warning goes with every other size since 24 Dec 2026: running plans are
+  // warned too now, and somebody who was warned about 500 GB gets the full 30 days for 5 GB (it was left alone before)
   db.prepare("UPDATE users SET gift_gb = 0, over_since = 7 WHERE id = 'g'").run();
   await settle(env, "g", FREE, T + 32 * DAY);
   u = get("g");
-  assert.equal(u.plan, "free"); assert.equal(u.quota_bytes, FREE); assert.equal(u.polar_sub, null); assert.equal(u.sub_cents, -1); assert.equal(u.over_since, 7);
-  // and a bigger plan clears that warning
+  assert.equal(u.plan, "free"); assert.equal(u.quota_bytes, FREE); assert.equal(u.polar_sub, null); assert.equal(u.sub_cents, -1); assert.equal(u.over_since, 0);
+  // the same size keeps the warning, a bigger plan clears it
+  db.prepare("UPDATE users SET over_since = 7 WHERE id = 'g'").run();
+  await settle(env, "g", FREE, T + 32 * DAY);
+  assert.equal(get("g").over_since, 7);
   db.prepare("UPDATE users SET gift_gb = 250 WHERE id = 'g'").run();
   await settle(env, "g", FREE, T + 33 * DAY);
   assert.equal(get("g").over_since, 0);

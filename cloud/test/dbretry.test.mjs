@@ -26,17 +26,17 @@ test("the errors that are over in a moment, and the ones that aren't", () => {
   assert.equal(shortLived(new Error("D1_ERROR", { cause: new Error("Network connection lost") })), true);
 });
 
-test("a read gets two more tries, in every way it can be asked", async () => {
+test("a read gets three more tries, in every way it can be asked", async () => {
   const { DB, env } = made();
-  DB.shake(/SELECT/, LOST, 2);
+  DB.shake(/SELECT/, LOST, 3);
   assert.equal(await env.DB.prepare("SELECT a FROM t WHERE id = ?").bind(2).first("a"), "y");
   DB.shake(/SELECT/, LOST, 1);
   assert.equal((await env.DB.prepare("SELECT a FROM t").all()).results.length, 2);
   DB.shake(/SELECT/, LOST, 1);
   const r = await env.DB.batch([env.DB.prepare("SELECT a FROM t WHERE id = 1"), env.DB.prepare("SELECT a FROM t WHERE id = ?").bind(2)]);
   assert.deepEqual(r.map((x) => x.results[0].a), ["x", "y"]);
-  DB.shake(/SELECT/, LOST, 3);
-  await assert.rejects(env.DB.prepare("SELECT a FROM t").all(), /connection lost/, "after the third time the error comes through");
+  DB.shake(/SELECT/, LOST, 4);
+  await assert.rejects(env.DB.prepare("SELECT a FROM t").all(), /connection lost/, "after the fourth time the error comes through");
 });
 
 test("a write runs once, also inside a batch with reads, and other errors come through at once", async () => {

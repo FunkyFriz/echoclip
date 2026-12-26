@@ -5,18 +5,27 @@
 
 pub mod acts;
 pub mod clip;
+pub mod backdrop;
 pub mod clip_draw;
+pub mod clipnote;
+pub mod frame;
 pub mod draw;
 pub mod feed;
+pub mod hold;
 pub mod hover;
 pub mod mode;
+pub mod moderate;
+pub mod onscreen;
+pub mod pcload;
 pub mod pages;
 pub mod pics;
 pub mod play;
 pub mod choice;
 pub mod post;
 pub mod privacy;
+pub mod sheets;
 pub mod state;
+pub mod gamelist;
 pub mod suggest;
 pub mod turns;
 

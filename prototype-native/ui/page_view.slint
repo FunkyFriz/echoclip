@@ -1,10 +1,12 @@
 // The page itself: the head, the big clip, pinned clips, clips, the person's boxes and the wall, in the order the server's
 // list has them (data and small pieces: page_parts.slint). It lies over Settings > Echo Profile.
 import { Loading, Rise } from "rise.slint";
-import { T, Btn, Icon, IconBtn, Ic, MenuRow, TipArea } from "theme.slint";
+import { T, MenuIn, Closing, Btn, Icon, IconBtn, Ic, MenuRow, TipArea } from "theme.slint";
 import { CtxRow } from "ctxmenu.slint";
 import { MeIc } from "me_icons.slint";
+import { Md } from "mod_box.slint";
 import { AtName } from "at_name.slint";
+import { Over } from "over.slint";
 import { EmoOver } from "emoji.slint";
 import { Tr } from "i18n.slint"; // app languages (src/i18n.rs)
 import { BadgeSpot } from "badge_tip.slint";
@@ -55,6 +57,7 @@ component SongVol inherits Rectangle {
                 viewbox-height: 12;
                 commands: "M3.9 0H7.9L4 12H0Z";
                 fill: i < round(Pg.song-vol / 10) ? #ffffffeb : ta.has-hover ? #ffffff42 : #ffffff2e;
+                animate fill { duration: 120ms; easing: ease; enabled: T.motion; } // as on the website
                 stroke-width: 0px;
             }
             ta := TouchArea {
@@ -320,7 +323,7 @@ component Head inherits Rectangle {
     in property <float> hue;
     in property <float> name-hue;
     callback menu(length, length);
-    property <bool> carded: Pg.look.card.alpha > 0;
+    property <bool> carded: Pg.look.card.alpha > 0 || Pg.look.card-edge.alpha > 0;
     property <length> in: root.carded ? 11px : 0px;       // over the banner; at the sides the card reaches out instead
     property <length> side: root.width < 620px ? 10px : 32px;
     // the numbers and buttons go on a line of their own when the name, its badges or the line under it wouldn't fit next to
@@ -402,8 +405,11 @@ component Head inherits Rectangle {
                         hue: root.name-hue;
                     }
                     if Pg.badges.length > 0: Rectangle {
-                        width: bds.preferred-width;
+                        // the backing grows outward: the badges stay where they are without it
+                        width: bds.preferred-width - (Pg.look.chip ? 10px : 0px);
                         Rectangle {
+                            x: Pg.look.chip ? -5px : 0px;
+                            width: bds.preferred-width;
                             y: (parent.height - self.height) / 2 + (Pg.low ? 3px : 0px);
                             height: Pg.look.chip ? 36px : 30px;
                             border-radius: T.r-m;
@@ -525,7 +531,7 @@ component Featured inherits Rectangle {
         height: root.two ? root.height : self.preferred-height;
         Text { text: Tr.t("Featured").to-uppercase(); letter-spacing: 0.5px; font-size: T.fs-s; font-weight: 600 + T.fw; color: root.l.lead; }
         Rectangle { height: 8px; }
-        Text { text: root.p.clip.title; font-size: T.fs-h1; letter-spacing: -0.5px; font-weight: 500 + T.fw; color: #f5f5f7; wrap: word-wrap; EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; spacing: -0.5px; wide: parent.width; wraps: true; } }
+        Text { text: root.p.clip.title; font-size: T.fs-h1; letter-spacing: -0.5px; font-weight: 500 + T.fw; color: na.has-hover ? root.l.lead : #f5f5f7; na := TouchArea { width: min(parent.width, parent.preferred-width); mouse-cursor: pointer; clicked => { Pg.act("clip", root.p.clip.id); } } wrap: word-wrap; EmoOver { of: parent.text; size: parent.font-size; weight: parent.font-weight; spacing: -0.5px; wide: parent.width; wraps: true; } }
         Rectangle { height: 8px; }
         Text { text: root.p.sub; font-size: T.fs-l; color: #a3a3a3; overflow: elide; }
         if root.p.tag != "": Text { text: root.p.tag; font-family: "JetBrains Mono"; font-size: T.fs-s; letter-spacing: 0.5px; color: #8e8e98; overflow: elide; }
@@ -572,6 +578,7 @@ component Featured inherits Rectangle {
                 pic-w: min(240px, info.width * 0.46);
                 top: root.p.title;
                 top-col: root.l.lead;
+                lit: root.l.lead;
                 glow: root.l.clip-glow;
                 bw: root.l.clip-bw;
                 edge: root.l.clip-edge;
@@ -628,6 +635,7 @@ component Case inherits PgBoxFrame {
         name: root.p.k == "favgame" ? root.p.clip.game : root.p.clip.title;
         sub: root.p.sub;
         text: root.own ? root.txt : #f5f5f7;
+        lit: Pg.look.lead;
         clicked => {
             if (root.p.k == "favgame") { Pg.act("game", root.p.clip.game); Pg.jump += 1; } else { Pg.act("clip", root.p.clip.id); }
         }
@@ -793,9 +801,15 @@ export component PageView inherits Rectangle {
     property <CcSaid> on;        // the comment whose menu is open
     property <length> mx;
     property <length> my;
+    property <int> sized: Over.sized;
+    changed sized => { root.menu = ""; }
     // what moves by itself: only while the page is in front, and only what the person picked
     property <bool> moves: Pg.live && T.motion && Pg.state == "ready";
-    property <duration> tick: root.moves && (root.l.turn || root.l.beat.r > 0 || root.l.pulse || root.l.shine || root.l.drift) ? animation-tick() : 0ms;
+    property <bool> ticks: root.moves && (root.l.turn || root.l.beat.r > 0 || root.l.pulse || root.l.shine || root.l.drift);
+    // 30 steps a second, like the RGB theme: animation-tick() in the binding drew the whole window at the monitor's full rate (24 Dec 2026)
+    property <duration> now;
+    Timer { interval: 33ms; running: root.ticks; triggered => { root.now = animation-tick(); } }
+    property <duration> tick: root.ticks ? root.now : 0ms;
     pure function wave(s: float) -> float { return s <= 0 ? 0 : 0.5 - 0.5 * cos(mod(root.tick / 1s, s) / s * 360deg); }
     property <float> turn: root.moves && root.l.turn ? mod(root.tick / 1s, 6) / 6 : 0;
     property <float> hue: root.moves && root.l.drift ? root.wave(root.l.speed * 2) * 45 : 0;
@@ -971,12 +985,14 @@ export component PageView inherits Rectangle {
                         owner-word: Tr.t("owner");
                         title-size: root.l.title;
                         off: Wl.off;
-                        none: Tr.t("Nothing here yet. Say hi.");
+                        none: Wl.can-write ? Tr.t("Nothing here yet. Say hi.") : Tr.t("Nothing here yet.");
                         hint: Tr.t("Write something on the wall");
                         send: Tr.t("Post");
                         can-write: Wl.can-write;
                         why: Wl.why;
                         signed: Wl.signed;
+                        door: Wl.door;
+                        fail: Wl.fail;
                         count: Wl.count;
                         said: Wl.said;
                         answer: Wl.answer;
@@ -1030,16 +1046,17 @@ export component PageView inherits Rectangle {
 
     // ----- the small menus -----
     if root.menu != "": TouchArea { clicked => { root.menu = ""; } scroll-event(e) => { accept } }
-    if root.menu != "": Rectangle {
+    Closing { open: root.menu != ""; }
+    if root.menu != "": MenuIn {
         property <length> room: root.height - 24px;
         width: root.menu == "games" ? 260px : 220px;
         height: min(self.room, mv.preferred-height + 10px);
         x: clamp(root.mx - self.width, 8px, root.width - self.width - 8px);
-        y: min(root.my, root.height - self.height - 12px);
+        y: self.dy + min(root.my, root.height - self.height - 12px);
         border-radius: T.r-m;
         border-width: 1phx;
         border-color: T.line;
-        background: T.panel;
+        background: T.panel.with-alpha(0.9);
         drop-shadow-blur: 26px;
         drop-shadow-offset-y: 8px;
         drop-shadow-color: #000000a0;
@@ -1060,11 +1077,13 @@ export component PageView inherits Rectangle {
                     CtxRow { icon: Ic.globe; text: Tr.t("Open in the browser"); clicked => { root.menu = ""; Pg.act("web", ""); } }
                     if !Pg.mine && Pg.signed-in: CtxRow { icon: Pg.ic-block; text: Pg.blocked ? Tr.t("Unblock") : Tr.t("Block"); clicked => { root.menu = ""; Pg.act("block", ""); } }
                     if !Pg.mine: CtxRow { icon: Pg.ic-flag; text: Tr.t("Report this profile"); clicked => { root.menu = ""; Pg.act("report", ""); } }
+                    if Md.on: CtxRow { icon: MeIc.team; text: Tr.t("Moderation"); clicked => { root.menu = ""; Md.act("person", Pg.handle); } }
                 }
                 if root.menu == "said": VerticalLayout {
                     if root.on.can-delete: MenuRow { icon: Ic.del; red: true; text: Tr.t("Delete"); clicked => { root.menu = ""; Wl.act("delete", root.on.id); } }
                     if root.on.can-block: MenuRow { icon: MeIc.block; red: true; text: Tr.t("Block"); clicked => { root.menu = ""; Wl.act("block", root.on.by.h); } }
                     if root.on.can-report: MenuRow { icon: MeIc.flag; text: Tr.t("Report"); clicked => { root.menu = ""; Wl.act("report", root.on.id); } }
+                    if Md.on && root.on.can-report: MenuRow { icon: MeIc.team; text: Tr.t("Moderation"); clicked => { root.menu = ""; Md.act("wall", root.on.id); } }
                 }
                 if root.menu == "sort": VerticalLayout {
                     for o in ["new", "old", "likes", "views"]: MenuRow {

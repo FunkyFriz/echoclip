@@ -98,7 +98,8 @@ pub fn auto_elevate(game: &str, pid: u32, record: bool) -> Auto {
     let elevated = echo_elevated();
     let leaving = LEAVING.load(Ordering::Relaxed);
     let declined = *DECLINED.lock().unwrap_or_else(|e| e.into_inner());
-    if elevated || leaving || record || declined == Some(pid) {
+    // an open edit would be gone with this copy, and nobody sees a question behind the game
+    if elevated || leaving || record || declined == Some(pid) || echo_core::recorder::editor_open() {
         return Auto::Idle;
     }
     if !auto_allowed(elevated, admin_held_back(), leaving, record, declined, pid) {
@@ -117,16 +118,27 @@ pub fn auto_elevate(game: &str, pid: u32, record: bool) -> Auto {
     }
 }
 
-/// At start: a copy started by "Run as administrator" waits until the old one has quit (15 s at most), so it gets the
-/// single-instance lock instead of showing the old window and quitting.
+/// How long the copy with admin rights waits for the old one. It quits by itself, but first it finishes a running save, stops
+/// the recorder and sends its numbers: 15 s wasn't always enough (21 Dec 2026, Echo gone after the prompt was allowed) - the
+/// new one then found the old one's lock, handed over to it and quit, and a moment later the old one was gone too.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn keep_waiting(old_runs: bool, secs: u64) -> bool {
+    old_runs && secs < 120
+}
+
+/// At start: a copy started by "Run as administrator" waits until the old one has quit, so it gets the single-instance
+/// lock instead of showing the old window and quitting.
 #[cfg(windows)]
 pub fn wait_for_old() {
+    crate::updrun::wait_for_old(); // started by an update instead
+    use echo_core::{recorder::log_line, winutil::pid_alive};
     let args: Vec<String> = std::env::args().collect();
     let Some(pid) = wait_pid(&args) else { return };
     let t = std::time::Instant::now();
-    while echo_core::winutil::pid_alive(pid) && t.elapsed().as_secs() < 15 {
+    while keep_waiting(pid_alive(pid), t.elapsed().as_secs()) {
         std::thread::sleep(std::time::Duration::from_millis(200));
     }
+    log_line(&format!("admin: this copy waited {:.1} s for the old Echo, still there: {}", t.elapsed().as_secs_f32(), pid_alive(pid)));
 }
 
 /// A game that runs as administrator is in front and Echo's keys don't reach it: restart Echo with admin rights when
@@ -149,6 +161,30 @@ pub fn game_hides_keys(game: &str, pid: u32, auto: bool, record: bool) {
             log_line(&format!("hotkey: {game} runs as administrator - its keys don't reach Echo"));
             toast("Save keys can't reach this game", &format!("{game} runs as administrator. Turn on Settings > App > Run as administrator."), false);
         }
+    }
+}
+
+/// Whether the task was ever made is kept in this file in Echo's folder: "yes" or "no", nothing = not known yet. Until 24 Dec 2026
+/// every start ran `schtasks` to ask, also on all the PCs where "Run as administrator" was never on, and a program that asks about
+/// tasks each time it starts looks worse than it is.
+#[cfg(windows)]
+fn note() -> std::path::PathBuf {
+    echo_core::settings::data_dir().join("admin-task.txt")
+}
+/// ask Windows about the task? Only a clear "no" saves the question
+#[cfg_attr(not(windows), allow(dead_code))]
+fn must_ask(noted: Option<&str>) -> bool {
+    noted.map(str::trim) != Some("no")
+}
+/// What to note after a try, None = leave it as it is. `there` = Windows' answer, None = it couldn't be asked. "No" only when
+/// Windows says so or the task was just removed: somebody who declines the removal is asked again at the next start, as before.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn to_note(want: bool, ok: bool, there: Option<bool>) -> Option<&'static str> {
+    match (want, ok) {
+        (true, true) => Some("yes"),
+        (true, false) => None,
+        (false, true) => Some("no"),
+        (false, false) => (there == Some(false)).then_some("no"),
     }
 }
 
@@ -204,15 +240,31 @@ pub fn apply(on: bool, with_windows: bool) -> bool {
     let mut done = DONE.lock().unwrap_or_else(|e| e.into_inner());
     if *done != Some(want) {
         let args = task_args(&exe, want);
-        // removing an admin task needs admin rights too: then Windows asks
-        let ok = if admin || want {
-            let a: Vec<&str> = args.iter().map(String::as_str).collect();
-            schtasks(&a).status().is_ok_and(|s| s.success())
+        let a: Vec<&str> = args.iter().map(String::as_str).collect();
+        let run = |a: &[&str]| schtasks(a).status().is_ok_and(|s| s.success());
+        let noted = std::fs::read_to_string(note()).ok();
+        let mut there = None;
+        let ok = if want {
+            let whole = crate::admintask::make(TASK, &exe, run);
+            if !whole { log_line("admin: Windows didn't take the task's full description - made with its defaults"); }
+            whole || run(&a)
+        } else if must_ask(noted.as_deref()) {
+            there = task_exists();
+            // removing an admin task needs admin rights too: then Windows asks
+            there == Some(true) && if admin { run(&a) } else { run_elevated("schtasks", &format!("/Delete /TN \"{TASK}\" /F"), true) == Some(0) }
         } else {
-            task_exists() && run_elevated("schtasks", &format!("/Delete /TN \"{TASK}\" /F"), true) == Some(0)
+            false
         };
+        if let Some(t) = to_note(want, ok, there).filter(|t| noted.as_deref() != Some(*t)) {
+            let _ = std::fs::write(note(), t);
+        }
         if want || ok {
             log_line(&format!("admin: start-with-Windows task {}", if want { if ok { "made" } else { "couldn't be made" } } else { "removed" }));
+        }
+        if want && !ok {
+            // the normal start entry stays (it was taken away, and Echo no longer started with Windows at all). Tried again with the next
+            // change of a setting
+            return false;
         }
         *done = Some(want);
     }
@@ -220,8 +272,8 @@ pub fn apply(on: bool, with_windows: bool) -> bool {
 }
 
 #[cfg(windows)]
-fn task_exists() -> bool {
-    schtasks(&["/Query", "/TN", TASK]).status().is_ok_and(|s| s.success())
+fn task_exists() -> Option<bool> {
+    schtasks(&["/Query", "/TN", TASK]).status().ok().map(|s| s.success())
 }
 
 #[cfg(test)]
@@ -256,6 +308,26 @@ mod tests {
         assert_eq!(restart_args(&a(&["--autostart"]), 42), a(&["--autostart", "--wait-pid", "42"]));
         assert_eq!(restart_args(&a(&["--wait-pid", "7", "--autostart"]), 42), a(&["--autostart", "--wait-pid", "42"]), "an old one isn't passed on");
         assert_eq!(wait_pid(&a(&["echo.exe", "--wait-pid"])), None);
+        // a save of a long recording takes more than 15 s: the new one is still waiting then
+        assert!(keep_waiting(true, 60) && !keep_waiting(false, 0) && !keep_waiting(true, 120));
+    }
+
+    #[test]
+    fn windows_is_asked_about_the_task_until_the_answer_is_no() {
+        assert!(must_ask(None), "an Echo that never noted it: once");
+        assert!(must_ask(Some("yes")) && must_ask(Some("")) && must_ask(Some("n")), "made, or a file that can't be read right");
+        assert!(!must_ask(Some("no")) && !must_ask(Some("no\r\n")));
+        assert_eq!(to_note(true, true, None), Some("yes"));
+        assert_eq!(to_note(true, false, None), None, "it couldn't be made: an older one may still be there");
+        assert_eq!(to_note(false, true, Some(true)), Some("no"));
+        assert_eq!(to_note(false, false, Some(false)), Some("no"), "never made: the usual PC");
+        assert_eq!(to_note(false, false, Some(true)), None, "the removal was declined");
+        assert_eq!(to_note(false, false, None), None, "no answer isn't a no");
+        // turned on, made, turned off, removed: asked in between, then never again
+        let mut noted = to_note(true, true, None);
+        assert!(must_ask(noted));
+        noted = to_note(false, true, Some(true)).or(noted);
+        assert!(!must_ask(noted) && to_note(false, false, None).or(noted) == Some("no"));
     }
 
     #[test]

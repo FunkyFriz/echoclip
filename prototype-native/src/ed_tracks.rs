@@ -3,8 +3,10 @@
 //! it as before. Rows split off with U go into their own track; a muted row stays silent there too, so a voice muted in
 //! the editor isn't hidden in a track nobody hears. Only the plain export keeps them: YouTube / TikTok / Discord files
 //! stay one track. 7 Dec 2026: the export kept only the mix, so an edit lost the tracks (GitHub #5).
-//! Also: how many sound tracks an MP4 has, read from its box headers only (cleanup warns when an edit has fewer).
+//! For the tests: how many sound tracks an MP4 has, read from its box headers only.
+#[cfg(test)]
 use std::io::{Read, Seek, SeekFrom};
+#[cfg(test)]
 use std::path::Path;
 
 const AF: &str = "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo";
@@ -80,10 +82,25 @@ pub fn map_args(n: u32) -> Vec<String> {
     a
 }
 
+/// The names of a clip's sound tracks ("Mix", "Voice chat: Discord"), "" where it has none. "SoundHandler" is what ffmpeg writes by itself.
+pub fn names(ff: &std::path::Path, clip: &std::path::Path) -> Vec<String> {
+    crate::edrender::hidden_cmd(&crate::edrender::ffprobe(ff))
+        .args(["-v", "error", "-select_streams", "a", "-show_entries", "stream=index:stream_tags=handler_name", "-of", "csv=p=0"]).arg(clip)
+        .stdin(std::process::Stdio::null()).output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).lines().map(|l| l.split_once(',').map_or("", |x| x.1).trim().trim_matches('"')).map(|n| if n == "SoundHandler" { String::new() } else { n.into() }).collect())
+        .unwrap_or_default()
+}
+
+/// Each track's name has two places in an .mp4, and ffmpeg takes only one along when it writes a clip anew: Echo and ffprobe still found
+/// it, VLC and video editors showed "Track 1" to "Track 7" after a trim (26 Dec 2026). These options write the other one again.
+pub fn titles(ff: &std::path::Path, src: &std::path::Path) -> Vec<String> {
+    names(ff, src).iter().enumerate().filter(|(_, n)| !n.is_empty()).flat_map(|(t, n)| [format!("-metadata:s:a:{t}"), format!("title={n}")]).collect()
+}
+
 impl crate::editor::Editor {
     /// how many of the clip's sound tracks an export keeps (0 = only the mix): the plain export of a clip with several
     pub fn kept_tracks(&self, preset: &str, has_audio: bool) -> u32 {
-        if preset.is_empty() && has_audio && !self.p.mute && self.tracks > 1 {
+        if matches!(preset, "" | "over") && has_audio && !self.p.mute && self.tracks > 1 {
             self.tracks
         } else {
             0
@@ -93,6 +110,7 @@ impl crate::editor::Editor {
 
 /// how many sound tracks an MP4 has, from its box headers (a few small reads, the media itself is skipped).
 /// None = not an MP4 this can read.
+#[cfg(test)]
 pub fn sound_tracks(path: &Path) -> Option<u32> {
     let mut f = std::fs::File::open(path).ok()?;
     let len = f.metadata().ok()?.len();
@@ -111,6 +129,7 @@ pub fn sound_tracks(path: &Path) -> Option<u32> {
 }
 
 /// the boxes between `from` and `to`: (type, where its contents start, where it ends)
+#[cfg(test)]
 fn kids(f: &mut std::fs::File, from: u64, to: u64) -> Vec<([u8; 4], u64, u64)> {
     let mut out = vec![];
     let mut at = from;
@@ -139,6 +158,14 @@ fn kids(f: &mut std::fs::File, from: u64, to: u64) -> Vec<([u8; 4], u64, u64)> {
     out
 }
 
+/// The programs that can be heard in a clip with a track for each: (track, the app's name when the clip knows it - "Discord" -, else what
+/// kind of sound it is). For U in the editor and Trim > Audio in the player. Levels unknown = every track counts.
+pub fn app_rows(tracks: u32, levels: &[f64], apps: &[String]) -> Vec<(u32, String)> {
+    let loud = |t: u32| t < tracks && levels.get(t as usize).is_none_or(|&l| l > -70.0);
+    [(3, "Game"), (4, "Voice chat"), (5, "Browser"), (6, "Music")].into_iter().filter(|(t, _)| loud(*t))
+        .map(|(t, l)| (t, apps.get(t as usize).filter(|a| !a.is_empty()).cloned().unwrap_or_else(|| l.into()))).collect()
+}
+
 /// How many rows U (Separate audio) would give this clip, the same way `Editor::detach_audio` picks them: game, voice
 /// chat, browser and music when they have sound, else desktop; plus the mic when it has sound. None below 2 - then
 /// there's nothing to hint at. Levels unknown (not measured yet) count as sound.
@@ -153,6 +180,17 @@ pub fn split_rows(tracks: u32, levels: &[f64]) -> Option<u32> {
         (1..tracks).filter(|&t| loud(t)).count() as u32
     };
     (n >= 2).then_some(n)
+}
+
+/// The edit for ffmpeg. Windows takes 32,767 characters for a whole command, and an edit with a hundred cuts is longer than
+/// that: the export failed at once, with every encoder. A long one goes into a file (`-/filter_complex` came with ffmpeg 7,
+/// and the option before it is on its way out).
+pub fn graph_args(graph: &str, file: &std::path::Path, major: u32) -> Vec<String> {
+    if graph.len() > 16_000 && std::fs::write(file, graph).is_ok() {
+        let how = if major == 0 || major >= 7 { "-/filter_complex" } else { "-filter_complex_script" };
+        return vec![how.into(), file.to_string_lossy().into()];
+    }
+    vec!["-filter_complex".into(), graph.into()]
 }
 
 #[cfg(test)]

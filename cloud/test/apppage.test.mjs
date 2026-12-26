@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { FIVE, handleOf, testSite } from "./testsite.mjs";
 
-const { SCHEMA, DEFAULT, themeStyle, BOX_KEYS } = await import("../src/theme.js");
+const { SCHEMA, DEFAULT, pictureCss, themeStyle, BOX_KEYS } = await import("../src/theme.js");
 const { appLook, NOT_IN_ECHO } = await import("../src/applook.js");
 const { cleanBox, forEcho, KINDS } = await import("../src/parts.js");
 const { DRAW } = await import("../src/profilepage.js");
@@ -16,6 +16,19 @@ const COLS = ["#13a0b4", "#c81e5a"], copy = (o) => JSON.parse(JSON.stringify(o))
 const look = (theme, x = {}) => ({ color: "#7c5cff", color2: "", pro: true, theme, bg: "/u/a/bg?v=1", bgType: "image/webp", bgStill: "", banner: "", boxPics: {}, ...x });
 /// other values a field can have than the one it has now
 const others = ([kind, a], v) => (kind === "c" ? COLS : kind === "n" ? [a[0], a[1], Math.round((a[0] + a[1]) / 2)] : kind === "p" ? a : [true, false]).filter((x) => x !== v);
+
+// 23 Dec 2026: on a page without a background picture a header with a colour of its own was a flat block with cut edges
+test("a header with its own colour is a whole card with and without a background picture, in Echo too", () => {
+  const t = copy(DEFAULT); t.head.panel = "#091528"; t.box.gs = 40;
+  for (const bg of ["", "/u/a/bg?v=1"]) {
+    const css = pictureCss(bg, "") + themeStyle(look(t, { bg })), head = appLook(look(t, { bg })).head;
+    assert.match(css, /\.hcard\{[^}]*border-radius:20px;padding:10px/, `corners and padding, picture: ${!!bg}`);
+    assert.match(css, /(?<!bgclip\) )main \.hcard\{box-shadow:/, `glow, picture: ${!!bg}`);
+    assert.ok(head.card && head.edge && head.glow, `Echo, picture: ${!!bg}`);
+  }
+  const plain = copy(DEFAULT); plain.box.panel = "#091528";
+  assert.doesNotMatch(themeStyle(look(plain, { bg: "" })), /\.hcard\{[^}]*padding/, "no colour of its own and no picture: no card");
+});
 
 test("every look field that changes the site's page changes Echo's record", () => {
   // looks to start from: plain, and one with everything on, so fields that need another one first count too
@@ -72,6 +85,34 @@ test("GET /app/page: the five test profiles", async () => {
   const page = JSON.parse(await (await site.get(`/app/page?u=${handleOf("everything")}&part=clips&g=Minecraft`)).text());
   assert.deepEqual(page.parts.map((p) => p.k), ["clips"]);
   assert.ok(page.parts[0].clips.length > 0 && page.parts[0].clips.every((c) => c.game === "Minecraft"));
+});
+
+// 24 Dec 2026: with the newest clip featured, the one after it was called "Newest clip", and in the order "Oldest" the oldest one was
+test("the clip beside the featured one is what its label says", async () => {
+  const id = site.db.prepare("SELECT user_id FROM profiles WHERE handle = ?").get(handleOf("empty")).user_id, NOW = Math.floor(Date.now() / 1000);
+  const was = site.db.prepare("SELECT cases, featured FROM profiles WHERE user_id = ?").get(id);
+  const clips = (...l) => { site.db.prepare("DELETE FROM shares WHERE user_id = ?").run(id); for (const [c, days, views, likes] of l) site.db.prepare("INSERT INTO shares (id, user_id, key, title, created, public_at, expires, public, views, likes) VALUES (?,?,?,?,?,?,0,1,?,?)").run(c, id, `u/${id}/${c}.mp4`, c, NOW - days * 86400, NOW - days * 86400, views, likes); };
+  const side = async (featured, sort = "new") => {
+    site.db.prepare("UPDATE profiles SET cases = '', featured = ? WHERE user_id = ?").run(featured, id);
+    const f = JSON.parse(await (await site.get(`/app/page?u=${handleOf("empty")}&s=${sort}`)).text()).parts.find((p) => p.k === "featured");
+    return f && f.side ? [f.side.tag, f.side.clip.id] : null;
+  };
+  try {
+    clips(["combo1", 1, 16, 0], ["truck1", 9, 61, 0], ["older1", 20, 5, 0]);
+    assert.deepEqual(await side("truck1"), ["newest", "combo1"]);
+    assert.deepEqual(await side("combo1"), ["watched", "truck1"], "the newest one is featured");
+    for (const s of ["old", "views", "likes"]) assert.deepEqual([await side("truck1", s), await side("combo1", s)], [["newest", "combo1"], ["watched", "truck1"]], `clips in the order ${s}`);
+    clips(["combo1", 1, 90, 0], ["truck1", 9, 61, 0]);
+    assert.deepEqual(await side("combo1"), ["more", "truck1"], "the newest and the most watched");
+    clips(["combo1", 1, 90, 0], ["truck1", 9, 61, 2]);
+    assert.deepEqual(await side("combo1"), ["liked", "truck1"]);
+    clips(["combo1", 1, 90, 3], ["truck1", 9, 61, 2]);
+    assert.deepEqual(await side("combo1"), ["more", "truck1"], "the second most liked isn't the most liked");
+    clips(["combo1", 1, 90, 0]);
+    assert.equal(await side("combo1"), null, "no other clip");
+    const html = await (async () => { clips(["combo1", 1, 16, 0], ["truck1", 9, 61, 0]); await side("combo1"); return (await site.get(`/u/${handleOf("empty")}`)).text(); })();
+    assert.match(html, /<em>Most watched clip<\/em>/);
+  } finally { clips(); site.db.prepare("UPDATE profiles SET cases = ?, featured = ? WHERE user_id = ?").run(was.cases, was.featured, id); }
 });
 
 test("nobody, odd names and somebody who's paused get the same answer", async () => {

@@ -2,7 +2,7 @@
 //! 1) evdev: read /dev/input/event* directly (user must be in the `input` group) - keys are set in Echo.
 //! 2) X11 without /dev/input (the Flatpak on Xfce, Cinnamon, MATE): the X server's raw key events - keys set in Echo.
 //! 3) fallback: XDG GlobalShortcuts portal (KDE asks once to confirm / lets you change the keys).
-//! Same API as hotkey.rs on Windows: set(), set_ptt(), start(). Mouse buttons (Mouse3-5) work with evdev only.
+//! Same API as hotkey.rs on Windows: set(), set_ptt_keys(), start(). Mouse buttons (Mouse3-5) work with evdev only.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
@@ -162,10 +162,6 @@ fn trigger(keys: &str) -> Option<String> {
     Some(s + &k)
 }
 
-pub fn set_ptt(code: &str) {
-    set_ptt_keys(&[code]);
-}
-
 /// Push-to-talk keys (single key names; the first three count, "" = none).
 pub fn set_ptt_keys(codes: &[&str]) {
     let codes: Vec<String> = codes.iter().filter(|c| !c.is_empty()).take(3).map(|c| c.to_string()).collect();
@@ -287,9 +283,16 @@ fn portal_start(readable: usize) {
     });
 }
 
+/// this desktop has no shortcuts for apps at all (GNOME before 48, sway, ...): Echo's keys can't work without the input group
+static NONE_HERE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn no_shortcuts() -> bool {
+    NONE_HERE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// The portal gave an error: no shortcut dialog is open, so the Flatpak's recording has nothing to wait for. Cinnamon,
 /// MATE and Xfce have no GlobalShortcuts at all, and Echo stayed on "Starting…" for ever there (14 Dec 2026).
 fn portal_failed(e: String, last: &mut String) {
+    if ["No such interface", "DBus.Error.UnknownInterface", "DBus.Error.UnknownMethod"].iter().any(|w| e.contains(w)) { NONE_HERE.store(true, std::sync::atomic::Ordering::Relaxed); } // English for everybody
     if e != *last { crate::recorder::log_line(&format!("hotkey: portal: {e}")); }
     *last = e;
     crate::linuxutil::set_shortcuts_settled("no shortcut dialog on this desktop");
@@ -593,9 +596,11 @@ fn portal_loop() -> Result<(), String> {
     let mut session: Option<dbus::Path<'static>> = None;
     loop {
         if restarted.load(Ordering::Relaxed) {
+            ptt_session_over();
             return Err("the portal started again - binding the keys again".into());
         }
         if PORTAL_DIRTY.swap(false, Ordering::Relaxed) {
+            ptt_session_over();
             // a session's shortcuts can only be bound once: close it and make a new one
             if let Some(s) = session.take() {
                 let sp = conn.with_proxy("org.freedesktop.portal.Desktop", s, Duration::from_secs(5));
@@ -648,6 +653,7 @@ fn portal_loop() -> Result<(), String> {
             let mut opt = PropMap::new();
             opt.insert("handle_token".into(), Variant(Box::new(format!("{tok}b")) as Box<dyn RefArg>));
             let _: (dbus::Path,) = proxy.method_call(iface, "BindShortcuts", (sp.clone(), list, "", opt)).map_err(|e| e.to_string())?;
+            NONE_HERE.store(false, std::sync::atomic::Ordering::Relaxed); // it wasn't up yet at login
             crate::recorder::log_line("hotkey: shortcuts sent to the KDE portal (confirm them in the KDE dialog)");
             *current.lock().unwrap_or_else(|e| e.into_inner()) = sp.to_string();
             session = Some(sp);
@@ -675,6 +681,15 @@ fn portal_groups(combos: &[(String, u32)]) -> Vec<(String, String, Vec<u32>)> {
         out.push((id, keys.clone(), vec![*secs]));
     }
     out
+}
+
+/// The portal's session ends: a push-to-talk key that is down now never says that it was let go, and the microphone stayed open until the
+/// next press (K7 check, 23 Dec 2026; Windows has pttwatch.rs for the same)
+fn ptt_session_over() {
+    if PTT_DOWN.swap(0, Ordering::Relaxed) != 0 {
+        crate::recorder::PTT_HELD.store(false, Ordering::Relaxed);
+        crate::recorder::log_line("hotkey: portal: push-to-talk let go, the shortcut session ended while the key was down");
+    }
 }
 
 /// a Session.Closed signal is for the session in use (not one Echo closed itself to bind again)
@@ -724,6 +739,22 @@ mod tests {
         assert!(super::closed_is_mine(cur, cur));
         assert!(!super::closed_is_mine("/org/freedesktop/portal/desktop/session/1_42/echo99_1", cur), "the one Echo closed itself");
         assert!(!super::closed_is_mine(cur, ""), "nothing bound yet");
+    }
+
+    #[test]
+    fn a_session_that_ends_closes_the_microphone() {
+        use std::sync::atomic::Ordering::Relaxed;
+        let held = |i, down| crate::recorder::PTT_HELD.store(crate::recorder::ptt_bit(&super::PTT_DOWN, i, down), Relaxed);
+        held(0, true);
+        held(1, true);
+        super::ptt_session_over();
+        assert!(!crate::recorder::PTT_HELD.load(Relaxed));
+        // the next press and its end count as always
+        held(0, true);
+        assert!(crate::recorder::PTT_HELD.load(Relaxed));
+        held(0, false);
+        assert!(!crate::recorder::PTT_HELD.load(Relaxed));
+        super::ptt_session_over();
     }
 
     #[test]
@@ -789,7 +820,10 @@ mod tests {
         assert!(!crate::linuxutil::shortcuts_settled());
         let mut last = String::new();
         let e = "No such interface “org.freedesktop.portal.GlobalShortcuts” on object at path /org/freedesktop/portal/desktop";
+        super::portal_failed("a timeout".into(), &mut last);
+        assert!(!super::no_shortcuts());
         super::portal_failed(e.into(), &mut last);
+        assert!(super::no_shortcuts());
         assert!(crate::linuxutil::shortcuts_settled());
         assert_eq!(last, e);
     }

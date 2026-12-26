@@ -14,7 +14,7 @@ pub struct Look {
     pub front: bool,
     pub game: bool,
     pub playing: bool,
-    /// the setup, the tour, What's new, a dialog, the editor or another window is open
+    /// the setup, the tour, What's new (or it's still to come), a dialog, a menu, the editor or another window is open
     pub other: bool,
 }
 

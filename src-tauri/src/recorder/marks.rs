@@ -76,13 +76,17 @@ impl Bookmark {
 
 /// Where bookmark presses and auto-clip marks (unix seconds) land in a recording, in seconds from its start. `ends` =
 /// when each of its pieces was finished. A hole between two pieces (the recorder was paused or restarted) isn't in the
-/// video, so it doesn't count.
-pub(super) fn mark_times_of(ends: &[f64], marks: &[Bookmark]) -> Vec<Bookmark> {
+/// video, so it doesn't count. `left` = when the pieces were finished that had to be left out of the video.
+pub(super) fn mark_times_of(ends: &[f64], left: &[f64], marks: &[Bookmark]) -> Vec<Bookmark> {
     let seg = SEG as f64;
     let mut at = 0.0;
     let mut spans: Vec<(f64, f64, f64)> = Vec::new(); // from, to (unix), to (in the video)
     for (i, &end) in ends.iter().enumerate() {
-        let gap = if i == 0 { seg } else { end - ends[i - 1] };
+        let gap = if i == 0 { seg } else {
+            // 23 Dec 2026: a single piece left out leaves a gap of just 4 s, which counted as video: later marks came 2 s late
+            let out = left.iter().filter(|&&t| ends[i - 1] < t && t < end).count();
+            end - ends[i - 1] - seg * out as f64
+        };
         let len = if gap <= 0.0 { 0.0 } else if gap > seg * 2.0 { seg } else { gap };
         at += len;
         spans.push((end - len, end, at));
@@ -109,19 +113,30 @@ mod mark_tests {
     fn marks_follow_the_video() {
         // pieces of 2 s from 100 to 106, a hole, then 206 to 210
         let ends = [102.0, 104.0, 106.0, 208.0, 210.0];
-        assert_eq!(times(&mark_times_of(&ends, &plain(&[101.0, 105.5]))), vec![1.0, 5.5]);
-        assert_eq!(times(&mark_times_of(&ends, &plain(&[150.0, 207.0, 209.0]))), vec![6.0, 7.0, 9.0]);
+        assert_eq!(times(&mark_times_of(&ends, &[], &plain(&[101.0, 105.5]))), vec![1.0, 5.5]);
+        assert_eq!(times(&mark_times_of(&ends, &[], &plain(&[150.0, 207.0, 209.0]))), vec![6.0, 7.0, 9.0]);
         // before the first and after the last piece: not in the video
-        assert!(mark_times_of(&ends, &plain(&[50.0, 211.0])).is_empty());
-        assert!(mark_times_of(&[], &plain(&[1.0])).is_empty());
+        assert!(mark_times_of(&ends, &[], &plain(&[50.0, 211.0])).is_empty());
+        assert!(mark_times_of(&[], &[], &plain(&[1.0])).is_empty());
         // pieces that come a little late or early don't add up to a drift
-        assert_eq!(times(&mark_times_of(&[102.0, 104.3, 106.0], &plain(&[106.0]))), vec![6.0]);
+        assert_eq!(times(&mark_times_of(&[102.0, 104.3, 106.0], &[], &plain(&[106.0]))), vec![6.0]);
+    }
+    #[test]
+    fn a_left_out_piece_moves_no_mark() {
+        // the piece that ended at 106 isn't in the video, whatever the file times wobble by
+        for later in [107.998, 108.0, 108.002] {
+            let ends = [102.0, 104.0, later, later + 2.0];
+            assert_eq!(times(&mark_times_of(&ends, &[106.0], &plain(&[103.0, later + 1.0]))), vec![3.0, 7.0], "{later}");
+        }
+        // two in a row, and one at the edge of a pause
+        assert_eq!(times(&mark_times_of(&[102.0, 108.0], &[104.0, 106.0], &plain(&[107.0]))), vec![3.0]);
+        assert_eq!(times(&mark_times_of(&[102.0, 206.0], &[104.0], &plain(&[205.0]))), vec![3.0]);
     }
     #[test]
     fn marks_keep_their_kind_through_a_recording() {
         let ends = [102.0, 104.0, 106.0];
         let marks = vec![Bookmark::typed(101.0, "knock", "Knocked out"), Bookmark::plain(105.5)];
-        let out = mark_times_of(&ends, &marks);
+        let out = mark_times_of(&ends, &[], &marks);
         assert_eq!(out, vec![Bookmark::typed(1.0, "knock", "Knocked out"), Bookmark::plain(5.5)]);
     }
     #[test]

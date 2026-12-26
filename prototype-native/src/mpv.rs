@@ -41,6 +41,7 @@ pub const P_FLIP_Y: c_int = 4;
 pub const P_X11_DISPLAY: c_int = 8;
 pub const P_WL_DISPLAY: c_int = 9;
 pub const P_BLOCK_FOR_TARGET_TIME: c_int = 12;
+pub const P_SKIP_RENDERING: c_int = 13;
 pub const P_SW_SIZE: c_int = 17;
 pub const P_SW_FORMAT: c_int = 18;
 pub const P_SW_STRIDE: c_int = 19;
@@ -134,7 +135,10 @@ fn shared_lib() -> Result<std::sync::Arc<libloading::Library>, String> {
     if let Some(l) = k.as_ref() {
         return Ok(l.clone());
     }
-    let l = std::sync::Arc::new(open_lib().inspect_err(|e| crate::errsend::tell("player", e))?);
+    let l = std::sync::Arc::new(open_lib().map_err(|(text, tried)| {
+        crate::errsend::tell_parts("player", &load_report(&text, &tried));
+        text
+    })?);
     *k = Some(l.clone());
     Ok(l)
 }
@@ -196,8 +200,25 @@ fn load_api() -> Result<Api, String> {
     }
 }
 
-/// Finds and loads libmpv (next to the exe first, then the system's)
-fn open_lib() -> Result<libloading::Library, String> {
+/// The error report about a libmpv that didn't load. The text for the person is long, and the report was cut before the part that says why.
+/// First come the files that are there and didn't load: the AppImage's own names the library it misses. A report without such a line
+/// means there was none, as in the plain .tar.gz. Then what the system said to each name.
+fn load_report(text: &str, tried: &[String]) -> Vec<String> {
+    let what = text.split(" - ").next().unwrap_or(text).to_string();
+    let (mut there, mut gone) = (vec![], vec![]);
+    for t in tried {
+        let (name, why) = t.split_once(": ").unwrap_or((t.as_str(), ""));
+        match name.rsplit_once(['/', '\\']) {
+            Some((_, file)) => there.push(format!("{file} is there: {why}")), // English for everybody
+            // "libmpv.so.2: libmpv.so.2: cannot open shared object file"
+            None => gone.push(if why.starts_with(name) { why.to_string() } else { t.clone() }),
+        }
+    }
+    std::iter::once(what).chain(there).chain(gone).collect()
+}
+
+/// Finds and loads libmpv (next to the exe first, then the system's). Err = the text for the person, and each file tried with its error
+fn open_lib() -> Result<libloading::Library, (String, Vec<String>)> {
     let names: &[&str] = if cfg!(windows) { &["libmpv-2.dll", "mpv-2.dll", "mpv-1.dll"] } else { &["libmpv.so.2", "libmpv.so.1", "libmpv.so"] };
     let mut dirs: Vec<std::path::PathBuf> = vec![];
     if let Some(d) = std::env::current_exe().ok().and_then(|p| p.parent().map(|p| p.to_path_buf())) {
@@ -268,7 +289,7 @@ fn open_lib() -> Result<libloading::Library, String> {
     }
     // shown as "Can't play: ..." in the player; Linux: say which package brings it
     #[cfg(target_os = "linux")]
-    let hint = linux_hint(echo_core::linuxutil::immutable_os());
+    let hint = linux_hint(echo_core::linuxutil::immutable_os(), &echo_core::linuxutil::install_cmd("mpv"));
     #[cfg(not(target_os = "linux"))]
     let hint = " - updating the graphics driver usually fixes this";
     let what = if tried.iter().any(|t| t.ends_with("crashes with this graphics driver")) {
@@ -276,18 +297,22 @@ fn open_lib() -> Result<libloading::Library, String> {
     } else {
         "libmpv not found"
     };
-    lib.ok_or_else(|| format!("{what}{hint} ({})", tried.join("; ")))
+    lib.ok_or_else(|| (format!("{what}{hint} ({})", tried.join("; ")), tried))
 }
 
 /// Linux: what to do when libmpv didn't load. 21 Dec 2026: Bazzite / Silverblue / SteamOS don't install packages the
 /// usual way - a Bazzite player was told to install mpv-libs; the Flatpak has the player inside (like the recorder's
-/// message, screenshare.rs).
+/// message, screenshare.rs). `cmd` = this system's own command for it (linuxutil.rs `install_cmd`)
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn linux_hint(immutable: bool) -> &'static str {
+fn linux_hint(immutable: bool, cmd: &str) -> String {
     if immutable {
-        " - this system doesn't install programs the usual way: use Echo's Flatpak instead, it has the player built in (echoclip.link/download)"
+        " - this system doesn't install programs the usual way: use Echo's Flatpak instead, it has the player built in (echoclip.link/download)".into()
+    } else if cmd.starts_with("sudo apt") {
+        format!(" - {cmd} brings it (on Ubuntu 22.04, Debian 11 and older it's called libmpv1), then restart Echo")
+    } else if cmd.starts_with("sudo") {
+        format!(" - {cmd} brings it, then restart Echo")
     } else {
-        " - install mpv (Fedora/Nobara: mpv-libs, Ubuntu/Debian: libmpv2 or libmpv1, Arch: mpv)"
+        " - install mpv with its library (libmpv) from your package manager, then restart Echo".into()
     }
 }
 
@@ -422,6 +447,22 @@ pub fn base_vf(copied: bool) -> &'static str {
         // software decoding, Windows, Discord and browsers showed them right). ⚠ Intel's VA driver not tried.
         "scale_vaapi=format=bgr0:out_range=full"
     }
+}
+
+/// 25 Dec 2026: a picture made in memory (`render_sw`) is shrunk and turned into RGB by zimg, and the zimg in our Windows mpv has quick code only
+/// for processors with AVX2. The ones without it (Intel before 2013, Pentium and Celeron until 2020, AMD's FX) ran its plain code: 4.5 to 7.8 ms
+/// a picture on four threads where 0.4 is usual, a Community clip took a whole core more, and on an i5-3475S 9 pictures a second were left of it.
+/// ffmpeg's own way has quick code for them: 1.0 ms on one thread, the colours differ by 1 to 2 of 255. With AVX2 zimg stays the better one
+/// (0.4 against 1.5 ms). Linux keeps what it has: the system's zimg still has the older quick code.
+const PLAIN_SHRINK: [(&str, &str); 3] = [("sws-allow-zimg", "no"), ("sws-scaler", "bilinear"), ("sws-fast", "yes")];
+fn plain_shrink(windows: bool, avx2: bool) -> bool {
+    windows && !avx2
+}
+fn has_avx2() -> bool {
+    #[cfg(target_arch = "x86_64")]
+    return std::arch::is_x86_feature_detected!("avx2");
+    #[cfg(not(target_arch = "x86_64"))]
+    true
 }
 
 /// 9 Dec 2026: the decoder mpv picked hands over GPU frames that base_vf can't turn into RGB (only VAAPI's can): NVIDIA's
@@ -639,12 +680,12 @@ impl Mpv {
             }
         }
         let Some(v) = self.watch.get(k) else { return self.get(k) };
-        // now and then (never during a seek, when asking would wait) a steady value is compared with mpv's own answer
+        // now and then (never during a seek or before the file plays, when asking would wait) a steady value is compared with mpv's own answer
         let seeking = self.watch.get("seeking").flatten().as_deref() == Some("yes");
-        if crate::mpv_watch::STEADY.contains(&k) && self.seek_shown.get() && !seeking && !crate::pl_seek::any_busy() && !self.opening() {
+        if crate::mpv_watch::STEADY.contains(&k) && self.seek_shown.get() && !seeking && !crate::pl_seek::any_busy() && self.restarted.get() {
             let n = self.reads.get().wrapping_add(1);
             self.reads.set(n);
-            if n % crate::mpv_watch::CHECK_EVERY == 0 {
+            if n.is_multiple_of(crate::mpv_watch::CHECK_EVERY) {
                 let real = self.get(k);
                 if real != v {
                     thread_local!(static SAID: std::cell::RefCell<std::collections::HashSet<String>> = Default::default());
@@ -657,6 +698,11 @@ impl Mpv {
             }
         }
         v
+    }
+
+    /// What mpv sent for this one, and nothing else: no question to mpv, also when it hasn't sent any yet (then None)
+    pub fn sent(&self, k: &str) -> Option<String> {
+        self.watch.get(k).flatten()
     }
 
     pub fn val_f64(&self, k: &str) -> Option<f64> {
@@ -921,6 +967,13 @@ impl Mpv {
     /// Software renderer (last fallback: no GPU drawing at all - VMs, remote desktop, broken drivers):
     /// mpv converts + scales each frame on the CPU into memory we hand it.
     pub fn create_sw_render_context(&mut self, on_update: extern "C" fn(*mut c_void), update_ctx: *mut c_void) -> Result<(), String> {
+        if plain_shrink(cfg!(windows), has_avx2()) && !crate::crashmark::off("plain_shrink") {
+            static SAID: std::sync::Once = std::sync::Once::new();
+            SAID.call_once(|| crate::lib_net::log_line("mpv: this processor has no AVX2, pictures in memory are made the way that is quick here"));
+            for (k, v) in PLAIN_SHRINK {
+                self.set(k, v);
+            }
+        }
         let api_type = cs("sw");
         let mut params = [
             RenderParam { kind: P_API_TYPE, data: api_type.as_ptr() as *mut c_void },
@@ -947,7 +1000,10 @@ impl Mpv {
         let mut size: [c_int; 2] = [w, h];
         let fmt = cs("rgb0");
         let mut stride = stride;
+        // 24 Dec 2026: mpv held this thread until the picture's moment had come (8 ms of a 120 FPS clip, 1 without): the window shows it when it can anyway
+        let mut block: c_int = 0;
         let mut params = [
+            RenderParam { kind: P_BLOCK_FOR_TARGET_TIME, data: &mut block as *mut c_int as *mut c_void },
             RenderParam { kind: P_SW_SIZE, data: size.as_mut_ptr() as *mut c_void },
             RenderParam { kind: P_SW_FORMAT, data: fmt.as_ptr() as *mut c_void },
             RenderParam { kind: P_SW_STRIDE, data: &mut stride as *mut usize as *mut c_void },
@@ -956,6 +1012,21 @@ impl Mpv {
         ];
         // SAFETY: rc is non-null (checked above) and buf holds stride * h bytes (checked above).
         unsafe { (self.api.rc_render)(self.rc, params.as_mut_ptr()) >= 0 }
+    }
+
+    /// take the new picture without drawing it: mpv goes on in time, and the next `render_sw` draws the newest one
+    pub fn skip_sw(&self) {
+        if self.rc.is_null() {
+            return;
+        }
+        let (mut skip, mut block): (c_int, c_int) = (1, 0);
+        let mut params = [
+            RenderParam { kind: P_SKIP_RENDERING, data: &mut skip as *mut c_int as *mut c_void },
+            RenderParam { kind: P_BLOCK_FOR_TARGET_TIME, data: &mut block as *mut c_int as *mut c_void },
+            RenderParam { kind: P_INVALID, data: ptr::null_mut() },
+        ];
+        // SAFETY: rc is non-null (checked above); both values live until the call is over.
+        unsafe { (self.api.rc_render)(self.rc, params.as_mut_ptr()) };
     }
 
     /// true = mpv draws into an OpenGL texture (texture mode): dropping it needs the window's GL context current
@@ -1044,6 +1115,24 @@ mod tests {
     }
 
     #[test]
+    fn only_a_windows_pc_without_avx2_makes_pictures_the_plain_way() {
+        assert!(super::plain_shrink(true, false));
+        assert!(!super::plain_shrink(true, true), "zimg is the quicker one there");
+        assert!(!super::plain_shrink(false, false), "the system's zimg has the older quick code");
+    }
+
+    /// cargo test the_plain_way_is_one_mpv_knows -- --ignored   (needs mpv)
+    #[test]
+    #[ignore]
+    fn the_plain_way_is_one_mpv_knows() {
+        let Ok(m) = super::Mpv::new("no", None) else { panic!("mpv didn't start") };
+        for (k, v) in super::PLAIN_SHRINK {
+            m.set(k, v);
+            assert_eq!(m.get(k).as_deref(), Some(v), "{k}");
+        }
+    }
+
+    #[test]
     fn the_player_follows_the_processor_switch() {
         // nobody touched it: every decoder stays as it is, the copy-back one too
         for now in ["auto-safe", "auto-copy-safe", "d3d11va"] {
@@ -1071,8 +1160,35 @@ mod tests {
 mod hint_tests {
     #[test]
     fn immutable_systems_are_sent_to_the_flatpak() {
-        assert!(super::linux_hint(true).contains("Flatpak"));
-        assert!(!super::linux_hint(true).contains("mpv-libs"), "no package they can't install");
-        assert!(super::linux_hint(false).contains("mpv-libs"));
+        let h = super::linux_hint(true, "or use Echo's Flatpak");
+        assert!(h.contains("Flatpak") && !h.contains("sudo"), "no package they can't install");
+    }
+
+    #[test]
+    fn the_player_names_this_systems_own_command() {
+        for (cmd, old) in [("sudo pacman -S mpv", false), ("sudo dnf install mpv-libs", false), ("sudo apt install libmpv2", true)] {
+            let h = super::linux_hint(false, cmd);
+            assert!(h.contains(cmd) && h.contains("libmpv1") == old, "{h}");
+        }
+        assert!(super::linux_hint(false, "with your package manager").contains("from your package manager"));
+    }
+
+    #[test]
+    fn the_report_names_the_library_that_is_missing() {
+        let gone = |n: &str| format!("{n}: {n}: cannot open shared object file: No such file or directory");
+        let text = |t: &[String]| format!("libmpv not found{} ({})", super::linux_hint(false, "sudo apt install libmpv2"), t.join("; "));
+        // the AppImage on a small Debian: its own file is there and needs one the system lacks
+        let tried = [gone("libmpv.so.2"), "/tmp/.mount_EchoAb12/usr/lib/libmpv.so.1: libva-wayland.so.2: cannot open shared object file: No such file or directory".to_string(), gone("libmpv.so")];
+        assert_eq!(super::load_report(&text(&tried), &tried), ["libmpv not found",
+            "libmpv.so.1 is there: libva-wayland.so.2: cannot open shared object file: No such file or directory",
+            "libmpv.so.2: cannot open shared object file: No such file or directory", "libmpv.so: cannot open shared object file: No such file or directory"]);
+        // the .tar.gz has none
+        let tried = [gone("libmpv.so.2"), gone("libmpv.so.1")];
+        let r = super::load_report(&text(&tried), &tried);
+        assert!(r.len() == 3 && !r.iter().any(|l| l.contains("is there")), "{r:?}");
+        // one that crashes
+        let tried = [gone("libmpv.so.2"), "/tmp/.mount_EchoAb12/usr/lib/libmpv.so.1: crashes with this graphics driver".to_string()];
+        let r = super::load_report("the video player library inside Echo doesn't work with this graphics driver - install mpv (...)", &tried);
+        assert_eq!(r[..2], ["the video player library inside Echo doesn't work with this graphics driver", "libmpv.so.1 is there: crashes with this graphics driver"]);
     }
 }

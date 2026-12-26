@@ -9,6 +9,46 @@ export struct TipPart {
     k: bool,        // a key (kbd chip)
 }
 
+// how a slider looks that isn't a volume: a thin line and a round ring with the panel's dark inside
+export component RoundTrack inherits Rectangle {
+    in property <float> frac;
+    in property <bool> lit;
+    height: 22px;
+    property <length> kx: 8px + (root.width - 16px) * root.frac;
+    Rectangle {
+        y: 9.5px;
+        height: 3px;
+        border-radius: self.height / 2;
+        background: T.text.with-alpha(0.10);
+    }
+    Rectangle {
+        x: 0;
+        y: 9.5px;
+        width: root.kx;
+        height: 3px;
+        border-radius: self.height / 2;
+        background: T.accent;
+    }
+    if root.lit: Rectangle {
+        x: root.kx - 13px;
+        y: -2px;
+        width: 26px;
+        height: 26px;
+        border-radius: self.height / 2;
+        background: T.accent.with-alpha(0.20);
+    }
+    Rectangle {
+        x: root.kx - 8px;
+        y: 3px;
+        width: 16px;
+        height: 16px;
+        border-radius: self.height / 2;
+        border-width: 2.5px;
+        border-color: T.accent;
+        background: T.panel;
+    }
+}
+
 export component ESlider inherits Rectangle {
     in property <float> value;
     in property <float> lo;
@@ -32,40 +72,7 @@ export component ESlider inherits Rectangle {
         interval: 200ms;
         triggered => { root.settle = false; }
     }
-    // a thin line and a round ring with the panel's dark inside, the same size as the old knob
-    property <length> kx: 8px + (root.width - 16px) * root.frac;
-    Rectangle {
-        y: 9.5px;
-        height: 3px;
-        border-radius: self.height / 2;
-        background: T.text.with-alpha(0.10);
-    }
-    Rectangle {
-        x: 0;
-        y: 9.5px;
-        width: root.kx;
-        height: 3px;
-        border-radius: self.height / 2;
-        background: T.accent;
-    }
-    if ta.has-hover || ta.pressed: Rectangle {
-        x: root.kx - 13px;
-        y: -2px;
-        width: 26px;
-        height: 26px;
-        border-radius: self.height / 2;
-        background: T.accent.with-alpha(0.20);
-    }
-    Rectangle {
-        x: root.kx - 8px;
-        y: 3px;
-        width: 16px;
-        height: 16px;
-        border-radius: self.height / 2;
-        border-width: 2.5px;
-        border-color: T.accent;
-        background: T.panel;
-    }
+    RoundTrack { frac: root.frac; lit: ta.has-hover || ta.pressed; }
     ta := TouchArea {
         mouse-cursor: pointer;
         function at(px: length) {
