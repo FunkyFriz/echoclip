@@ -13,6 +13,8 @@ const form = (title, text, fields, button, danger = false) => ({ title, text, fi
 export const FORMS = {
   hide: () => form("Hide this link", "It stops working. You can bring it back. The clip stays with its owner.", [why(), mail], "Hide link", true),
   restore: () => form("Bring this link back", "", [why(false)], "Bring back"),
+  quiet: () => form("Turn off the sound of this link", "The clip still plays, without any sound. Their own file keeps it, and you can turn it back on. They get a mail with the reason.", [{ ...why(), quick: ["Copyright claim about the music", "Somebody was recorded without their okay"] }], "Turn off sound", true),
+  loud: () => form("Turn the sound back on", "They get a mail that it's back.", [why(false)], "Turn on"),
   rmshare: () => form("Remove this link for good", "Can't be undone. Hiding is usually enough.", [], "Remove link", true),
   hidea: () => form("Take down this album", "Its link stops working. The clips on it keep their own links, report or hide those one by one.", [why(), mail], "Take it down", true),
   showa: () => form("Bring this album back", "", [why(false)], "Bring back"),

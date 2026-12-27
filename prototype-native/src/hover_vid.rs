@@ -316,13 +316,14 @@ pub mod feed {
 pub mod shown {
     use crate::community::onscreen::{self, Place, PLACES};
     use crate::community::play::Frame;
-    use crate::{AppWindow, Cc, Fp};
+    use crate::{AppWindow, Cc, EdPeek, Fp};
     use slint::{ComponentHandle, Image};
 
     fn show(a: &AppWindow, p: Place, i: Image) {
         match p {
             Place::Page => a.global::<Cc>().set_frame(i),
             Place::Card => a.global::<Fp>().set_frame(i),
+            Place::Peek => a.global::<EdPeek>().set_frame(i),
         }
     }
     pub fn put(a: &AppWindow, p: Place, b: Frame) {
@@ -345,6 +346,7 @@ pub mod shown {
             // mouse stood still, its round corners are drawn from a copy
             (None, Place::Page) => a.global::<Cc>().set_tick(!a.global::<Cc>().get_tick()),
             (None, Place::Card) => a.global::<Fp>().set_tick(!a.global::<Fp>().get_tick()),
+            (None, Place::Peek) => a.global::<EdPeek>().set_tick(!a.global::<EdPeek>().get_tick()),
         });
     }
     /// the window's OpenGL context goes: nothing may show a texture of it any more
@@ -370,5 +372,178 @@ mod late_tests {
         assert!(runs((0..60).map(|n| n * 900).collect()), "one picture now and then");
         // it stands still for 2.5 s, then those pictures come at once
         assert!(!runs((0..600u64).map(|n| if (90..165).contains(&n) { 5500 } else { n * 1000 / 30 }).collect()));
+    }
+}
+
+/// The small window that plays a clip on the Editor page while the mouse rests on its card (ui/ed_peek.slint). It uses the player a
+/// Community clip has (community/play.rs): an mpv of its own, without sound, over and over, and it jumps to where the line is dragged.
+/// It is there only while the window is: closing it ends the player.
+pub mod peek {
+    use crate::community::onscreen::Place;
+    use crate::community::play::{Do, Player};
+    use super::shown;
+    use crate::{AppWindow, Ed, EdPeek};
+    use slint::{ComponentHandle, Timer, TimerMode};
+    use std::cell::{Cell, RefCell};
+    use std::path::Path;
+    use std::sync::atomic::Ordering;
+    use std::time::{Duration, Instant};
+
+    struct Now {
+        player: Player,
+        /// closes the window when Echo isn't in front any more or the page is gone
+        _watch: Timer,
+        /// the clip's length, once mpv knows it
+        dur: f64,
+        /// the second it was sent to, until it is there
+        aim: Option<(f64, Instant)>,
+    }
+
+    thread_local! {
+        static ON: RefCell<Option<Now>> = const { RefCell::new(None) };
+        static GEN: Cell<u64> = const { Cell::new(0) };
+    }
+
+    /// the second to jump to: the very end would only show the start again, the clip goes round
+    fn target(part: f32, dur: f64) -> f64 {
+        (f64::from(part.clamp(0.0, 1.0)) * dur).min((dur - 0.1).max(0.0))
+    }
+
+    /// During a jump the player still says where it was, and the line went back there for a moment. It stays where it was put until the player
+    /// is there (a clip that just began again counts), a second and a half at most.
+    fn arrived(at: f64, aim: f64, dur: f64, waited: Duration) -> bool {
+        let off = (at - aim).abs();
+        off.min((dur - off).abs()) < 0.5 || waited > Duration::from_millis(1500)
+    }
+
+    fn allowed(a: &AppWindow) -> bool {
+        crate::HOVER_PLAY.load(Ordering::Relaxed)
+            && super::may_play(a)
+            && !crate::crashmark::off("editor_peek")
+            && a.get_view() == "editor"
+            && !a.get_player_open()
+            && !a.global::<Ed>().get_open()
+    }
+
+    pub fn setup(a: &AppWindow, file: fn(i32, bool) -> Option<std::path::PathBuf>) {
+        let g = a.global::<EdPeek>();
+        let w = a.as_weak();
+        g.on_play(move |i, edit, wide| {
+            let Some(a) = w.upgrade() else { return false };
+            match file(i, edit) {
+                Some(f) if allowed(&a) => {
+                    play(&a, &f, wide);
+                    true
+                }
+                _ => false,
+            }
+        });
+        let w = a.as_weak();
+        g.on_seek(move |part, dragging| {
+            let sent = ON.with(|o| {
+                let mut o = o.borrow_mut();
+                let Some(n) = o.as_mut().filter(|n| n.dur > 0.0) else { return false };
+                let to = target(part, n.dur);
+                n.aim = Some((to, Instant::now()));
+                n.player.go(Do::Seek(to, dragging));
+                true
+            });
+            if let Some(a) = w.upgrade().filter(|_| sent) {
+                a.global::<EdPeek>().set_at(part.clamp(0.0, 1.0));
+            }
+        });
+        let w = a.as_weak();
+        g.on_stop(move || {
+            if let Some(a) = w.upgrade() {
+                stop(&a);
+            }
+        });
+    }
+
+    fn play(a: &AppWindow, file: &Path, wide: f32) {
+        stop(a);
+        let gen = GEN.with(|g| g.replace(g.get() + 1) + 1);
+        let w = a.as_weak();
+        let player = Player::start(move || {
+            let _ = w.upgrade_in_event_loop(move |a| frame(&a, gen));
+        });
+        let sf = a.window().scale_factor();
+        player.go(Do::Loop);
+        player.go(Do::Screen(60.0));
+        player.go(Do::Wide((wide * sf) as u32, (10.0 * sf) as u32)); // T.r-m
+        player.go(Do::Load(file.to_string_lossy().into_owned()));
+        let w = a.as_weak();
+        let watch = Timer::default();
+        watch.start(TimerMode::Repeated, Duration::from_millis(500), move || {
+            let Some(a) = w.upgrade() else { return };
+            if !allowed(&a) {
+                // not from inside its own timer
+                Timer::single_shot(Duration::ZERO, move || {
+                    if GEN.with(|g| g.get()) == gen {
+                        a.global::<EdPeek>().set_open(false);
+                        stop(&a);
+                    }
+                });
+            }
+        });
+        ON.with(|o| *o.borrow_mut() = Some(Now { player, _watch: watch, dur: 0.0, aim: None }));
+    }
+
+    fn frame(a: &AppWindow, gen: u64) {
+        if GEN.with(|g| g.get()) != gen {
+            return;
+        }
+        let Some((pic, now, jumps)) = ON.with(|o| {
+            o.borrow_mut().as_mut().map(|n| {
+                let (pic, now) = n.player.take();
+                n.dur = now.dur;
+                if n.aim.is_some_and(|(to, since)| arrived(now.at, to, now.dur, since.elapsed())) {
+                    n.aim = None;
+                }
+                (pic, now, n.aim.is_some())
+            })
+        }) else {
+            return;
+        };
+        let g = a.global::<EdPeek>();
+        if let Some(b) = pic {
+            shown::put(a, Place::Peek, b);
+            g.set_has(true);
+        }
+        if now.dur > 0.0 && !jumps {
+            g.set_at((now.at / now.dur).clamp(0.0, 1.0) as f32);
+        }
+    }
+
+    fn stop(a: &AppWindow) {
+        GEN.with(|g| g.set(g.get() + 1));
+        if ON.with(|o| o.borrow_mut().take()).is_some() {
+            let g = a.global::<EdPeek>();
+            g.set_has(false);
+            shown::clear(a, Place::Peek);
+            g.set_at(0.0);
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn the_line_jumps_to_its_second() {
+            assert_eq!(target(0.5, 20.0), 10.0);
+            assert_eq!(target(1.0, 20.0), 19.9, "the end itself would show the start");
+            assert_eq!(target(2.0, 0.05), 0.0);
+            assert_eq!(target(-1.0, 20.0), 0.0);
+        }
+
+        #[test]
+        fn the_line_stays_where_it_was_put_until_the_player_is_there() {
+            let ms = Duration::from_millis;
+            assert!(!arrived(3.0, 12.0, 20.0, ms(80)), "the place from before the jump");
+            assert!(arrived(12.05, 12.0, 20.0, ms(80)));
+            assert!(arrived(0.1, 19.9, 20.0, ms(300)), "round once more");
+            assert!(arrived(3.0, 12.0, 20.0, ms(1600)), "a jump that never ends");
+        }
     }
 }

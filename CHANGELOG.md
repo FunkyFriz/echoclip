@@ -5,8 +5,20 @@ internal builds). Release builds since the open-source switch come from this rep
 
 ## Next version
 ### New
+- Upload several clips at once: select them in the Library (Ctrl + A takes all of them) and click Upload. They go to Echo Cloud or your own cloud or server one after another, also when "Upload automatically" is off
+### Changed
+- The logo on clips and share links moves more when it comes in: the fox rolls into its place and its ears spring up
+- Settings > App Settings: the language for captions is called "Caption language" now. Echo's own language is under Appearance
+### Fixed
+- Windows, NVIDIA: Echo could crash when recording stopped or started again
+- Linux: Echo could lose its icon in the taskbar and Alt+Tab after it was closed to the tray and opened again
+- Linux Flatpak: Counter-Strike 2 and Dota 2 from Steam are found the first time, and games you added by hand are found by their sound too
+
+## 2.0.67 - 27 Dec 2026
+### New
 - Echo has a new logo: a sleeping fox. Top left in the window it takes your theme's colours
-- Editor page next to Home and Library: go on with an edit you made, or click clips in the order you want them and edit them as one video
+- Editor page next to Home and Library: go on with an edit you made, or click clips in the order you want them and edit them as one video. Each clip shows its resolution, fps and Mbps, and an edit shows where it's cut. Rest the mouse on a clip and it plays in a small window, with a bar to jump through it
+- The clip keys still work for two minutes after a game has closed or crashed, so you can keep its last moments
 - Import: Echo also finds the clips of the NVIDIA App, AMD Adrenalin, Xbox Game Bar, Segra and OBS replays
 - Import from Medal: your clips keep their titles, favourites, tags and bookmarks, and the separate sounds become Echo's Game, Voice chat and Mic tracks
 - Import: clips on the same drive show up at once and take no extra space
@@ -20,6 +32,9 @@ internal builds). Release builds since the open-source switch come from this rep
 - Settings > Quality says about how much memory the replay buffer takes at your quality and for your longest clip key
 - "Edit the project?" has a Cancel button
 ### Fixed
+- Windows: the taskbar shows the new logo after an update, not the old one
+- Linux AppImage: clips play on Ubuntu 26.04 too, where a small video library was missing
+- Windows: Echo says so when its ffmpeg file is damaged, instead of asking whether it's installed
 - Trim > Replace works right after you typed a new name for the clip. It said "No such file or directory"
 - Renaming, moving or deleting a clip waits while Echo is still copying, trimming or making a GIF of it
 - Trim > Audio mixer: what you changed stays when you rename the clip before saving

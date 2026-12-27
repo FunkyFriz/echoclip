@@ -21,6 +21,8 @@ def unescape(s):
         return s.replace('\\"', '"')
 
 def words(t):
+    if t.endswith(".lnk"):  # a shortcut's place on the disk
+        return False
     t2 = re.sub(r"\{\}", "", t)
     return len(re.findall(r"[A-Za-zÀ-ÿ]", t2)) >= 2
 

@@ -8,6 +8,7 @@ import { book } from "./badgebook.js";
 
 const OK = "M5 12.5l4.5 4.5L19 7.5";
 const HIDE = "M3 3l18 18 M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2 M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.6 9.6 0 0 0 5.4-1.6 M9.9 9.9a3 3 0 0 0 4.2 4.2";
+const MUTE = "M11 5L6 9H3v6h3l5 4z M16 9.5l5 5 M21 9.5l-5 5", SOUND = "M11 5L6 9H3v6h3l5 4z M15.5 8.5a5 5 0 0 1 0 7";
 const STOP = "M5.6 5.6l12.8 12.8 M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z";
 
 /// x = { kind: "s" | "c" | "u", target, handle, self, suspended, open, listed, person?, own? }, m = the moderator (mod.js rightsOf); own = it's
@@ -22,6 +23,7 @@ export function actionsOf(x, m) {
     x.kind === "u" && admin && them && { id: "role", label: "Role…", icon: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z", form: FORMS.role(at, x.person?.role || "") },
     (x.kind === "s" || x.handle) && { id: "page", label: "Moderation actions", icon: "M7 17L17 7M8 7h9v9", href: "/mod?who=" + encodeURIComponent(x.kind === "s" ? "/s/" + x.target : at) },
     x.kind === "s" && !x.self && { id: "hide", label: "Hide the link…", icon: HIDE, danger: true, gone: true, form: FORMS.hide() },
+    x.kind === "s" && !x.own && !x.image && (x.quiet ? { id: "loud", label: "Turn the sound back on…", icon: SOUND, form: FORMS.loud() } : { id: "quiet", label: "Turn off the sound…", icon: MUTE, danger: true, form: FORMS.quiet() }),
     x.kind === "s" && !x.self && x.listed && { id: "unlist", label: "Take it off the Community page…", icon: "M5 12h14", danger: true, off: true, form: FORMS.unlist() },
     x.kind === "c" && !x.self && { id: "hidec", label: "Hide this comment…", icon: HIDE, danger: true, form: FORMS.hidec() },
     x.kind === "u" && x.handle && { id: "clean", label: "Clear parts of the profile…", icon: "M4 20h16 M7 20l2-9h6l2 9 M12 11V4", danger: true, form: FORMS.clean(x.handle) },
@@ -35,7 +37,7 @@ export function callsOf(act, x, v) {
   const who = "@" + x.handle, id = x.target, plain = { why: v.why, mail: v.mail === true };
   switch (act) {
     case "dismiss": return [["dismiss", { kind: x.kind, target: id }]];
-    case "hide": case "unlist": case "hidec": return [[act, { id, ...plain }]];
+    case "hide": case "unlist": case "hidec": case "quiet": case "loud": return [[act, { id, ...plain }]];
     case "clean": return [["clean", { who, parts: PARTS.map((p) => p[0]).filter((k) => v[k] === true), ...plain }]];
     case "suspend": return Number(v.days) ? [["suspend", { who, days: v.days, hide: v.hide === true, ...plain }]] : null;
     case "lift": return [["suspend", { who, days: 0, why: v.why }]];
@@ -50,14 +52,14 @@ async function modMenu(L, env, mod, what, b, url) {
   const q = (k) => (what === "do" ? b[k] : url.searchParams.get(k));
   const [kind, target] = L.reportKey(q("kind"), q("target"));
   const one = (sql, ...a) => env.DB.prepare(sql).bind(...a).first();
-  const row = kind === "s" ? await one("SELECT id, user_id, public, title FROM shares WHERE id = ?1 OR slug = ?1", target)
+  const row = kind === "s" ? await one("SELECT id, user_id, public, title, kind, quiet FROM shares WHERE id = ?1 OR slug = ?1", target)
     : kind === "c" ? await commentOf(env, target) : await one("SELECT user_id FROM profiles WHERE handle = ?", target);
   if (!row) return L.fail(kind === "s" ? "No share link with that id" : kind === "c" ? "That comment is gone" : "Nobody has that @name", 404);
   const key = kind === "s" ? row.id : target;
   const [p, sus, open] = await Promise.all([one("SELECT handle FROM profiles WHERE user_id = ?", row.user_id), suspension(env, row.user_id),
     env.DB.prepare("SELECT reason FROM reports WHERE status = 'open' AND kind = ? AND target = ? ORDER BY created DESC LIMIT 50").bind(kind, key).all()]);
   const list = open.results || [];
-  const x = { kind, target: key, handle: p ? p.handle : "", self: row.user_id === mod.user.id, own: row.user_id === mod.user.id && mod.label !== "admin" && !L.isOwner(mod.user), suspended: !!sus, open: list.length, listed: kind === "s" && row.public === 1 };
+  const x = { kind, target: key, handle: p ? p.handle : "", self: row.user_id === mod.user.id, own: row.user_id === mod.user.id && mod.label !== "admin" && !L.isOwner(mod.user), suspended: !!sus, open: list.length, listed: kind === "s" && row.public === 1, image: row.kind === "image", quiet: !!row.quiet };
   if (kind === "u") {
     const B = await book(env), owner = mod.label === "admin", role = owner ? await one("SELECT level FROM mods WHERE user_id = ?", row.user_id) : null;
     const given = ((await env.DB.prepare("SELECT badge FROM badges WHERE user_id = ?").bind(row.user_id).all()).results || []).map((r) => r.badge);

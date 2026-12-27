@@ -91,6 +91,7 @@ pub fn quiet_start() -> bool {
 
 pub fn start(app: &AppWindow) {
     swap::hook(app);
+    slint::Timer::single_shot(Duration::from_secs(20), || crate::lib_net::bg(crate::oldicon::tell, |_| ()));
     if !crate::setup::can_self_update() {
         return;
     }

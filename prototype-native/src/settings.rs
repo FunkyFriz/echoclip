@@ -708,7 +708,7 @@ impl Store {
         const MORE: [(&str, &str); 8] = [("fi", r"Suomi"), ("et", r"Eesti"), ("sk", r"Slovenčina"), ("sl", r"Slovenščina"), ("hr", r"Hrvatski"), ("bg", r"Български"), ("ca", r"Català"), ("id", r"Bahasa Indonesia")];
         let names = crate::i18n::LANGS.iter().chain(&MORE).map(|(c, n)| (c.to_string(), n.to_string(), String::new()));
         let opts = std::iter::once(("auto".into(), "Auto".into(), String::new())).chain(names).collect();
-        self.sel("caption_lang", "Language", "Auto can hear the wrong language when a clip is short or loud.", opts)
+        self.sel("caption_lang", "Caption language", "Auto can hear the wrong language when a clip is short or loud.", opts)
     }
     /// segmented buttons, hint of the picked option under the label (Echo's select.segsrc)
     fn seg(&self, key: &str, label: &str, opts: Vec<(String, String, String)>) -> R {

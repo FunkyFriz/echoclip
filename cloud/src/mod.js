@@ -5,6 +5,7 @@ import { albumHide } from "./album.js";
 import { commentHide, commentsBy, recountBy, unlist } from "./social.js";
 import { lookClear } from "./look.js";
 import { book } from "./badgebook.js";
+import { setQuiet } from "./soundoff.js";
 const now = () => Math.floor(Date.now() / 1000);
 const DAY = 86400;
 
@@ -22,7 +23,7 @@ export const MOD_COLUMNS = [["mods", "level", "TEXT NOT NULL DEFAULT 'mod'"], ["
 /// log lines without an email address in them
 export const NO_MAIL = "target NOT LIKE '%@%.%'";
 /// what a helper may call
-const HELPER = new Set(["me", "hidec", "showc", "unlist", "dismiss", "take", "reopen", "hide", "restore", "hidea", "showa", "clean", "note", "person", "closed", "log"]);
+const HELPER = new Set(["me", "hidec", "showc", "unlist", "dismiss", "take", "reopen", "hide", "restore", "quiet", "loud", "hidea", "showa", "clean", "note", "person", "closed", "log"]);
 /// what a role in the mods table may do: an Admin has every right a Moderator has, and echoclip.link/admin on top (staff).
 /// "admin" is never a level here, that one is the owner's
 export const rightsOf = (role) => ({ level: role === "helper" ? "helper" : "mod", staff: role === "admin" });
@@ -33,7 +34,7 @@ export { MOD_BADGES } from "./badges.js";
 /// Whose account a call changes for good: nobody on the team does that to somebody else on the team, only the developer
 const ON_STAFF = new Set(["clean", "name", "profile-takedown", "profile-handle", "takedown"]);
 /// What nobody decides about their own link, comment or profile
-const ON_SELF = new Set(["dismiss", "take", "restore", "showc", "showa", "badge"]);
+const ON_SELF = new Set(["dismiss", "take", "restore", "loud", "showc", "showa", "badge"]);
 /// Why this call isn't for this moderator, or "". d = the helpers of modMore. In one place for the website, the menu and Echo
 export async function staffStop(d, env, mod, what, b) {
   // the developer: signed in on the website or in Echo
@@ -43,7 +44,7 @@ export async function staffStop(d, env, mod, what, b) {
   const person = (v) => resolve(env, v, d);
   let id = null;
   if (what === "dismiss" || what === "take") { const [kind, target] = d.reportKey(b.kind, b.target); id = await (kind === "s" ? link(target) : kind === "c" ? comment(target) : kind === "a" ? album(target) : person("@" + target)); }
-  else if (what === "takedown" || what === "restore") id = await link(b.id);
+  else if (what === "takedown" || what === "restore" || what === "loud") id = await link(b.id);
   else if (what === "showc") id = await comment(b.id);
   else if (what === "showa") id = await album(b.id);
   // the same way each call finds the person: a link with "/u/" behind it, or a link named like somebody, was one person here and
@@ -247,6 +248,7 @@ export async function modMore(d, env, mod, what, b, url) {
     if (on && b.mail) await d.mailUser(env, s.user_id, "A clip link of yours was taken down", `Your shared clip "${s.title || id}" (https://echoclip.link/s/${id}) was taken down by Echo's moderators.\n\nWhy: ${why}\n\nThe clip itself is untouched, only the link stopped working.`);
     return { ok: true };
   }
+  if (what === "quiet" || what === "loud") return setQuiet(d, env, who, what === "quiet", d.shareIdOf(b.id), why);
   if (what === "hidea" || what === "showa") {
     const on = what === "hidea";
     if (on && !why) return bad("Say why - the person reads it");

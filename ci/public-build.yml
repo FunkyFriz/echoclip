@@ -444,6 +444,13 @@ jobs:
           for L in libxkbcommon-x11.so.0 libxcb-xkb.so.1; do patchelf --set-rpath '$ORIGIN' "AppDir/usr/lib/$L"; done
           readelf -d AppDir/usr/lib/libxkbcommon-x11.so.0 | grep -q 'RUNPATH.*\$ORIGIN' || { echo 'libxkbcommon-x11 has no $ORIGIN RUNPATH'; exit 1; }
           if ldd AppDir/usr/lib/libxkbcommon-x11.so.0 | grep 'not found'; then echo "bundled libxkbcommon-x11 misses libraries"; exit 1; fi
+          # three the bundled libmpv takes from the system and some systems don't have (Ubuntu 26.04: libva-wayland). Not in usr/lib, where
+          # they'd take the place of the PC's own: mpvprobe.rs `lend` loads one from here only when the PC has none
+          mkdir -p AppDir/usr/lib/spare
+          for L in libva-wayland.so.2 libva-x11.so.2 libjack.so.0; do
+            cp -L "/usr/lib/x86_64-linux-gnu/$L" AppDir/usr/lib/spare/
+            if ldd "AppDir/usr/lib/spare/$L" | grep 'not found'; then echo "the spare $L misses libraries"; exit 1; fi
+          done
           readelf -d AppDir/usr/bin/echo-clips | grep -qE 'R(UN)?PATH.*\$ORIGIN/\.\./lib' || { echo "echo-clips has no \$ORIGIN/../lib RUNPATH - bundled libraries would not be found"; exit 1; }
           readelf -d AppDir/usr/bin/echo-clips | grep -iE 'runpath|rpath' || true
           ls AppDir/usr/lib; du -sh AppDir
@@ -646,6 +653,44 @@ jobs:
           name: update-test-pictures
           path: out/pictures
           if-no-files-found: ignore
+
+  # The same from an older version (27 Dec 2026): the newest Stable, beta and dev that are out become this build, on Windows and Linux.
+  # Going from Dev to the others also changes what draws the window. Not in the release's `needs` before it has been green once.
+  update-from-older:
+    needs: [windows, linux]
+    if: (github.repository == 'Resister0/echoclip' || github.repository == 'sonela-app/echoclip')
+    strategy:
+      fail-fast: false
+      matrix:
+        from: [latest, beta, dev]
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ runner.os == 'Windows' && 'windows' || 'linux' }}
+          path: out
+      - name: The version that is out, checked with the updater's key
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILE: ${{ runner.os == 'Windows' && 'Echo-Setup.exe' || 'Echo-x86_64.AppImage' }}
+        run: |
+          gh release view ${{ matrix.from }} -R "$GITHUB_REPOSITORY" --json name -q .name
+          gh release download ${{ matrix.from }} -R "$GITHUB_REPOSITORY" -D older -p "$FILE" -p "$FILE.sig"
+          bash ci/check-sig.sh "older/$FILE"
+      - name: It becomes this build (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./ci/test-update.ps1 out -Older older/Echo-Setup.exe
+      - name: It becomes this build (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb xauth libegl1 libgl1 libxkbcommon-x11-0 libfontconfig1 libxcursor1 libxi6 libxrandr2 >/dev/null
+          echo "127.0.0.1 echoclip.link" | sudo tee -a /etc/hosts >/dev/null
+          xvfb-run -a -s "-screen 0 1280x800x24" bash ci/test-update-linux.sh older/Echo-x86_64.AppImage out/Echo-x86_64.AppImage
 
   # Smoke tests of the files about to be released (7 Dec 2026, standard R11): an OS whose files fail here is left out
   # of the release (the release job drops its folder) - a broken or unsigned file never reaches anyone.

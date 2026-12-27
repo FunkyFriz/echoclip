@@ -66,6 +66,8 @@ mod linkback;
 pub mod cloudlimit; // the oldest clips go from the cloud when it is over its limit
 #[path = "recorder/uphold.rs"]
 pub mod uphold; // a clip that can't go up doesn't hold back the others; a cloud that is lost
+#[path = "recorder/upasked.rs"]
+mod upasked; // clips picked in the Library that go to the cloud together
 #[path = "recorder/lightff.rs"]
 mod lightff; // less unused memory in the recorder's ffmpeg on Linux
 #[path = "recorder/wmark.rs"]
@@ -100,6 +102,7 @@ mod save;
 #[path = "recorder/ownsound.rs"] pub mod ownsound; // and taken out of clips
 #[path = "recorder/membuf.rs"]
 pub mod membuf; // the buffer in memory
+#[path = "recorder/aftergame.rs"] pub mod aftergame; // a clip of the game that just closed
 #[path = "recorder/oldruns.rs"] pub mod oldruns; // the buffer from before a restart of the recorder
 #[path = "recorder/drivestop.rs"]
 pub mod drivestop; // ffmpeg stands still: the drive, the PC or ffmpeg itself?
@@ -195,7 +198,7 @@ pub use tracknames::{app_track, seven_tags};
 // an MP4's video codec read from its headers (no ffprobe), e.g. "is this clip AV1 already?"
 #[path = "recorder/mp4box.rs"]
 mod mp4box;
-pub use mp4box::{av1_from_header, hidden_start};
+pub use mp4box::{av1_from_header, hidden_start, video_info};
 // a mark on a clip or a long recording: plain bookmarks and auto-clip moments with their kind and label
 #[path = "recorder/marks.rs"]
 mod marks;
@@ -1013,7 +1016,8 @@ impl Recorder {
         self.pause_reason.lock().unwrap().clone()
     }
     pub fn set_pause(&self, r: &str) {
-        *self.pause_reason.lock().unwrap() = r.into();
+        let before = std::mem::replace(&mut *self.pause_reason.lock().unwrap(), r.into());
+        aftergame::paused(&before, r);
         if !r.is_empty() { oldruns::broke(&self.buf_dir); }
         self.idle_paused.store(r == "idle", Ordering::Relaxed);
     }
@@ -1522,6 +1526,8 @@ struct CloudState {
     dups: std::collections::BTreeMap<String, String>,
     /// uploaded while the editor had them open: "Free up space after uploading" takes them with a later sync
     free_later: std::collections::BTreeSet<String>,
+    /// picked in the Library to go up, not there yet (recorder/upasked.rs)
+    asked: std::collections::BTreeSet<String>,
     /// which clips are this PC's own (recorder/cloudlimit.rs)
     own: cloudlimit::Own,
     /// when the cloud's list was last read (unix s, 0 = before this was kept)

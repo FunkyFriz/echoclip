@@ -4714,7 +4714,20 @@
   "Edit {} clips": "Sửa {} clip",
   "Search to find older clips.": "Tìm kiếm để thấy các clip cũ hơn.",
   "You and Settings": "Bạn và cài đặt",
-  "Your profile and signing in are on the left, all settings are behind the gear.": "Hồ sơ và đăng nhập ở bên trái, mọi cài đặt nằm sau biểu tượng bánh răng."
+  "Your profile and signing in are on the left, all settings are behind the gear.": "Hồ sơ và đăng nhập ở bên trái, mọi cài đặt nằm sau biểu tượng bánh răng.",
+  "Continue editing": "Sửa tiếp",
+  "New edit": "Bản sửa mới",
+  "Show less": "Hiện ít hơn",
+  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "ffmpeg.exe của Echo bị hỏng. Hãy cài lại Echo (os error {})",
+  "Caption language": "Ngôn ngữ phụ đề",
+  "No cloud yet": "Chưa có cloud",
+  "Open settings": "Mở cài đặt",
+  "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Đăng nhập Echo Cloud, hoặc kết nối cloud hay máy chủ của riêng bạn.",
+  "These clips are already in the cloud": "Các clip này đã có trên cloud",
+  "Upload": "Tải lên",
+  "Upload the selected clips to your cloud": "Tải các clip đã chọn lên cloud của bạn",
+  "Uploading 1 clip ({})": "Đang tải lên 1 clip ({})",
+  "Uploading {} clips ({})": "Đang tải lên {} clip ({})"
  },
- "version": 72
+ "version": 75
 }

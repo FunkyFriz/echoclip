@@ -22,7 +22,9 @@ cp "$bin" ./Echo || exit 1
 # app menu entry + icon (Wayland shows the window/taskbar icon from the .desktop file). The window's Wayland app_id /
 # X11 class is "link.echoclip.Echo" (popup.rs; Echo itself writes link.echoclip.Echo.desktop) -> StartupWMClass finds the icon.
 mkdir -p ~/.local/share/applications ~/.local/share/icons/hicolor/256x256/apps
-cp src-tauri/icons/icon.png ~/.local/share/icons/hicolor/256x256/apps/echo-clips.png
+# the name has the picture in it: KDE keeps showing the old picture of a name it knows
+cp src-tauri/icons/icon.png ~/.local/share/icons/hicolor/256x256/apps/echo-dev-fox.png
+rm -f ~/.local/share/icons/hicolor/256x256/apps/echo-clips.png
 # 24 Nov 2026: the visible dev entry was named after the app's old id (dk.<...>.clipper) - that one goes, echo-dev replaces it
 rm -f ~/.local/share/applications/dk.*.clipper.desktop
 for id in echo-dev echo; do
@@ -34,7 +36,7 @@ Name=Echo (Dev)
 Comment=Your own build from this folder
 Exec=$PWD/Echo
 Path=$PWD
-Icon=echo-clips
+Icon=echo-dev-fox
 Terminal=false
 Categories=AudioVideo;Video;
 StartupWMClass=link.echoclip.Echo

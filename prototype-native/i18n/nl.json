@@ -4714,7 +4714,20 @@
   "Edit {} clips": "{} clips bewerken",
   "Search to find older clips.": "Zoek om oudere clips te vinden.",
   "You and Settings": "Jij en de instellingen",
-  "Your profile and signing in are on the left, all settings are behind the gear.": "Links staan je profiel en het inloggen, alle instellingen zitten achter het tandwiel."
+  "Your profile and signing in are on the left, all settings are behind the gear.": "Links staan je profiel en het inloggen, alle instellingen zitten achter het tandwiel.",
+  "Continue editing": "Verder bewerken",
+  "New edit": "Nieuwe bewerking",
+  "Show less": "Minder tonen",
+  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "Echo's ffmpeg.exe is beschadigd. Installeer Echo opnieuw (os error {})",
+  "Caption language": "Taal van ondertitels",
+  "No cloud yet": "Nog geen cloud",
+  "Open settings": "Instellingen openen",
+  "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Meld je aan bij Echo Cloud of koppel een eigen cloud of server.",
+  "These clips are already in the cloud": "Deze clips staan al in de cloud",
+  "Upload": "Uploaden",
+  "Upload the selected clips to your cloud": "Upload de geselecteerde clips naar je cloud",
+  "Uploading 1 clip ({})": "1 clip uploaden ({})",
+  "Uploading {} clips ({})": "{} clips uploaden ({})"
  },
- "version": 75
+ "version": 78
 }

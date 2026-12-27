@@ -216,10 +216,11 @@ export component CoFace inherits Rectangle {
     in property <CoBy> by;
     in property <bool> opens;        // their card on hover, their page with a press
     in property <int> pic: root.by.pic;
+    in property <bool> bare;         // without the ring they picked
     in property <color> gap: T.bg;
     width: 40px;
     height: self.width;
-    if root.by.ring.kind != "": CoFrame { width: root.width + 8px; height: root.height + 8px; r: root.by.ring; gap: root.gap; }
+    if root.by.ring.kind != "" && !root.bare: CoFrame { width: root.width + 8px; height: root.height + 8px; r: root.by.ring; gap: root.gap; }
     Rectangle {
         border-radius: root.by.ring.kind == "square" ? self.width * 0.27 : self.width / 2;
         background: root.by.col;

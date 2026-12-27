@@ -71,7 +71,7 @@ import { relNotes, syncReleasesIn } from "./relsync.js";
 import { polarSigOk } from "./polarsig.js";
 import { SWAP_STALE_COLUMN, endStale, hiddenPlays, oldContentGoes } from "./stalecopy.js";
 import { fixedFlag, updateUrl } from "./updurl.js"; // 16 Dec 2026: updates download the fixed copy
-import { changelogPage } from "./changelog.js";
+import { changelogPage, noteParts } from "./changelog.js";
 import { clipVideoData } from "./clipdata.js";
 import { discordCard, STRIP } from "./linkcard.js";
 import { cardButton } from "./cardbutton.js";
@@ -88,7 +88,7 @@ import { picNo } from "./picno.js";
 import { STORE_PATH, storeInstaller } from "./storedl.js";
 import { dropOldLogs, logSender } from "./logref.js";
 import { monthProblem, noteNew, runNewAccWatch } from "./newacc.js";
-import { oneNameEach } from "./onegame.js";
+import { oneNameEach } from "./onegame.js"; import { ourIconFile } from "./ouricons.js"; import { QUIET_COLUMNS, QUIET_TABLE, quietBody, quietTag, stillQuiet } from "./soundoff.js";
 import { addColumns, dailyTidy, healthRoutes, onceThisVersion } from "./schema.js";
 import { isStaffAdmin, staffRoutes } from "./staff.js";
 import { MENU_ROUTES } from "./modmenu.js";
@@ -1229,7 +1229,7 @@ async function deleteAccount(req, user, env) {
     env.DB.prepare("DELETE FROM mod_notes WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM mods WHERE user_id = ?").bind(user.id),   // with its email address; the log keeps what was done, not the address
     env.DB.prepare("UPDATE mod_log SET target = 'a deleted account' WHERE target = ?").bind(user.email),
-    env.DB.prepare("DELETE FROM suspended WHERE user_id = ?").bind(user.id),
+    env.DB.prepare("DELETE FROM suspended WHERE user_id = ?").bind(user.id), env.DB.prepare("DELETE FROM quiet_clips WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM supporters WHERE user_id = ? OR mail = ?").bind(user.id, await mailKey(user.email)),
     env.DB.prepare("DELETE FROM game_icons WHERE user_id = ?").bind(user.id),
   ]);
@@ -1941,7 +1941,7 @@ async function setUpTables(env) {
     // Lasso (13 Nov 2026): kind = clip / image, once = view-once link, mime = what the picture really is
     ["kind", "TEXT NOT NULL DEFAULT 'clip'"], ["once", "INTEGER NOT NULL DEFAULT 0"], ["mime", "TEXT"],
     // view-once: when a viewer pressed "View" (0 = not yet); from then on the link's short window can't be reset
-    ["viewed_at", "INTEGER NOT NULL DEFAULT 0"], ...SHARE_COLUMNS, ...LINK_COLUMNS, ...SOCIAL_COLUMNS, ...FACT_COLUMNS, ...STAT_COLUMNS]);
+    ["viewed_at", "INTEGER NOT NULL DEFAULT 0"], ...SHARE_COLUMNS, ...QUIET_COLUMNS, ...LINK_COLUMNS, ...SOCIAL_COLUMNS, ...FACT_COLUMNS, ...STAT_COLUMNS]);
   // every time, not only next to a new column: a setup that stopped in between left them out for good
   await env.DB.batch([LINK_INDEX, SOCIAL_INDEX].map((q) => env.DB.prepare(q)));
   // 18 Nov 2026: update channel per PC (countApp); NULL = counted before this
@@ -2014,6 +2014,7 @@ async function share(req, user, env, origin) {
     id = randomId();
     await env.DB.prepare("INSERT INTO shares (id, user_id, key, created, expires) VALUES (?, ?, ?, ?, ?)")
       .bind(id, user.id, key, now(), expires).run();
+    await stillQuiet(env, user.id, key, id);
     await noteLink(env, bump, image);
   }
   await checkTitle(env, id, String(b.title || ""));
@@ -2317,7 +2318,7 @@ ${SHELL_HEADER}
 <main id="top" class="xp">${row.thumb ? `<div class="xp-bk" aria-hidden="true"><img src="${base}.jpg" alt=""></div>` : ""}
 <div class="lay${side ? "" : " one"}"><div>
 <div class="player" data-id="${id}"${isPublic(row) ? ' data-public="1"' : ""}><video src="${vid}" ${row.thumb ? `poster="${base}.jpg"` : ""} controls autoplay playsinline preload="metadata"></video>${row.wm === "kimbo" || row.wm === "echo" || row.wm === "link" ? `<img class="wm" src="/wm/${row.wm === "echo" ? "echo" : "link"}.png"${row.wms ? ` data-size="${+row.wms}"` : ""} alt="">` : ""}</div>
-<div class="info"><div class="tx">${game ? (isPublic(row) ? `<a class="gm" href="/clips?game=${encodeURIComponent(game)}">${gi ? `<img src="/g/${esc(gi)}.png" alt="">` : ""}${esc(game)}</a>` : `<span class="gm">${esc(game)}</span>`) : ""}<h1 data-raw>${esc(name)}</h1><p class="fa">${[row.views > 0 ? `${short(row.views)} view${row.views === 1 ? "" : "s"}` : "", ago(isPublic(row) ? row.public_at : row.created)].filter(Boolean).map((x) => `<span class="fa__t">${x}</span>`).join(`<span class="fa__d" aria-hidden="true">·</span>`)}</p>${aboutHtml(row, esc)}</div>
+<div class="info"><div class="tx">${game ? (isPublic(row) ? `<a class="gm" href="/clips?game=${encodeURIComponent(game)}">${gi ? `<img src="/g/${esc(gi)}.png" alt="">` : ""}${esc(game)}</a>` : `<span class="gm">${esc(game)}</span>`) : ""}<h1 data-raw>${esc(name)}</h1><p class="fa">${[row.views > 0 ? `${short(row.views)} view${row.views === 1 ? "" : "s"}` : "", ago(isPublic(row) ? row.public_at : row.created)].filter(Boolean).map((x) => `<span class="fa__t">${x}</span>`).join(`<span class="fa__d" aria-hidden="true">·</span>`)}</p>${row.quiet ? '<p class="fa">The sound of this clip was turned off by Echo\'s moderators.</p>' : ""}${aboutHtml(row, esc)}</div>
 ${recChips(row).replace('class="rec"', 'class="spec"')}
 <div class="who">${prof ? `<div class="by"><a href="/u/${prof.handle}" tabindex="-1" aria-hidden="true">${prof.avatar ? `<img src="/u/${prof.handle}/avatar.jpg?v=${prof.avatar}" alt=""${prof.look && prof.look.face ? ` style="${prof.look.face}"` : ""}>` : `<i style="background:${cleanColor(prof.color)}${prof.look && prof.look.face ? `;${prof.look.face}` : ""}">${esc((prof.name || prof.handle)[0].toUpperCase())}</i>`}</a><span><span class="by__r"><a class="by__n" data-raw href="/u/${prof.handle}"${prof.look && prof.look.name ? ` style="${prof.look.name}"` : ""}>${esc(prof.name || prof.handle)}</a>${marks}</span><small>${fans ? `${short(fans)} follower${fans === 1 ? "" : "s"}` : `@${esc(prof.handle)}`}</small></span></div><button class="btn" id="fo" data-h="${esc(prof.handle)}" hidden>Follow</button>` : ""}</div>
 <div class="acts">${isPublic(row) ? `<button class="btn${row.likes ? "" : " none"}" id="li" aria-pressed="false" aria-label="Like"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3 4.6 13A4.9 4.9 0 0 1 12 6.6a4.9 4.9 0 0 1 7.4 6.4z"/></svg><span>${row.likes || "Like"}</span></button>` : ""}<button class="btn" id="cp" data-u="${link}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1 M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg><span>Copy link</span></button><a class="btn dl" href="${vid}" download title="Download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg><span>Download</span></a><button class="btn sq" id="more" type="button" aria-label="More"></button></div></div>
@@ -2892,7 +2893,9 @@ async function changes(env, q) {
   const { latest, list } = await changesList(env, bad ? "" : since.v);
   const now = since.v && !bad ? [await pushedRelease(env, "beta"), await pushedRelease(env, "dev")] : [];
   const releases = bad ? [] : since.v ? (await withBuilds(env, { since: since.v, to: to.v, list, latest, now, newer })).slice(0, 60) : list;
-  return new Response(JSON.stringify({ latest: latest || null, releases }), {
+  // the changelog page shows each text in its parts
+  const shown = q.get("parts") ? releases.map((x) => ({ ...x, parts: noteParts(x.notes) })) : releases;
+  return new Response(JSON.stringify({ latest: latest || null, releases: shown }), {
     headers: { "content-type": "application/json", "cache-control": "public, max-age=60" },
   });
 }
@@ -3188,7 +3191,7 @@ async function serveShare(req, env, id, ext, ctx) {
     "content-type": "video/mp4",
     "accept-ranges": "bytes",
     // the same address can play another file after a swap: not kept by browsers / caches then
-    "cache-control": sw || row.gate ? "private, no-store" : "public, max-age=3600",
+    "cache-control": sw || row.gate || row.quiet ? "private, no-store" : "public, max-age=3600",
     "content-disposition": `inline; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`,
     "access-control-allow-origin": "*",
     // users upload whatever they like: never let a browser run it as a page on echoclip.link
@@ -3200,7 +3203,7 @@ async function serveShare(req, env, id, ext, ctx) {
     const o = await env.BUCKET.head(key);
     if (!o) return gone(ext);
     h.set("content-length", String(o.size));
-    h.set("etag", o.httpEtag);
+    h.set("etag", row.quiet ? quietTag(o.httpEtag) : o.httpEtag);
     return new Response(null, { headers: h });
   }
   const wantsRange = req.headers.has("range");
@@ -3213,7 +3216,9 @@ async function serveShare(req, env, id, ext, ctx) {
   try { o = await env.BUCKET.get(key, wantsRange ? { range: req.headers } : {}); }
   catch { o = await env.BUCKET.get(key); }
   if (!o) return gone(ext);
-  h.set("etag", o.httpEtag);
+  h.set("etag", row.quiet ? quietTag(o.httpEtag) : o.httpEtag);
+  // its sound is turned off (soundoff.js): a file it can't do that with doesn't play at all
+  const send = async (off, len) => (row.quiet ? quietBody(env, key, o, off, len) : o.body), silent = () => new Response("This clip can't be played.", { status: 403, headers: { "cache-control": "no-store" } });
   const r = wantsRange && o.range;
   if (r) {
     let off, len;
@@ -3221,10 +3226,12 @@ async function serveShare(req, env, id, ext, ctx) {
     else { off = r.offset || 0; len = r.length ?? o.size - off; }
     h.set("content-range", `bytes ${off}-${off + len - 1}/${o.size}`);
     h.set("content-length", String(len));
-    return new Response(o.body, { status: 206, headers: h });
+    const b = await send(off, len);
+    return b ? new Response(b, { status: 206, headers: h }) : silent();
   }
   h.set("content-length", String(o.size));
-  return new Response(o.body, { headers: h });
+  const b = await send(0, o.size);
+  return b ? new Response(b, { headers: h }) : silent();
 }
 
 /// what clip_thumbs.js uses from here
@@ -3244,7 +3251,7 @@ const ROUTES = { ...appPageRoutes({ ...PAGE_LIB, json, fail, allow, netOf }), ..
 const settingsMail = async (env, to, subject, text, code) => (!env.RESEND_KEY && code ? (console.log(`email change code for ${to}: ${code}`), true) : plainMail(env, to, subject, text));
 const SIGNED_ROUTES = { ...DISCORD_SIGNED, ...switchPlanRoutes({ polar, session: polarSession, plans, payAsk, usage, badges: async (env, u) => planBadges(await supporter(env, u), await book(env)), body, json, fail, now, count: (env, k) => bump(env, "look:" + k) }), ...binRoutes(BIN_LIB), ...albumRoutes({ body, json, fail, allow, perks, randomId }), ...inviteRoutes({ body, json, fail, allow, netOf, freeBytes: (env) => freeBytes(env) }),
   // the account in Echo, and what it says about "Invite a friend" (invites.js)
-  "GET /me": async (req, env, url, user) => json({ ...me(user, await usage(env, user, url.searchParams.has("fresh"))), premium: premium(env, user), ...(user.plan === "device" ? {} : await inviteForApp(env, user, true)) }),
+  "GET /me": async (req, env, url, user) => json({ ...me(user, await usage(env, user, url.searchParams.has("fresh"))), premium: premium(env, user), ...(isAdminEmail(env, user.email) ? { own: true } : {}), ...(user.plan === "device" ? {} : await inviteForApp(env, user, true)) }),
   ...appCommunitySigned({ json, fail, allow, modFrom, sha256 }), ...settingsRoutes({ body, json, fail, sha256, perks, suspension, meOf: async (env, u) => me(u, await usage(env, u)),
   cleanEmail, canonEmail, emailProblem, accountFor, isAdminEmail, allow, sixDigits, mail: settingsMail, netOf }),
   ...linkRoutes({ perks: linkPerks, reserved: RESERVED, body, json, fail, allow }),
@@ -3354,6 +3361,8 @@ const app = {
       const glow_m = url.pathname.match(/^\/glow\/([0-9a-f-]{6,13})\.png$/);
       if (glow_m && (req.method === "GET" || req.method === "HEAD")) return await glowFile(req, glow_m[1], STRIP);
       const gi_m = url.pathname.match(/^\/g\/([a-f0-9]{64})\.png$/);
+      const ours = /^\/g\/([a-z0-9]{1,40}-[0-9a-f]{8})\.png$/.exec(url.pathname);
+      if (ours && (req.method === "GET" || req.method === "HEAD")) return await ourIconFile(req, env, ours[1]);
       if (gi_m && (req.method === "GET" || req.method === "HEAD")) return await gameIconFile(req, env, gi_m[1]);
       const opm = url.pathname.match(/^\/s\/([a-z0-9]{6,20})\/open\/?$/);
       if (opm && req.method === "POST") return await shareOpen(req, env, opm[1]);
@@ -3617,7 +3626,7 @@ async function modTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, target TEXT NOT NULL, reason TEXT NOT NULL, "
       + "details TEXT, contact TEXT, created INTEGER NOT NULL, h TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', handled_by TEXT, handled_at INTEGER NOT NULL DEFAULT 0)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS reports_open ON reports (status, kind, target)"),
-    ...MOD_TABLES.map((q) => env.DB.prepare(q)),
+    ...MOD_TABLES.concat(QUIET_TABLE).map((q) => env.DB.prepare(q)),
   ]);
   for (const table of new Set(MOD_COLUMNS.map((c) => c[0]))) await addColumns(env, table, MOD_COLUMNS.filter(([t]) => t === table).map(([, c, type]) => [c, type]));
 }
@@ -3710,8 +3719,8 @@ async function modReports(env, withContact) {
     o.items = (await all("SELECT reason, details, created" + (withContact ? ", contact" : "") + " FROM reports WHERE status = 'open' AND kind = ? AND target = ? ORDER BY created DESC LIMIT 10", o.kind, o.target))
       .map((x) => ({ ...x, reason: REPORT_REASONS[x.reason] || x.reason }));
     if (o.kind === "s") {
-      const s = await env.DB.prepare("SELECT s.title, s.about, s.views, s.created, s.hidden, s.thumb, s.dur, s.kind AS type, p.handle FROM shares s LEFT JOIN profiles p ON p.user_id = s.user_id WHERE s.id = ?").bind(o.target).first();
-      o.exists = !!s; if (s) { o.title = [s.title, s.about].filter(Boolean).join(" · "); o.views = s.views || 0; o.hidden = s.hidden; o.thumb = s.thumb; o.dur = s.dur; o.type = s.type; o.by = s.handle || ""; }
+      const s = await env.DB.prepare("SELECT s.title, s.about, s.views, s.created, s.hidden, s.quiet, s.thumb, s.dur, s.kind AS type, p.handle FROM shares s LEFT JOIN profiles p ON p.user_id = s.user_id WHERE s.id = ?").bind(o.target).first();
+      o.exists = !!s; if (s) { o.title = [s.title, s.about].filter(Boolean).join(" · "); o.views = s.views || 0; o.hidden = s.hidden; o.quiet = s.quiet; o.thumb = s.thumb; o.dur = s.dur; o.type = s.type; o.by = s.handle || ""; }
     } else if (o.kind === "c") {
       const c = await commentOf(env, o.target);
       o.exists = !!c; if (c) { o.title = c.text; o.hidden = c.hidden; o.by = c.handle || ""; o.on = c.share_id; o.clip = c.title || ""; o.wall = c.wall || ""; }

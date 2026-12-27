@@ -263,6 +263,10 @@ fn open_lib() -> Result<libloading::Library, (String, Vec<String>)> {
                 continue;
             }
             if p.exists() {
+                #[cfg(target_os = "linux")]
+                for l in echo_core::mpvprobe::lend(&p) {
+                    echo_core::recorder::log_line(&format!("player: this PC has no {l}, the player uses Echo's copy"));
+                }
                 // SAFETY: loading libmpv runs its start-up code; these are the known libmpv file names next to Echo.
                 match unsafe { libloading::Library::new(&p) } {
                     Ok(l) => {

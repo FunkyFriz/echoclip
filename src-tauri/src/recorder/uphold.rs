@@ -50,6 +50,11 @@ pub(super) fn keep(still: impl Fn(&str) -> bool) {
     ONCE.lock().unwrap().retain(|rel| !gone.contains(rel));
 }
 
+/// Picked by hand: tried again at once
+pub(super) fn again(rels: &std::collections::BTreeSet<String>) {
+    keep(|rel| !rels.contains(rel));
+}
+
 /// No cloud is connected (any more): nothing waits and nothing is lost
 pub(super) fn none() {
     keep(|_| false);

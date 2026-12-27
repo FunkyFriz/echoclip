@@ -421,6 +421,13 @@ component CardMenu inherits Rectangle {
                             root.done();
                         }
                     }
+                    CtxRow {
+                        text: Tr.t("Upload to the cloud"); icon: Ic.cloud;
+                        clicked => {
+                            Lib.sel-act("upload");
+                            root.done();
+                        }
+                    }
                     CtxSep { }
                     CtxRow {
                         text: Tr.t("Delete"); icon: Ic.del;

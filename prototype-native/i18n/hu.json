@@ -4673,7 +4673,21 @@
   "Edit {} clips": "{} klip szerkesztése",
   "Search to find older clips.": "A régebbi klipeket kereséssel találod meg.",
   "You and Settings": "Te és a beállítások",
-  "Your profile and signing in are on the left, all settings are behind the gear.": "Balra a profilod és a bejelentkezés, minden beállítás a fogaskerék mögött van."
+  "Your profile and signing in are on the left, all settings are behind the gear.": "Balra a profilod és a bejelentkezés, minden beállítás a fogaskerék mögött van.",
+  "Continue editing": "Szerkesztés folytatása",
+  "New edit": "Új szerkesztés",
+  "Show less": "Kevesebb mutatása",
+  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "Az Echo ffmpeg.exe fájlja sérült. Telepítsd újra az Echót (os error {})",
+  "Caption language": "Feliratok nyelve",
+  "No cloud yet": "Még nincs felhő",
+  "Open settings": "Beállítások megnyitása",
+  "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Jelentkezz be az Echo Cloudba, vagy csatlakoztass saját felhőt vagy szervert.",
+  "These clips are already in the cloud": "Ezek a klipek már a felhőben vannak",
+  "Upload": "Feltöltés",
+  "Upload the selected clips to your cloud": "A kijelölt klipek feltöltése a felhődbe",
+  "Uploading 1 clip ({})": "1 klip feltöltése ({})",
+  "Uploading {} clips ({})": "{} klip feltöltése ({})",
+  "Upload to the cloud": "Feltöltés a felhőbe"
  },
- "version": 58
+ "version": 61
 }

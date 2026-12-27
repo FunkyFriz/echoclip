@@ -4714,7 +4714,20 @@
   "Edit {} clips": "Rediģēt klipus: {}",
   "Search to find older clips.": "Vecākus klipus atradīsi ar meklēšanu.",
   "You and Settings": "Tu un iestatījumi",
-  "Your profile and signing in are on the left, all settings are behind the gear.": "Pa kreisi ir tavs profils un pierakstīšanās, visi iestatījumi ir aiz zobrata."
+  "Your profile and signing in are on the left, all settings are behind the gear.": "Pa kreisi ir tavs profils un pierakstīšanās, visi iestatījumi ir aiz zobrata.",
+  "Continue editing": "Turpināt rediģēšanu",
+  "New edit": "Jauna montāža",
+  "Show less": "Rādīt mazāk",
+  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "Echo ffmpeg.exe ir bojāts. Instalē Echo vēlreiz (os error {})",
+  "Caption language": "Parakstu valoda",
+  "No cloud yet": "Mākoņa vēl nav",
+  "Open settings": "Atvērt iestatījumus",
+  "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Pieraksties Echo Cloud vai pievieno savu mākoni vai serveri.",
+  "These clips are already in the cloud": "Šie klipi jau ir mākonī",
+  "Upload": "Augšupielādēt",
+  "Upload the selected clips to your cloud": "Augšupielādēt atlasītos klipus tavā mākonī",
+  "Uploading 1 clip ({})": "Augšupielādē 1 klipu ({})",
+  "Uploading {} clips ({})": "Augšupielādējamie klipi: {} ({})"
  },
- "version": 76
+ "version": 79
 }

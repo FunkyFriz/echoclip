@@ -18,10 +18,12 @@ fn list() -> Vec<(&'static str, &'static AtomicBool)> {
         ("side_write", &r::sidewrite::OFF),             // a clip ffmpeg may not write isn't tried beside the buffer (sidewrite.rs)
         ("own_sound_out", &r::ownsound::OFF),           // Echo's own sounds stay in clips
         ("popup_mark", &echo_core::popupmark::OFF),     // the popup is marked once and not looked for in the picture
+        ("after_game", &r::aftergame::OFF),             // no clip after the game closed
         ("keep_buffer", &r::oldruns::OFF),              // a restart of the recorder empties the buffer
         ("ram_buffer", &r::membuf::OFF),                // the buffer goes to the drive
         ("drive_check", &r::drivestop::OFF),            // times the drive while ffmpeg stands still
         ("drive_wait", &r::drivewait::OFF),             // the recorder waits for a drive that stands still
+        ("encoder_shutdown", &echo_core::encshut::OFF), // the graphics encoder is only let go of (encshut.rs)
         ("picture_queue", &echo_core::picqueue::OFF),   // pictures wait while ffmpeg stalls
         ("enc_skip", &r::ENC_SKIP_OFF),                 // a dead backup encoder is left out
         ("gpu_again", &r::gpuagain::OFF),               // back to the graphics card after a driver update

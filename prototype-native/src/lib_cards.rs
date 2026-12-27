@@ -327,6 +327,46 @@ fn av1_picked(a: &AppWindow, lib: &Rc<LibModel>) {
     });
 }
 
+/// Upload for the picked clips: they go up one after another, with "3 of 12" and Cancel in the upload's own box
+fn upload_picked(a: &AppWindow, lib: &Rc<LibModel>) {
+    let mut ids: Vec<usize> = lib.picked.borrow().iter().cloned().collect();
+    ids.sort();
+    let sel: Vec<Rc<Clip>> = ids.into_iter().filter(|&i| i < lib.len()).map(|i| lib.clip(i)).filter(|c| !c.gone.get()).collect();
+    let paths: Vec<String> = sel.iter().filter(|c| c.cloud.is_none()).map(|c| c.path.to_string_lossy().to_string()).collect();
+    let Some(rec) = crate::rec_core::rec() else { return };
+    if !crate::cloud::on() {
+        let msg = "Sign in to Echo Cloud, or connect a cloud or server of your own.";
+        crate::ask(a, "No cloud yet", msg, &[("Cancel", "", ""), ("Open settings", "ok", "primary")], None, "ok", |a, v, _| {
+            if v == "ok" {
+                crate::cloud::open_settings(a);
+            }
+        });
+        return;
+    }
+    let w = a.as_weak();
+    crate::lib_net::bg(
+        move || rec.cloud_ask(&paths),
+        move |r| {
+            let Some(a) = w.upgrade() else { return };
+            match r {
+                Err(e) => crate::toast(&a, e),
+                Ok((0, _)) => crate::toast(&a, "These clips are already in the cloud"),
+                Ok((n, size)) => {
+                    let size = library::fmt_size(size);
+                    crate::toast(&a, if n == 1 { format!("Uploading 1 clip ({size})") } else { format!("Uploading {n} clips ({size})") });
+                    a.invoke_pick_clear();
+                    let w = a.as_weak();
+                    crate::lib_net::bg(move || rec.cloud_sync_asked(), move |_| {
+                        if let Some(a) = w.upgrade() {
+                            crate::cloud::sync_ui(&a); // the cards get their cloud mark
+                        }
+                    });
+                }
+            }
+        },
+    );
+}
+
 /// the clips a card action works on: the whole selection when the card is part of it, else just that card
 fn targets(lib: &LibModel, idx: usize) -> Vec<usize> {
     let p = lib.picked.borrow();
@@ -587,6 +627,7 @@ pub fn wire(app: &AppWindow, lib: Rc<LibModel>, sync: Rc<dyn Fn(bool)>) {
                 Some(SelAct::Clear) => a.invoke_pick_clear(),
                 Some(SelAct::Av1) => av1_picked(&a, &lib),
                 Some(SelAct::Together) => together(&a, &lib),
+                Some(SelAct::Upload) => upload_picked(&a, &lib),
                 Some(SelAct::Montage) => crate::pl_actions::montage_start(&a, &lib),
                 None => {}
             }
@@ -781,7 +822,7 @@ fn fill_clips(a: &AppWindow, lib: &LibModel) {
         if pic.is_none() {
             missing.push((i, c.path.clone(), c.thumb()));
         }
-        EdLib { name: c.shown.clone().into(), game: crate::ed_library::game_line(&c.shown, &c.game).into(), when: library::ago(c.mtime).into(), dur: c.dur.map(crate::ed_library::dur_text).unwrap_or_default().into(), has_pic: pic.is_some(), pic: pic.unwrap_or_default() }
+        EdLib { name: c.shown.clone().into(), game: crate::ed_library::game_line(&c.shown, &c.game).into(), when: library::ago(c.mtime).into(), dur: c.dur.map(crate::ed_library::dur_text).unwrap_or_default().into(), has_pic: pic.is_some(), pic: pic.unwrap_or_default(), ..Default::default() }
     }).collect();
     CLIP_ROWS.with(|r| *r.borrow_mut() = clips.iter().map(|c| c.path.clone()).collect());
     let m = Rc::new(VecModel::from(rows));
@@ -876,18 +917,18 @@ fn wire_clips(app: &AppWindow, lib: &Rc<LibModel>) {
 /// the Library: the first clip, then the others through `ed_library::queue`.
 pub mod ed_home {
     use crate::library::{Clip, LibModel};
-    use crate::{AppWindow, EdHome, EdLib};
+    use crate::{AppWindow, EdCut, EdDay, EdHome, EdLib};
     use slint::{ComponentHandle, Model, ModelRc, VecModel};
     use std::cell::{Cell, RefCell};
     use std::collections::HashMap;
     use std::path::{Path, PathBuf};
     use std::rc::Rc;
 
-    /// how wide a card's picture is kept (a card is about 210 to 280 wide)
-    const PIC: u32 = 360;
-    /// clips on the page (their pictures take about 0.2 MB each); older ones come with the search
+    /// how wide a card's picture is kept (a card is about 240 to 400 wide)
+    const PIC: u32 = 480;
+    /// clips on the page (their pictures take about 0.4 MB each); older ones come with the search
     const SHOWN: usize = 60;
-    /// edits to go on with: one row, more never fit next to each other
+    /// edits to go on with: one row, the others behind "Show all"
     const EDITS: usize = 12;
 
     #[derive(Default)]
@@ -899,6 +940,11 @@ pub mod ed_home {
         /// the clips of the new edit in their order. They stay picked while you search for the next one, and until the editor is open
         picks: Vec<PathBuf>,
         pics: HashMap<PathBuf, slint::Image>,
+        /// the picked clips themselves, for the bar at the bottom
+        tray: Vec<Rc<Clip>>,
+        /// "1440p · 120 fps · 38 Mbps" by clip, with the size of the file it was read from (Replace puts another one there)
+        info: HashMap<PathBuf, (u64, String)>,
+        cuts: HashMap<PathBuf, Vec<(f32, f32)>>,
     }
     thread_local! {
         static PAGE: RefCell<Page> = RefCell::default();
@@ -911,8 +957,9 @@ pub mod ed_home {
         c.dur.or_else(|| lib.probed.borrow().get(&at(&c.path)?).copied()).filter(|d| *d > 0.0)
     }
 
-    fn row(lib: &LibModel, c: &Clip, pics: &HashMap<PathBuf, slint::Image>) -> EdLib {
-        let pic = pics.get(&c.path).cloned();
+    fn row(lib: &LibModel, c: &Clip, p: &Page) -> EdLib {
+        let pic = p.pics.get(&c.path).cloned();
+        let cuts: Vec<_> = p.cuts.get(&c.path).into_iter().flatten().map(|&(at, len)| EdCut { at, len }).collect();
         EdLib {
             name: c.shown.clone().into(),
             game: crate::ed_library::game_line(&c.shown, &c.game).into(),
@@ -920,7 +967,22 @@ pub mod ed_home {
             dur: secs(lib, c).map(crate::ed_library::dur_text).unwrap_or_default().into(),
             has_pic: pic.is_some(),
             pic: pic.unwrap_or_default(),
+            info: p.info.get(&c.path).map(|i| i.1.as_str().into()).unwrap_or_default(),
+            cuts: ModelRc::new(VecModel::from(cuts)),
         }
+    }
+
+    /// size, frame rate and bitrate of a clip, for its card. "" = the file doesn't say (not an MP4)
+    fn info(clip: &Path) -> String {
+        let Some(v) = echo_core::recorder::video_info(clip).filter(|v| v.w > 0 && v.h > 0) else { return String::new() };
+        let mut s = crate::home_inbox::res_short(v.w, v.h);
+        if v.fps > 0.5 {
+            s += &format!(" · {}", crate::i18n::tr(&format!("{} fps", crate::home_inbox::fps_text(v.fps))));
+        }
+        if v.mbps > 0.05 {
+            s += &format!(" · {}", crate::ed_library::mbps_text(v.mbps));
+        }
+        s
     }
 
     /// ECHO_PAGE=editor (pictures of a test copy)
@@ -960,16 +1022,44 @@ pub mod ed_home {
         }
         let all = lib.all();
         let here = lib.in_list(g.get_list().as_str());
-        let mut rows = crate::ed_library::rows_for(here.clone(), None, g.get_query().as_str());
+        let mut rows = crate::ed_library::all_for(here.clone(), None, g.get_query().as_str());
+        // the Library's own dividers
+        let d0 = crate::library::day_start();
+        let mut first = 0;
+        let days: Vec<EdDay> = crate::ed_library::dividers(rows.iter().map(|c| crate::library::group_name(c.secs, d0)), SHOWN)
+            .into_iter()
+            .map(|(name, all, n)| {
+                first += n;
+                EdDay { name: name.into(), count: all as i32, first: (first - n) as i32, n: n as i32 }
+            })
+            .collect();
+        let list = a.get_nav().iter().find(|n| n.id == g.get_list());
+        g.set_name(list.map(|n| if n.folder.is_empty() && n.initial != "#" { crate::i18n::tr(&n.label) } else { n.label.to_string() }).unwrap_or_default().into());
+        let size = crate::library::fmt_size(rows.iter().map(|c| c.size).sum());
+        g.set_count(format!("{} clip{} · {size}", rows.len(), if rows.len() == 1 { "" } else { "s" }).into());
         g.set_more(rows.len() > SHOWN);
         rows.truncate(SHOWN);
-        let edits: Vec<_> = crate::ed_library::rows_for(here, None, "").into_iter().filter(|c| c.edited && crate::edui::find_project(&c.path).is_some()).take(EDITS).collect();
+        let (mut edits, mut cuts) = (vec![], HashMap::new());
+        for c in crate::ed_library::all_for(here, None, "").into_iter().filter(|c| c.edited) {
+            if let Some(pj) = crate::edui::find_project(&c.path) {
+                cuts.insert(c.path.clone(), crate::ed_library::cuts(&pj));
+                edits.push(c);
+            }
+            if edits.len() == EDITS {
+                break;
+            }
+        }
         PAGE.with(|p| {
             let p = &mut *p.borrow_mut();
             p.on = true;
             p.picks.retain(|f| all.iter().any(|c| c.path == *f));
-            g.set_edits(ModelRc::new(VecModel::from(edits.iter().map(|c| row(&lib, c, &p.pics)).collect::<Vec<_>>())));
-            g.set_rows(ModelRc::new(VecModel::from(rows.iter().map(|c| row(&lib, c, &p.pics)).collect::<Vec<_>>())));
+            p.cuts = cuts;
+            g.set_edits(ModelRc::new(VecModel::from(edits.iter().map(|c| row(&lib, c, p)).collect::<Vec<_>>())));
+            a.global::<crate::EdPeek>().set_open(false); // its card may be another one now
+            // the dividers point into the rows: none while those change
+            g.set_days(ModelRc::default());
+            g.set_rows(ModelRc::new(VecModel::from(rows.iter().map(|c| row(&lib, c, p)).collect::<Vec<_>>())));
+            g.set_days(ModelRc::new(VecModel::from(days)));
             // pictures and lengths nobody made yet, asked from the last to the first: the worker takes the newest request first
             for c in rows.iter().chain(&edits).rev().filter(|c| secs(&lib, c).is_none() || !c.thumb().is_file()) {
                 if let Some(i) = at(&c.path) {
@@ -987,11 +1077,17 @@ pub mod ed_home {
         let Some(lib) = crate::LIB.with(|l| l.borrow().clone()) else { return };
         let g = a.global::<EdHome>();
         PAGE.with(|p| {
-            let p = p.borrow();
+            let p = &mut *p.borrow_mut();
+            let all = lib.all();
+            p.tray = p.picks.iter().filter_map(|f| all.iter().find(|c| c.path == *f).cloned()).collect();
             g.set_places(ModelRc::new(VecModel::from(p.rows.iter().map(|c| crate::ed_library::place_of(&p.picks, &c.path)).collect::<Vec<_>>())));
             g.set_picked(p.picks.len() as i32);
-            let all: f64 = lib.all().iter().filter(|c| p.picks.contains(&c.path)).filter_map(|c| secs(&lib, c)).sum();
-            g.set_length(if all > 0.0 { crate::ed_library::dur_text(all).into() } else { Default::default() });
+            // nothing picked any more: the bar keeps what it shows while it slides out
+            if !p.tray.is_empty() {
+                let long: f64 = p.tray.iter().filter_map(|c| secs(&lib, c)).sum();
+                g.set_length(if long > 0.0 { crate::ed_library::dur_text(long).into() } else { Default::default() });
+                g.set_tray(ModelRc::new(VecModel::from(p.tray.iter().map(|c| row(&lib, c, p)).collect::<Vec<_>>())));
+            }
         });
     }
 
@@ -1011,23 +1107,25 @@ pub mod ed_home {
         let g = a.global::<EdHome>();
         PAGE.with(|p| {
             let p = p.borrow();
-            for (clips, model) in [(&p.edits, g.get_edits()), (&p.rows, g.get_rows())] {
+            for (clips, model) in [(&p.edits, g.get_edits()), (&p.rows, g.get_rows()), (&p.tray, g.get_tray())] {
                 if let Some(i) = clips.iter().position(|c| c.path == clip) {
-                    model.set_row_data(i, row(&lib, &clips[i], &p.pics));
+                    model.set_row_data(i, row(&lib, &clips[i], &p));
                 }
             }
         });
     }
 
-    /// the pictures that aren't there yet, made small on a worker, eight at a time
+    /// the pictures that aren't there yet, made small on a worker, eight at a time, and what each file's header says
     fn pictures(a: &AppWindow) {
         let gen = GEN.with(|x| {
             x.set(x.get() + 1);
             x.get()
         });
-        let missing: Vec<(PathBuf, PathBuf)> = PAGE.with(|p| {
+        // per clip its size when its header wasn't read yet: a picture made on the first visit asks for the others again
+        let missing: Vec<(PathBuf, PathBuf, Option<u64>)> = PAGE.with(|p| {
             let p = p.borrow();
-            p.edits.iter().chain(&p.rows).filter(|c| !p.pics.contains_key(&c.path)).map(|c| (c.path.clone(), c.thumb())).collect()
+            let read = |c: &Clip| p.info.get(&c.path).is_some_and(|i| i.0 == c.size);
+            p.edits.iter().chain(&p.rows).chain(&p.tray).filter(|c| !p.pics.contains_key(&c.path) || !read(c)).map(|c| (c.path.clone(), c.thumb(), (!read(c)).then_some(c.size))).collect()
         });
         if missing.is_empty() {
             return;
@@ -1035,12 +1133,20 @@ pub mod ed_home {
         let w = a.as_weak();
         std::thread::spawn(move || {
             for some in missing.chunks(8) {
-                let done: Vec<_> = some.iter().filter_map(|(clip, jpg)| crate::ed_library::small_pic(jpg, PIC).map(|px| (clip.clone(), px))).collect();
+                let done: Vec<_> = some.iter().map(|(clip, jpg, size)| (clip.clone(), crate::ed_library::small_pic(jpg, PIC), size.map(|n| (n, info(clip))))).collect();
                 let w = w.clone();
                 let shown = slint::invoke_from_event_loop(move || {
                     let Some(a) = w.upgrade().filter(|_| GEN.with(|x| x.get()) == gen) else { return };
-                    for (clip, px) in done {
-                        PAGE.with(|p| p.borrow_mut().pics.insert(clip.clone(), slint::Image::from_rgb8(px)));
+                    for (clip, px, about) in done {
+                        PAGE.with(|p| {
+                            let p = &mut *p.borrow_mut();
+                            if let Some(about) = about {
+                                p.info.insert(clip.clone(), about);
+                            }
+                            if let Some(px) = px {
+                                p.pics.insert(clip.clone(), slint::Image::from_rgb8(px));
+                            }
+                        });
                         cards(&a, &clip);
                     }
                 });
@@ -1060,7 +1166,9 @@ pub mod ed_home {
         });
         let g = a.global::<EdHome>();
         g.set_edits(ModelRc::default());
+        g.set_days(ModelRc::default());
         g.set_rows(ModelRc::default());
+        g.set_tray(ModelRc::default());
     }
 
     /// an editor is open: the picked clips are in it
@@ -1091,7 +1199,17 @@ pub mod ed_home {
         }
     }
 
+    /// the file of a card on the page
+    fn file(i: i32, edit: bool) -> Option<PathBuf> {
+        PAGE.with(|p| {
+            let p = p.borrow();
+            let list = if edit { &p.edits } else { &p.rows };
+            list.get(usize::try_from(i).ok()?).map(|c| c.path.clone())
+        })
+    }
+
     pub fn setup(app: &AppWindow) {
+        crate::hover_vid::peek::setup(app, file);
         let g = app.global::<EdHome>();
         let on = |f: fn(&AppWindow)| {
             let w = app.as_weak();
@@ -1111,6 +1229,18 @@ pub mod ed_home {
             }
         });
         g.on_clear(on(clear));
+        let w = app.as_weak();
+        g.on_out(move |i| {
+            PAGE.with(|p| {
+                let p = &mut *p.borrow_mut();
+                if let Some(c) = p.tray.get(i.max(0) as usize) {
+                    crate::ed_library::toggle(&mut p.picks, &c.path);
+                }
+            });
+            if let Some(a) = w.upgrade() {
+                marks(&a);
+            }
+        });
         let w = app.as_weak();
         g.on_pick(move |i| {
             PAGE.with(|p| {

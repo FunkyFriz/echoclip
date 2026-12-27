@@ -29,8 +29,8 @@ export { GoodbyeWin } export { Snd, SndRow } from "tracks.slint"; // Trim > Soun
 export { PopupWin, PopNote } // in-game popup window (src/popup.rs)
 import { Ed, EdSeg, EdTxt, EdTick, EdAud, EdMenu, EditorView } from "editor.slint";
 export { EdCap } from "editor.slint"; // the captions list
-import { EdHome, EditorPage } from "ed_home.slint"; export { EdHome }
-export { EdClips, EdLib } from "ed_clips.slint"; // the editor's Media panel (lib_cards.rs)
+import { EdHome, EdDay, EditorPage } from "ed_home.slint"; export { EdHome, EdDay }
+export { EdClips, EdLib, EdCut } from "ed_clips.slint"; // the editor's Media panel (lib_cards.rs)
 export { EdKeys } from "ed_keys.slint"; export { EdVert } from "ed_vertical.slint";
 export { Login, LoginField } from "cloud.slint"; // inline cloud login fields (Settings > Cloud)
 export { EcmCat, EcmGroup, EcmPlace, EcmTab } from "space.slint";
@@ -46,7 +46,7 @@ import { SideMe } from "community_me.slint"; // me and the gear at the bottom le
 import { PageView } from "page_view.slint";
 export { Co, CoBy, CoRing, CoClip, CoTile, CoTalk, CoWho, CoNews, CoSec, CoRow, CoPic, PcTip } from "community_parts.slint";
 import { Pg } from "page_parts.slint"; import { FansLayer } from "page_fans.slint"; import { PersonTipLayer } from "person_tip.slint"; // the card over a person's picture
-export { Cc, CcMini, CcSide } from "community_clip.slint"; export { Fp } from "feed_play.slint"; export { Emo, EmoAt, EmoStart } from "emoji.slint"; export { Sug, SugRow } from "suggest.slint";
+export { Cc, CcMini, CcSide } from "community_clip.slint"; export { Fp } from "feed_play.slint"; export { EdPeek } from "ed_peek.slint"; export { Emo, EmoAt, EmoStart } from "emoji.slint"; export { Sug, SugRow } from "suggest.slint";
 export { CcSaid, Wl } from "community_talk.slint"; // comments, also on a person's wall (lib_profile_look.rs)
 import { Po, PoClip, PostLayer } from "community_post.slint"; export { Gp, GameRow } from "gamepick.slint";
 import { Md, MdField, MdItem, ModLayer } from "mod_box.slint";
@@ -1082,9 +1082,14 @@ export component AppWindow inherits Window {
                         width: parent.width + 24px - 1px;
                         height: parent.height;
                         // Settings has its own list here (SettingsNav below); the clips list fades out for it
-                        x: root.view == "settings" || navbox.co ? -22px : -12px;
-                        opacity: root.view == "settings" || navbox.co ? 0 : 1;
-                        animate x, opacity { duration: 180ms; easing: ease-out; enabled: T.motion; }
+                        x: self.anew && self.right ? -2px : root.view == "settings" || navbox.co || self.anew ? -22px : -12px;
+                        opacity: root.view == "settings" || navbox.co || self.anew ? 0 : 1;
+                        animate x, opacity { duration: 180ms; easing: ease-out; enabled: T.motion && !navfl.anew; }
+                        // the Editor has this list too, a little shorter: on the way there and back it slides in anew. (Home with Community on and
+                        // Settings have lists of their own, there it slides anyway)
+                        property <bool> anew;
+                        property <bool> right; // the way back is the mirror of the way there, like Home and the Library
+                        Timer { interval: 16ms; running: navfl.anew; triggered => { navfl.anew = false; } }
                         visible: self.opacity > 0.01;
                         content-height: self.height + (self.hidden > 8px ? self.hidden : 0px);
                         // a window made taller: no empty room under the last row
@@ -1111,6 +1116,19 @@ export component AppWindow inherits Window {
                             colorize: navfl.edge-game ? navfl.edge : T.accent;
                         }
                         property <bool> edge-game;
+                        // the list as the Editor page has it. Home and Settings leave it as it was: it fades out for them
+                        property <bool> editor: root.view == "editor";
+                        property <string> page: root.view;
+                        property <string> last;
+                        init => { self.last = root.view; } // not a binding: it would change along with the page
+                        changed page => {
+                            if (T.motion && (self.last == "editor") != (self.page == "editor") && self.last != "settings" && self.page != "settings" && !(Co.on && (self.last == "home" || self.page == "home"))) {
+                                self.right = self.page == "home" || (self.page == "editor" && self.last != "home");
+                                self.anew = true;
+                            }
+                            self.last = self.page;
+                            if (self.page == "editor") { self.editor = true; } else if (self.page == "library" || self.page == "shots" || (self.page == "home" && !Co.on)) { self.editor = false; }
+                        }
                         property <color> edge;
                         navslide := Timer { interval: 400ms; running: false; triggered => { self.running = false; } }
                         navcol := VerticalLayout {
@@ -1118,7 +1136,8 @@ export component AppWindow inherits Window {
                             width: parent.width - 23px;
                             alignment: start;
                             for n[ni] in root.nav: nrow := VerticalLayout {
-                                property <bool> gone: root.view == "editor" && (n.id == "cloud" || n.id == "shots"); // nothing to edit there
+                                // nothing to edit in these two: the Editor's list is without them
+                                property <float> there: navfl.editor && (n.id == "cloud" || n.id == "shots") ? 0 : 1;
                                 if n.section != "": Rectangle { height: (ni == 0 ? 6px : 8px) + 10px * navfl.air; }
                                 // .navlbl: letter-spaced, padding 16 12 6
                                 if n.section != "": Rectangle {
@@ -1176,8 +1195,10 @@ export component AppWindow inherits Window {
                                     made(t) => { root.folder-new("", t); }
                                 }
                                 nbtn := NavBtn {
-                                    height: nrow.gone ? 0px : 32px + 8px * navfl.air;
-                                    visible: !nrow.gone;
+                                    height: (32px + 8px * navfl.air) * nrow.there;
+                                    visible: nrow.there > 0.01;
+                                    opacity: max(0, nrow.there * 2 - 1); // gone before the row is too low for its word
+                                    clip: nrow.there < 1;
                                     property <length> in-list: nrow.y + self.y;
                                     changed on => { if (self.on) { navslide.running = true; navfl.edge-game = n.lit; navfl.edge = n.lit-a; navfl.reveal(self.in-list, self.height); } }
                                     changed in-list => { if (self.on) { navfl.reveal(self.in-list, self.height); } }
@@ -1233,7 +1254,7 @@ export component AppWindow inherits Window {
                                         FDrag.target = "";
                                     }
                                 }
-                                Rectangle { height: nrow.gone ? 0px : 2px; }
+                                Rectangle { height: 2px * nrow.there; }
                                 if FEdit.new-on && FEdit.parent == n.folder && n.folder != "": NewFolderBox {
                                     depth: n.depth + 1;
                                     made(t) => { root.folder-new(n.folder, t); }
@@ -2036,6 +2057,10 @@ export component AppWindow inherits Window {
         x: 264px + (root.width - 264px - self.width) / 2;
         y: root.height - self.height - 22px;
         width: pbl.preferred-width;
+        // 27 Dec 2026: at the smallest window the words didn't fit in Russian, and with AV1 in German either (150 px = gaps, lines and the x)
+        property <length> words: nt.preferred-width + cbt.full + mvb.full + fvt.full + upt.full + dlt.full + (Lib.av1-ok ? av1w.preferred-width + 49px : 0px) + 150px;
+        property <bool> short: self.words > root.width - 264px - 16px;
+        av1w := Text { visible: false; text: Tr.t("Convert to AV1"); font-size: T.fs-s; font-weight: 500 + T.fw; }
         height: 50px; // 8 + the 34 px tools + 8
         // 16 Dec 2026: a quiet panel with a hairline edge (it had an accent edge round outlined buttons)
         background: T.panel;
@@ -2044,7 +2069,7 @@ export component AppWindow inherits Window {
         border-color: T.line;
         drop-shadow-blur: 40px;
         drop-shadow-offset-y: 12px;
-        drop-shadow-color: #000000cc;
+        drop-shadow-color: T.panel.to-hsv().value > 0.6 ? #0000003a : #000000cc;
         TouchArea { }
         pbl := HorizontalLayout {
             padding-left: 18px;
@@ -2052,7 +2077,7 @@ export component AppWindow inherits Window {
             padding-top: 8px;
             padding-bottom: 8px;
             spacing: 4px;
-            Text {
+            nt := Text {
                 text: Tr.t(root.picked-n + " clip" + (root.picked-n == 1 ? "" : "s") + " selected");
                 font-size: T.fs-s;
                 font-weight: 600 + T.fw;
@@ -2062,8 +2087,9 @@ export component AppWindow inherits Window {
             Rectangle { width: 10px; }
             PickSep { }
             Rectangle { width: 6px; }
-            PickTool {
+            cbt := PickTool {
                 text: Tr.t("Combine");
+                short: pbar.short;
                 icon: "M4 6h6a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z M15 6h6a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z M11 12h3";
                 tip: Tr.t("Join the selected clips into one video (oldest first)");
                 enabled: !root.combine-busy;
@@ -2071,6 +2097,7 @@ export component AppWindow inherits Window {
             }
             mvb := PickTool {
                 text: Tr.t("Move");
+                short: pbar.short;
                 icon: Ic.move;
                 tip: Tr.t("Move the selected clips into a folder");
                 clicked => { mpop.show(); }
@@ -2078,20 +2105,30 @@ export component AppWindow inherits Window {
             // Echo's #pickav1 (only when this PC's graphics card encodes AV1)
             if Lib.av1-ok: PickTool {
                 text: Tr.t("Convert to AV1");
+                short: pbar.short;
                 icon: "M4 14l4-4 4 4 8-8 M14 6h6v6";
                 tip: Tr.t("Re-encode the selected clips with your graphics card's AV1 encoder: about half the size, same quality");
                 clicked => { Lib.sel-act("av1"); }
             }
-            PickTool {
+            fvt := PickTool {
                 text: Tr.t("Favourite");
+                short: pbar.short;
                 icon: Ic.star;
                 clicked => { root.pick-fav(); }
+            }
+            upt := PickTool {
+                text: Tr.t("Upload");
+                short: pbar.short;
+                icon: Ic.cloud;
+                tip: Tr.t("Upload the selected clips to your cloud");
+                clicked => { Lib.sel-act("upload"); }
             }
             Rectangle { width: 6px; }
             PickSep { }
             Rectangle { width: 6px; }
-            PickTool {
+            dlt := PickTool {
                 text: Tr.t("Delete");
+                short: pbar.short;
                 icon: Ic.del;
                 danger: true;
                 clicked => { root.pick-act("delete"); }
@@ -2567,7 +2604,7 @@ export component AppWindow inherits Window {
         width: root.width;
         height: root.height;
         // above the selection bar, or above the key hints that show while Ctrl is held (Ctrl + plus says the new size right then)
-        lift: root.picked-n > 0 && !root.player-open ? 60px : kh.on ? kh.height + 2px : 0px;
+        lift: root.view == "editor" && EdHome.picked > 0 ? 78px : root.picked-n > 0 && !root.player-open ? 60px : kh.on ? kh.height + 2px : 0px;
     }
     // Echo's #confirm (above the player, like Echo's z-index 400)
     dl := DialogLayer {
@@ -2634,7 +2671,7 @@ export component AppWindow inherits Window {
     // #keyhint: bottom centre, fades + rises 8 px in .15 s (at once while Ctrl goes down / up)
     kh := Rectangle {
         // never over the selection bar: hidden as soon as something is selected
-        property <bool> on: Lib.ctrl-held && !root.player-open && root.picked-n == 0;
+        property <bool> on: Lib.ctrl-held && !root.player-open && root.picked-n == 0 && !(root.view == "editor" && EdHome.picked > 0);
         x: (root.width - self.width) / 2;
         y: root.height - 18px - self.height + (self.on ? 0px : 8px);
         animate y { duration: Lib.ctrl-inst ? 0ms : 150ms; enabled: T.motion; }

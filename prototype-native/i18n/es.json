@@ -4714,7 +4714,20 @@
   "Edit {} clips": "Editar {} clips",
   "Search to find older clips.": "Busca para encontrar clips más antiguos.",
   "You and Settings": "Tú y los ajustes",
-  "Your profile and signing in are on the left, all settings are behind the gear.": "A la izquierda están tu perfil y el inicio de sesión; todos los ajustes están en el engranaje."
+  "Your profile and signing in are on the left, all settings are behind the gear.": "A la izquierda están tu perfil y el inicio de sesión; todos los ajustes están en el engranaje.",
+  "Continue editing": "Seguir editando",
+  "New edit": "Nueva edición",
+  "Show less": "Mostrar menos",
+  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "El ffmpeg.exe de Echo está dañado. Vuelve a instalar Echo (os error {})",
+  "Caption language": "Idioma de los subtítulos",
+  "No cloud yet": "Aún no hay nube",
+  "Open settings": "Abrir ajustes",
+  "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Inicia sesión en Echo Cloud o conecta una nube o un servidor propio.",
+  "These clips are already in the cloud": "Estos clips ya están en la nube",
+  "Upload": "Subir",
+  "Upload the selected clips to your cloud": "Subir los clips seleccionados a tu nube",
+  "Uploading 1 clip ({})": "Subiendo 1 clip ({})",
+  "Uploading {} clips ({})": "Subiendo {} clips ({})"
  },
- "version": 77
+ "version": 80
 }

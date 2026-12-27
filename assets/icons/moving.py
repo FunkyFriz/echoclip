@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""The Discord server's moving banner and moving picture: the logo's own hills made wide, the fox asleep on them.
+"""The Discord server's moving picture: the logo's own hills, the fox asleep on them.
 It breathes, an ear twitches once a loop, stars twinkle and sparks drift up. Every movement ends where it began, so the loop has no seam.
-  python3 moving.py        banner (960 x 540) and server picture (512 x 512), each as GIF and PNG, into 5-discord-moving/
-  python3 moving.py still    only the PNGs
-Discord lays the server's name over the top third of the banner: the fox and the address sit under it.
-Needs Pillow, fontTools, ffmpeg and Inkscape (through make.py)."""
+  python3 moving.py        the picture (512 x 512) as GIF and PNG, into 5-discord-moving/
+  python3 moving.py still    only the PNG
+The server's banner is banner.py's.
+Needs Pillow, ffmpeg and Inkscape (through make.py)."""
 import math, pathlib, random, re, subprocess, sys, tempfile
 from concurrent.futures import ProcessPoolExecutor
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -101,54 +101,17 @@ def shadow(size, box, dark):
     return lay
 
 
-def label(size, cx, base, cap, text):
-    from fontTools.ttLib import TTFont
-    with tempfile.NamedTemporaryFile(suffix=".ttf") as f:
-        t = TTFont(ROOT / "cloud/site/fonts/host-grotesk.woff2")
-        t.flavor = None
-        t.save(f.name)
-        font = ImageFont.truetype(f.name, 100)
-        font.set_variation_by_axes([800])
-        px = round(100 * cap / -font.getbbox("H", anchor="ls")[1])
-        font = ImageFont.truetype(f.name, px)
-        font.set_variation_by_axes([800])
-        lay = Image.new("RGBA", size)
-        track = cap * .3
-        wide = [font.getlength(c) for c in text]
-        x = cx - (sum(wide) + track * (len(text) - 1)) / 2
-        ink = Image.new("RGBA", size, (0x1e, 0x10, 0x5c, 0))
-        a = Image.new("L", size)
-        d = ImageDraw.Draw(a)
-        for c, w in zip(text, wide):
-            d.text((x, base), c, font=font, fill=255, anchor="ls")
-            x += w + track
-    ink.putalpha(a.filter(ImageFilter.GaussianBlur(cap * .3)).point(lambda v: min(255, round(v * .9))))
-    lay.alpha_composite(ink)
-    lay.paste((255, 255, 255, 255), (0, 0), a)
-    return lay
-
-
-def scene(kind):
-    if kind == "banner":
-        w, h, size, cx, cy = 960 * SS, 540 * SS, 250 * SS, 480 * SS, 279 * SS
-        back = ground(w, h, .62, (cx, cy, 190 * SS))
-        words = label((w, h), cx, 431 * SS, 21 * SS, "ECHOCLIP.LINK")
-        sky = Sky(w, h, 46, 34, SS)
-    else:
-        w = h = 512 * SS
-        size, cx, cy = 440 * SS, 256 * SS, 256 * SS
-        back = ground(w, h, .72, (cx, cy, 230 * SS))
-        words, sky = None, Sky(w, h, 18, 14, SS * 1.6, 9)
+def scene():
+    w = h = 512 * SS
+    size, cx, cy = 440 * SS, 256 * SS, 256 * SS
     under = shadow((w, h), (cx - size * .36, cy + size * .3, cx + size * .36, cy + size * .47), 150)
-    return dict(kind=kind, back=back, sky=sky, under=under, parts=layers(size), at=(cx - size // 2, cy - size // 2), words=words, out=(w // SS, h // SS))
+    return dict(back=ground(w, h, .72, (cx, cy, 230 * SS)), sky=Sky(w, h, 18, 14, SS * 1.6, 9), under=under, parts=layers(size), at=(cx - size // 2, cy - size // 2), out=(w // SS, h // SS))
 
 
 def frame(s, t):
     im = s["sky"].draw(s["back"], t).convert("RGBA")
     im.alpha_composite(s["under"])
     im.alpha_composite(fox(s["parts"], t), s["at"])
-    if s["words"]:
-        im.alpha_composite(s["words"])
     return im.convert("RGB").resize(s["out"], Image.LANCZOS)
 
 
@@ -169,8 +132,8 @@ def one(job):
 
 
 if __name__ == "__main__":
-    for kind, name in (("banner", "echo-discord-banner"), ("icon", "echo-discord-icon")):
-        s = scene(kind)
+    for name in ("echo-discord-icon",):
+        s = scene()
         frame(s, .3).save(OUT / f"{name}.png", optimize=True)
         if "still" in sys.argv:
             continue

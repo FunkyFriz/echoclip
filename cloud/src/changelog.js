@@ -3,20 +3,28 @@
 // older copies. The server now writes a plain list into the page; site.js still swaps in the one with filters.
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-/// a "What changed?" text in its parts: split on commas and sentence ends outside quotes and brackets, like site.js.
-/// A comma right after "Something: Word" is a list ("Light themes: Light, Paper and Match system") and stays.
+/// a "What changed?" text in its parts, for this page and for site.js (/changes?parts=1). Newer texts are whole sentences or have a
+/// ";" between two things: those stay whole. Only one long sentence is a list of things with commas, as the first texts were (27 Dec 2026:
+/// "If Echo crashes, it starts again by itself" stood there as two new things). Nothing is cut inside quotes and brackets.
 export function noteParts(n) {
-  const out = []; let cur = "", q = false, br = 0; const t = String(n || "");
-  for (let i = 0; i < t.length; i++) {
-    const ch = t[i];
-    if (ch === '"') q = !q; else if (ch === "(") br++; else if (ch === ")" && br) br--;
-    const top = !q && !br;
-    if (top && ch === "," && !/:\s*\S+$/.test(cur)) { out.push(cur); cur = ""; }
-    else if (top && ch === "." && /^\s+[A-Z0-9]/.test(t.slice(i + 1, i + 3))) { out.push(cur); cur = ""; }
-    else cur += ch;
+  const t = String(n || ""), cut = (from, at) => {
+    const out = []; let cur = "", q = false, br = 0;
+    for (let i = 0; i < from.length; i++) {
+      const ch = from[i];
+      if (ch === '"') q = !q; else if (ch === "(") br++; else if (ch === ")" && br) br--;
+      if (!q && !br && at(ch, from.slice(i + 1, i + 3), cur)) { out.push(cur); cur = ""; } else cur += ch;
+    }
+    return [...out, cur].map((x) => x.trim().replace(/\.$/, "")).filter(Boolean);
+  };
+  let out = cut(t, (ch, next) => ch === ";" || (ch === "." && /^\s+["A-Z0-9]/.test(next)));
+  // "It's off until you turn it on" says nothing without the sentence before it
+  out = out.reduce((l, x) => (l.length && /^(It|It's|They|That|This)\b/.test(x) ? [...l.slice(0, -1), `${l.at(-1)}. ${x}`] : [...l, x]), []);
+  if (out.length === 1 && !/^Fixed: /.test(out[0])) {
+    // a comma right after "Something: Word" is a list of its own ("Light themes: Light, Paper and Match system")
+    const list = cut(t, (ch, _, cur) => ch === "," && !/:\s*\S+$/.test(cur));
+    if (!list.some((x) => /^(or|but|so) /i.test(x))) out = list.map((x) => x.replace(/^and /, ""));
   }
-  out.push(cur);
-  return out.map((x) => x.trim().replace(/\.$/, "")).filter(Boolean).map((x) => x[0].toUpperCase() + x.slice(1));
+  return out.map((x) => x[0].toUpperCase() + x.slice(1));
 }
 
 const DAY = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });

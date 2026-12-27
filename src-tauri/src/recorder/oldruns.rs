@@ -8,6 +8,7 @@
 //! - Old and new pieces together never take more room than the buffer has: for each new one the oldest goes (`look_after`).
 //! - Thrown away when somebody could have wanted it out of the clips (`Seen`, a pause, "Start fresh after each clip"), when the
 //!   times in them are broken, when the recorder was away for two minutes, and when Echo itself starts.
+//!
 //! Server switch `off:keep_buffer`.
 
 use super::{brokenpiece, log_line, membuf, SEG};

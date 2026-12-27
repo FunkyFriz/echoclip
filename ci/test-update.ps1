@@ -5,7 +5,9 @@
 # be replaced: Echo stays open and every file is the old one, and the ordinary setup stops before its first file. And the setup
 # started as Echo 2.0.63 and older start it. Nothing here reaches echoclip.link.
 #   pwsh ci/test-update.ps1 <folder with Echo-Setup.exe + .sig>
-param([string]$Dir = ".", [switch]$PicturesOnly)
+# With -Older <an earlier Echo-Setup.exe>: that one is installed first and has to become the new one, once from the tray and once by a click.
+# Everything else is left out then. One version over itself doesn't show an old and a new Echo that don't understand each other.
+param([string]$Dir = ".", [switch]$PicturesOnly, [string]$Older = "")
 $ErrorActionPreference = "Stop"
 $setup = (Resolve-Path "$Dir/Echo-Setup.exe").Path
 $sig = (Get-Content "$Dir/Echo-Setup.exe.sig" -Raw).Trim()
@@ -149,11 +151,19 @@ function NoWindow($id, $what) {
 
 Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" "`n127.0.0.1 echoclip.link"
 
+$start = $setup
+if ($Older) { $start = (Resolve-Path $Older).Path }
 Write-Host "== silent install"
-Start-Process $setup -ArgumentList "/S" -Wait
+Start-Process $start -ArgumentList "/S" -Wait
 Check (Test-Path "$app\EchoClip.exe") "installed to $app"
 Check (Test-Path "$app\uninstall.exe") "uninstall.exe is there (that is how Echo knows it can update itself)"
 $version = (Get-ItemProperty $listed).DisplayVersion
+if ($Older) {
+  $before = $version
+  $version = (Get-Item $setup).VersionInfo.ProductVersion.Trim()
+  Write-Host "from $before to $version"
+  Check ($before -ne $version) "the older Echo is another version"
+}
 
 Write-Host "== software graphics (this machine has no graphics driver)"
 $mesa = "$env:TEMP\mesa.7z"
@@ -212,7 +222,7 @@ try {
 
   if ($PicturesOnly) { throw "pictures only" }
   Start-Sleep 45 # Echo puts that list right by itself 90 s after its start
-  Wrong-Version
+  if (-not $Older) { Wrong-Version }
   Write-Host "== waiting for the update (10 quiet minutes, then the install)"
   $end = (Get-Date).AddMinutes(20)
   $new = $null
@@ -240,6 +250,25 @@ try {
     Check (-not (Get-Process Echo-Setup*, echo-update* -ErrorAction SilentlyContinue)) "no installer is left running"
   }
 
+  if ($Older) {
+    Write-Host "== the older Echo again, and a click with its window open"
+    Stop-Echo
+    Start-Process $start -ArgumentList "/S" -Wait
+    $was = (Get-ItemProperty $listed).DisplayVersion
+    Check ($was -eq $before) "the older Echo is installed again ($was)"
+    Fresh
+    $exe = (Get-FileHash "$app\EchoClip.exe").Hash
+    $env:ECHO_UPDATE_CLICK = "1 audio"
+    $one = Start-Process "$app\EchoClip.exe" -PassThru -RedirectStandardError "$env:TEMP\echo-err-older.txt"
+    $new = Wait-New @($one.Id) 300
+    if ($new) { $one.WaitForExit(60000) | Out-Null; Start-Sleep 15 }
+    Check ([bool]$new -and $one.HasExited) "a click: a new Echo runs, the older one ended by itself"
+    One "a click: exactly one Echo runs"
+    Check ((Get-FileHash "$app\EchoClip.exe").Hash -ne $exe) "a click: Echo's file is another one"
+    Check (-not (Log | Select-String "the setup closes Echo and writes over it|the setup does it the way it always did")) "a click: it looked like a restart"
+    Installed "a click"
+    Stop-Echo
+  } else {
   Write-Host "== a click with the window open, and once more from the Echo it became"
   Stop-Echo; Fresh
   $env:ECHO_UPDATE_CLICK = "3 audio"
@@ -412,6 +441,7 @@ try {
     Installed $how
   }
   Stop-Echo
+  } # not $Older
 } catch {
   $failed += "$_"; Write-Host "FAIL  $_"
 } finally {
@@ -426,6 +456,7 @@ try {
 }
 
 # pictures of the window on Windows: the video is a window of its own there and must not lie over Echo's layers
+if (-not $Older) {
 Write-Host "== pictures"
 try {
   New-Item -ItemType Directory -Force "$Dir/pictures" | Out-Null
@@ -452,6 +483,7 @@ try {
   }
   Get-WinEvent -FilterHashtable @{ LogName = "Application"; ProviderName = "Application Error" } -MaxEvents 3 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.Message }
 } catch { Write-Host "pictures: $_" }
+}
 
 if ($failed.Count) { Write-Host "::error::Update test: $($failed -join '; ')"; exit 1 }
 Write-Host "The updates installed themselves, and Echo came back where it was."

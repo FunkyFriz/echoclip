@@ -384,13 +384,13 @@ pub fn fmt_size(b: u64) -> String {
     }
 }
 
-fn day_start() -> i64 {
+pub fn day_start() -> i64 {
     let now = chrono::Local::now();
     now.date_naive().and_hms_opt(0, 0, 0).and_then(|d| d.and_local_timezone(chrono::Local).earliest()).map(|d| d.timestamp()).unwrap_or(0)
 }
 
 /// Echo's groupName(): Today / Yesterday / This week / "November 2026"
-fn group_name(secs: i64, d0: i64) -> String {
+pub fn group_name(secs: i64, d0: i64) -> String {
     if secs >= d0 {
         "Today".into()
     } else if secs >= d0 - 86400 {

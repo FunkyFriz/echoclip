@@ -3,10 +3,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { changesHtml, noteParts } from "../src/changelog.js";
 
-test("a note splits on commas and sentence ends, not inside quotes, brackets or a list after a colon", () => {
-  assert.deepEqual(noteParts("auto-clips for CS2, fixed a crash. Linux works again"), ["Auto-clips for CS2", "Fixed a crash", "Linux works again"]);
+test("a list splits on its commas, not inside quotes, brackets or after a colon", () => {
+  assert.deepEqual(noteParts("auto-clips for CS2, fixed a crash, and Linux works again"), ["Auto-clips for CS2", "Fixed a crash", "Linux works again"]);
   assert.deepEqual(noteParts('a "one, two" button (red, blue), more'), ['A "one, two" button (red, blue)', "More"]);
   assert.deepEqual(noteParts("Light themes: Light, Paper and Match system"), ["Light themes: Light, Paper and Match system"]);
+});
+
+test("a sentence stays whole", () => {
+  assert.deepEqual(noteParts("Cloud limit: the oldest clips go, favourites stay. It's off until you turn it on. If Echo crashes, it starts again by itself."),
+    ["Cloud limit: the oldest clips go, favourites stay. It's off until you turn it on", "If Echo crashes, it starts again by itself"]);
+  assert.deepEqual(noteParts("Echo in Czech; two keys, one job; up to three keys"), ["Echo in Czech", "Two keys, one job", "Up to three keys"]);
+  for (const one of ["One key for two jobs: press it once, and it saves a clip, or starts a recording", "Fixed: nothing was recorded, and the player stayed black"]) assert.deepEqual(noteParts(one), [one]);
+  assert.deepEqual(noteParts(""), []);
 });
 
 test("the list has a heading per day, the newest marked, and nothing typed gets through as markup", () => {

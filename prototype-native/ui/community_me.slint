@@ -21,7 +21,7 @@ component SideIcon inherits Rectangle {
         viewbox-height: 24;
         commands: root.fill-icon;
         fill-rule: evenodd;
-        fill: root.ink.with-alpha(root.on ? 0.5 : 0.35);
+        fill: root.ink.with-alpha(root.on ? 0.5 : 0);   // an outline like the icons in the rows above, filled while its page is open
         stroke-width: 0px;
     }
     Icon { commands: root.icon; stroke: root.ink; stroke-width: 1.6px; }
@@ -36,8 +36,10 @@ export component SideMe inherits Rectangle {
     callback settings;
     property <bool> known: root.community && Co.signed && Co.me.name != "";
     height: 32px;
+    // both 2 px down: halfway between the ticks above and the window's edge
     me := Rectangle {
         x: 0;
+        y: 2px;
         width: min(parent.width - 44px, line.preferred-width);
         // no box under the mouse: the icon and the word fade up together, like the rows above
         property <color> word: ta.has-hover ? T.text.mix(T.muted, 0.65) : T.muted;
@@ -53,7 +55,7 @@ export component SideMe inherits Rectangle {
             spacing: 10px;
             Rectangle {
                 width: root.known ? 24px : 18px;
-                if root.known: CoFace { width: 24px; by: Co.me; }
+                if root.known: CoFace { width: 24px; by: Co.me; bare: true; }   // the ring drew the eye here on every page
                 if !root.known: SideIcon { x: -3px; icon: MeIc.person; fill-icon: MeIc.person; ink: me.ink; }
                 if root.community && Co.signed && Co.bell: Rectangle {
                     x: parent.width - 8px;
@@ -77,6 +79,7 @@ export component SideMe inherits Rectangle {
     }
     gear := Rectangle {
         x: parent.width - self.width + 6px;
+        y: 2px;
         width: 32px;
         property <color> ink: root.settings-on ? T.accent-text : ga.has-hover ? T.text.mix(T.muted, 0.65) : T.muted.mix(T.dim, 0.6);
         animate ink { duration: 240ms; easing: ease-out; enabled: T.motion && !T.rgb-live; }

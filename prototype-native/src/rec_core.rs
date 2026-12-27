@@ -989,7 +989,7 @@ pub fn buffer_secs() -> f64 { rec_for_recording().map_or(60.0, |r| r.settings().
 
 pub fn do_save(seconds: Option<u32>) -> Result<String, String> {
     let Some(rec) = rec_for_recording() else { return Err("The recorder isn't running".into()) };
-    let pressed = now_secs();
+    let pressed = now_secs() - rec.since_game_end().map_or(0.0, |d| d.as_secs_f64()); // where the clip ends
     let cfg = rec.settings();
     if let Some(e) = crate::whynot::no_save(rec, &cfg) {
         return Err(e).inspect_err(|e: &String| push(Ev::Saved(None, Err(e.clone()))));

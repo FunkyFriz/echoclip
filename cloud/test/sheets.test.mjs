@@ -43,6 +43,26 @@ test("a game finds its icon although a folder's name can't have its colon", asyn
   assert.equal(await gameIconOf(env, "SCP: Secret Laboratory"), "b".repeat(64));
   assert.equal((await gamesAll(env)).find((g) => g.game === "SCP: Secret Laboratory").icon, "b".repeat(64));
   assert.equal(await gameIconOf(env, "Counter-Strike 2"), "a".repeat(64), "a name without one is found as before");
+  // nobody with a clip of it sent one: the same picture from three others counts, from two it doesn't
+  db.prepare("UPDATE shares SET game = 'Overwatch 2' WHERE id = 'every001'").run();
+  const from = (u, hash) => db.prepare("INSERT INTO game_icons (user_id, k, name, hash, png, updated) VALUES (?, 'overwatch 2', 'Overwatch 2', ?, '', 1)").run(u, hash);
+  from("x1", "c".repeat(64)); from("x2", "c".repeat(64));
+  assert.equal(await gameIconOf(env, "Overwatch 2"), "");
+  from("x3", "c".repeat(64));
+  assert.equal(await gameIconOf(env, "Overwatch 2"), "c".repeat(64));
+  // else our own list
+  db.prepare("UPDATE shares SET game = 'Resident Evil 4' WHERE id = 'every001'").run();
+  const files = { ...env, ASSETS: { fetch: async (r) => (r.url.endsWith("/list.json") ? Response.json({ icons: { residentevil4: "residentevil4-c5f4e649.png" } }) : new Response("", { status: 404 })) } };
+  assert.equal(await gameIconOf(files, "Resident Evil 4"), "residentevil4-c5f4e649");
+  assert.equal((await gamesAll(files)).find((g) => g.game === "Resident Evil 4").icon, "residentevil4-c5f4e649");
+  assert.equal(await gameIconOf(files, "constructor"), "");
+  // ours goes before what Echos sent (Java's icon for Minecraft), and a poster's own before what others agree on
+  db.prepare("INSERT INTO game_icons (user_id, k, name, hash, png, updated) VALUES ('u3', 'resident evil 4', 'x', ?, '', 1)").run("d".repeat(64));
+  assert.equal(await gameIconOf(files, "Resident Evil 4"), "residentevil4-c5f4e649");
+  assert.equal((await gamesAll(files)).find((g) => g.game === "Resident Evil 4").icon, "residentevil4-c5f4e649");
+  db.prepare("UPDATE shares SET game = 'Overwatch 2' WHERE id = 'every001'").run();
+  db.prepare("INSERT INTO game_icons (user_id, k, name, hash, png, updated) VALUES ('u3', 'overwatch 2', 'x', ?, '', 1)").run("e".repeat(64));
+  assert.equal(await gameIconOf(env, "Overwatch 2"), "e".repeat(64));
 });
 
 test("only a black box is cut from an icon", () => {

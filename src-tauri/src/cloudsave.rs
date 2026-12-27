@@ -908,7 +908,7 @@ impl Recorder {
         let before = st.files.iter().any(|f| f.rel == rel);
         st.own.sent(rel, now_unix(), before);
         st.dups.remove(rel);
-        if kept_share_only { st.share_only.insert(rel.to_string()); } else { st.share_only.remove(rel); }
+        if kept_share_only { st.share_only.insert(rel.to_string()); } else { st.share_only.remove(rel); st.asked.remove(rel); }
         st.smaller.remove(rel);
         st.h264.remove(rel);
         st.files.retain(|f| f.rel != rel);

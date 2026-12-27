@@ -110,6 +110,9 @@ pub fn now(r: &Recorder) -> Option<Why> {
 /// The save key while there is nothing to save: the failed sound and the reason (its chime and "Saving clip…" came anyway once, and the
 /// reason stood in a hover box only)
 pub fn no_save(r: &Recorder, cfg: &Settings) -> Option<String> {
+    if r.saves_after_game() {
+        return None;
+    }
     let w = now(r)?;
     let text = w.text(false);
     recorder::play_sound(Sound::Failed, cfg, false);

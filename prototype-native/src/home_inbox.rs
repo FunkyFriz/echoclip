@@ -373,7 +373,7 @@ fn details(a: &AppWindow, lib: &LibModel, idx: usize) {
 
 ///: ffprobe's AVERAGE frame rate of a 60 fps recording is often 59.6-59.9 (uneven frames): show the usual rate
 /// it was recorded at when it is within 2 % of one (59.94 / 29.97 shown as 60 / 30, like games do), else the number
-fn fps_text(f: f64) -> String {
+pub fn fps_text(f: f64) -> String {
     const STD: [f64; 12] = [23.976, 24.0, 25.0, 29.97, 30.0, 48.0, 50.0, 59.94, 60.0, 120.0, 144.0, 240.0];
     let near = STD.iter().copied().filter(|s| (f - s).abs() / s < 0.02).min_by(|a, b| (f - a).abs().total_cmp(&(f - b).abs()));
     match near {
@@ -384,7 +384,7 @@ fn fps_text(f: f64) -> String {
     }
 }
 
-fn res_short(w: u32, h: u32) -> String {
+pub fn res_short(w: u32, h: u32) -> String {
     let s = w.min(h);
     match s {
         2160 => "4K".into(),

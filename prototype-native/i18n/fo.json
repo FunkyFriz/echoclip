@@ -4714,7 +4714,20 @@
   "Edit {} clips": "Redigera {} klipp",
   "Search to find older clips.": "Leita fyri at finna eldri klipp.",
   "You and Settings": "Tú og stillingar",
-  "Your profile and signing in are on the left, all settings are behind the gear.": "Vangi tín og innritan eru til vinstru, allar stillingar eru aftan fyri tannhjólið."
+  "Your profile and signing in are on the left, all settings are behind the gear.": "Vangi tín og innritan eru til vinstru, allar stillingar eru aftan fyri tannhjólið.",
+  "Continue editing": "Hald fram at redigera",
+  "New edit": "Nýggj redigering",
+  "Show less": "Vís færri",
+  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "ffmpeg.exe hjá Echo er skatt. Legg Echo inn av nýggjum (os error {})",
+  "Caption language": "Mál á undirtekstum",
+  "No cloud yet": "Einki ský enn",
+  "Open settings": "Lat stillingar upp",
+  "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Rita inn á Echo Cloud, ella bind í títt egna ský ella tín egna ambætara.",
+  "These clips are already in the cloud": "Hesi klippini eru longu í skýnum",
+  "Upload": "Legg upp",
+  "Upload the selected clips to your cloud": "Legg valdu klippini upp í títt ský",
+  "Uploading 1 clip ({})": "Leggur 1 klipp upp ({})",
+  "Uploading {} clips ({})": "Leggur {} klipp upp ({})"
  },
- "version": 75
+ "version": 78
 }

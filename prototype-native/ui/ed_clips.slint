@@ -2,8 +2,11 @@
 // else. A click adds that clip after the video track's end. It takes the place of the side panel's own page while
 // open, as small library cards: a box floating over the preview looked lost and ran over the toolbar's edge.
 // Written by src/lib_cards.rs (the logic: src/ed_library.rs).
-import { T, Btn, Ic, IconBtn } from "theme.slint";
+import { T, Btn, Ic, Icon, IconBtn } from "theme.slint";
 import { Tr } from "i18n.slint";
+
+// a piece of a saved edit, as shares of its length
+export struct EdCut { at: float, len: float }
 
 export struct EdLib {
     name: string,
@@ -12,6 +15,8 @@ export struct EdLib {
     dur: string,     // "0:31"
     pic: image,
     has-pic: bool,
+    info: string,    // "1440p · 120 fps · 38 Mbps" (the Editor page)
+    cuts: [EdCut],   // of an edit that is cut into pieces
 }
 
 export global EdClips {
@@ -29,7 +34,12 @@ export global EdClips {
 export component ClipCard inherits Rectangle {
     in property <EdLib> card;
     in property <int> place;   // its number in a new edit (the Editor page), 0 = none
+    in property <bool> picks;  // the Editor page: a click picks it, and the second line says what the file is
+    in property <bool> due;    // say where it is: the small window opens from here (ed_peek.slint)
     callback clicked;
+    callback over(bool);
+    callback at(length, length, length);
+    changed due => { if (self.due) { self.at(self.absolute-position.x, self.absolute-position.y, self.width); } }
     property <length> ph: root.width * 9 / 16;
     // .card:hover - a small lift + accent border, like the library's cards
     Rectangle {
@@ -80,14 +90,14 @@ export component ClipCard inherits Rectangle {
             }
             HorizontalLayout {
                 spacing: 6px;
-                if root.card.game != "": Text {
+                if root.card.game != "" && !root.picks: Text {
                     text: root.card.game;
                     font-size: T.fs-xs;
                     color: T.muted;
                     overflow: elide;
                     horizontal-stretch: 0;
                 }
-                if root.card.game != "": Rectangle {
+                if root.card.game != "" && !root.picks: Rectangle {
                     width: 3px;
                     height: 3px;
                     y: (parent.height - 3px) / 2;
@@ -95,14 +105,28 @@ export component ClipCard inherits Rectangle {
                     background: T.dim;
                 }
                 Text {
-                    text: Tr.t(root.card.when);
-                    font-size: T.fs-xs;
+                    text: root.picks && root.card.info != "" ? root.card.info : Tr.t(root.card.when);
+                    font-size: root.picks ? T.fs-s : T.fs-xs;
                     color: T.muted;
                     overflow: elide;
                     horizontal-stretch: 1;
                 }
             }
         }
+    }
+    // where the number goes, while the mouse is on a clip that isn't picked
+    if root.picks && root.place == 0: Rectangle {
+        x: 8px;
+        y: 8px;
+        width: 24px;
+        height: 24px;
+        border-radius: self.height / 2;
+        background: #000000a0;
+        border-width: 1.5px;
+        border-color: #ffffffd0;
+        opacity: ca.has-hover ? 1 : 0;
+        animate opacity { duration: T.lift; enabled: T.motion; }
+        Icon { width: 14px; height: 14px; stroke-width: 2.4px; commands: Ic.plus; stroke: #ffffff; }
     }
     if root.place > 0: Rectangle {
         x: 8px;
@@ -115,6 +139,7 @@ export component ClipCard inherits Rectangle {
     }
     ca := TouchArea {
         mouse-cursor: pointer;
+        changed has-hover => { root.over(self.has-hover); }
         clicked => { root.clicked(); }
     }
 }

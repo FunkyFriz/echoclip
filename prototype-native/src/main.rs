@@ -74,6 +74,7 @@ mod lib_merge; // folder right-click "Merge into …"
 mod diskwatch; // room on the buffer / clips drive (warning on the status card)
 mod drop; // drag and drop files onto the window (import / editor)
 mod pcstart; // Start with your PC, on for new installs
+mod oldicon; // Windows' own copy of Echo's icon, after a new picture
 mod copy_home; // Home's Copy for Discord fits Discord
 mod clipcheck; // the first clip after an update is looked at once
 mod dayone; // do new people keep Echo, do clips save: three totals

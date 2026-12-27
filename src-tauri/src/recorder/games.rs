@@ -352,7 +352,7 @@ mod window_game_tests {
 
 /// Flatpak version of linux_game(): the playing sound streams (pactl) say which program plays them.
 /// Wine / Proton games (Steam, Lutris, Heroic) show up as "<game>.exe" or as wine with the exe as the app
-/// name; a native game counts once it was seen as a game before (games.json) or is Minecraft.
+/// name; which native games count: stream_game().
 /// A game that hasn't made a sound yet isn't found (logged once per game when it is).
 #[cfg(target_os = "linux")]
 fn linux_game_from_streams() -> Option<(String, u32, String)> {
@@ -377,16 +377,24 @@ pub fn known_game_stems() -> Vec<String> {
 }
 
 /// A sound stream's game, by its binary and app name: (game name, exe). Wine / Proton games show up as "<game>.exe"
-/// or as wine with the exe as the app name; a native game counts once it was seen as a game before, or Minecraft.
+/// or as wine with the exe as the app name; a native game counts once it was seen as a game before or added by hand, or
+/// when it's in NATIVE or Minecraft.
 pub fn stream_game(binary: &str, app_name: &str, known_stems: &[String]) -> Option<(String, String)> {
     const WINE: &[&str] = &["wine", "wine64", "wine-preloader", "wine64-preloader", "wineserver", "proton"];
     const NOT_GAMES: &[&str] = &["steam", "steamwebhelper", "pipewire", "wireplumber", "kwin_wayland", "plasmashell", "gnome-shell",
         "speech-dispatcher", "sd_espeak-ng", "xdg-desktop-portal", "telegram-desktop", "signal-desktop", "slack", "zoom", "teams",
         "mpv", "totem", "celluloid", "haruna", "smplayer", "kdeconnectd", "obs", "gpu-screen-recorder", "echo", "echo-clips"];
+    // native Linux games known by their program: found the first time too (exact names - game_name()'s list goes by prefix,
+    // and "cod" would take codium)
+    const NATIVE: &[&str] = &["cs2", "dota2"];
     #[cfg(target_os = "linux")]
     if linux_app_group(binary, app_name).is_some() { return None; }
+    // a stream can come without its program (native CS2 on PipeWire: only application.name = "cs2") - its name stands in
+    let nameless = binary.is_empty();
+    let binary = if nameless { app_name.trim() } else { binary };
     let b = binary.to_lowercase();
-    if NOT_GAMES.contains(&b.as_str()) { return None; }
+    // "wine" standing in for itself names no game
+    if NOT_GAMES.contains(&b.as_str()) || (nameless && WINE.contains(&b.as_str())) { return None; }
     let (stem, exe) = if b.ends_with(".exe") {
         (Path::new(binary).file_stem().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default(), binary.to_string())
     } else if WINE.contains(&b.as_str()) {
@@ -396,11 +404,35 @@ pub fn stream_game(binary: &str, app_name: &str, known_stems: &[String]) -> Opti
         (n.trim_end_matches(".exe").trim_end_matches(".EXE").to_string(), n.to_string())
     } else if app_name.to_lowercase().contains("minecraft") {
         ("minecraft".to_string(), "Minecraft".to_string())
-    } else if !b.is_empty() && known_stems.contains(&b) {
+    } else if NATIVE.contains(&b.as_str()) || super::mygames::my_game(&b).is_some() || (!b.is_empty() && known_stems.contains(&b)) {
         (binary.to_string(), binary.to_string())
     } else { return None };
     let title = if stem == "minecraft" { "Minecraft".to_string() } else { String::new() };
     Some((game_name(&stem, &title, true)?, exe))
+}
+
+#[cfg(test)]
+mod native_stream_tests {
+    use super::stream_game;
+
+    /// the Flatpak on Wayland: a native game no games.json knows yet was never found by its sound
+    #[test]
+    fn a_native_game_is_found_the_first_time() {
+        let name = |binary: &str, app: &str| stream_game(binary, app, &[]).map(|g| g.0);
+        assert_eq!(name("cs2", "SDL Application").as_deref(), Some("Counter-Strike 2"));
+        assert_eq!(name("dota2", "SDL Application").as_deref(), Some("Dota 2"));
+        assert_eq!(name("wine-preloader", "Garry's Mod").as_deref(), Some("Garry's Mod"), "Proton as before");
+        // a tester's CS2 (TUXEDO OS, 27 Dec 2026): the stream names no program
+        assert_eq!(name("", "cs2").as_deref(), Some("Counter-Strike 2"));
+        assert!(super::stream_is_game("", "cs2", "Counter-Strike 2", "cs2", &[]), "its sound goes on the game track");
+        assert_eq!(name("", "eldenring.exe").as_deref(), Some("Elden Ring"), "a Proton game without its program");
+        for app in ["speech-dispatcher-dummy", "Firefox", "mpv", "SDL Application", "wine", "wine-preloader", "Proton", ""] {
+            assert_eq!(name("", app), None, "{app}");
+        }
+        for other in ["codium", "cs2-helper", "someplayer", ""] {
+            assert_eq!(name(other, "SDL Application"), None, "{other}");
+        }
+    }
 }
 
 /// Flatpak: the game came from its window (no pid the sandbox can follow) - does this sound stream belong to it? By the

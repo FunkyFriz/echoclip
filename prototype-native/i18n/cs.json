@@ -4613,7 +4613,22 @@
   "Edit {} clips": "Upravit klipy: {}",
   "Search to find older clips.": "Starší klipy najdeš hledáním.",
   "You and Settings": "Ty a nastavení",
-  "Your profile and signing in are on the left, all settings are behind the gear.": "Vlevo je tvůj profil a přihlášení, všechna nastavení jsou pod ozubeným kolem."
+  "Your profile and signing in are on the left, all settings are behind the gear.": "Vlevo je tvůj profil a přihlášení, všechna nastavení jsou pod ozubeným kolem.",
+  "Continue editing": "Pokračovat v úpravách",
+  "New edit": "Nová úprava",
+  "Show less": "Zobrazit méně",
+  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "ffmpeg.exe, který patří k Echo, je poškozený. Nainstaluj Echo znovu (os error {})",
+  "Caption language": "Jazyk titulků",
+  "No cloud yet": "Zatím žádný cloud",
+  "Open settings": "Otevřít nastavení",
+  "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Přihlas se do Echo Cloudu, nebo připoj vlastní cloud či server.",
+  "These clips are already in the cloud": "Tyto klipy už v cloudu jsou",
+  "Upload": "Nahrát",
+  "Upload the selected clips to your cloud": "Nahrát vybrané klipy do tvého cloudu",
+  "Uploading 1 clip ({})": "Nahrává se 1 klip ({})",
+  "Uploading {} clips ({})": "Počet nahrávaných klipů: {} ({})",
+  "Upload to the cloud": "Nahrát do cloudu",
+  "Set up the cloud first (Settings → Cloud)": "Nejdřív nastav cloud (Nastavení → Cloud)"
  },
- "version": 41
+ "version": 44
 }

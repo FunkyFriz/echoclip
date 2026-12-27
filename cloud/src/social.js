@@ -1,6 +1,7 @@
 // Public clips, likes and comments. A clip is public only when its owner says so; a share link stays what it was, a link
 // for the people who have it. Writing needs a profile, an age of 13 or more and an account that isn't suspended.
 import { knownGame } from "./onegame.js";
+import { ourIcon, withOurs } from "./ouricons.js";
 import { ALBUM_DROPS } from "./album.js";
 import { lookFree, markOf, staffBadges } from "./badges.js";
 import { smallFrame } from "./applook.js";
@@ -55,17 +56,23 @@ const FROM = "FROM shares s JOIN profiles p ON p.user_id = s.user_id";
 /// An icon is kept under the name of the game's folder, and a folder can't have : * ? " < > | in it, while a clip says
 /// "SCP: Secret Laboratory" (23 Dec 2026: that game had no icon although its player's Echo had sent one)
 const iconFor = (g) => `gi.k IN (lower(trim(${g})), trim(${[":", "*", "?", '"', "<", ">", "|"].reduce((x, c) => `replace(${x}, '${c}', '')`, `lower(${g})`)}))`;
-export const gamesAll = (env) => rowsOf(env, `SELECT s.game, COUNT(*) AS n, COUNT(DISTINCT s.user_id) AS people, MAX(CASE WHEN s.thumb THEN s.id END) AS pic,
-  (SELECT gi.hash FROM game_icons gi WHERE ${iconFor("s.game")} AND gi.user_id IN (SELECT x.user_id FROM shares x WHERE x.public = 1 AND x.hidden = 0 AND x.game = s.game)
-    GROUP BY gi.hash ORDER BY COUNT(*) DESC, MIN(gi.updated) LIMIT 1) AS icon
-  ${FROM} WHERE ${LIVE} AND s.game != '' GROUP BY s.game ORDER BY n DESC, s.game LIMIT 500`, now());
+/// the icon of a game: the one most people sent who posted a clip of it, else a picture three people's Echos agree on (27 Dec 2026: the one
+/// person with clips of Counter-Strike 2 had sent none, and three others had the same one). Fewer could be one person's joke
+const iconSql = (g) => {
+  const pick = (which, least) => `(SELECT gi.hash FROM game_icons gi WHERE ${iconFor(g)}${which} GROUP BY gi.hash HAVING COUNT(*) >= ${least} ORDER BY COUNT(*) DESC, MIN(gi.updated) LIMIT 1)`;
+  return `COALESCE(${pick(` AND gi.user_id IN (SELECT x.user_id FROM shares x WHERE x.public = 1 AND x.hidden = 0 AND x.game = ${g})`, 1)}, ${pick("", 3)})`;
+};
+export const gamesAll = async (env) => withOurs(env, await rowsOf(env, `SELECT s.game, COUNT(*) AS n, COUNT(DISTINCT s.user_id) AS people, MAX(CASE WHEN s.thumb THEN s.id END) AS pic,
+  ${iconSql("s.game")} AS icon
+  ${FROM} WHERE ${LIVE} AND s.game != '' GROUP BY s.game ORDER BY n DESC, s.game LIMIT 500`, now()));
 /// the website's game tiles: only what counts as a game (ranks.js)
 export const games = async (env) => (await gamesAll(env)).filter(isGame).slice(0, 12);
 /// one game's icon (as games() picks it), "" when nobody's Echo sent one - for a clip's own page and the cards next to it
 export async function gameIconOf(env, game) {
   if (!game) return "";
-  const r = await env.DB.prepare(`SELECT gi.hash AS icon FROM game_icons gi WHERE ${iconFor("?1")} AND gi.user_id IN (SELECT x.user_id FROM shares x WHERE x.public = 1 AND x.hidden = 0 AND x.game = ?1)
-    GROUP BY gi.hash ORDER BY COUNT(*) DESC, MIN(gi.updated) LIMIT 1`).bind(game).first();
+  const ours = await ourIcon(env, game);
+  if (ours) return ours;
+  const r = await env.DB.prepare(`SELECT ${iconSql("?1")} AS icon`).bind(game).first();
   return (r && r.icon) || "";
 }
 // ----- search on the Community page -----
@@ -80,8 +87,7 @@ export async function find(env, q, { people = 8, clips = 24, games = 6 } = {}) {
   const w = likeOf(q), h = likeOf(q.replace(/^@/, "")), low = q.replace(/^@/, "").toLowerCase(), t = now();
   const [g, p, c] = await Promise.all([
     rowsOf(env, `SELECT s.game, COUNT(*) AS n, MAX(CASE WHEN s.thumb THEN s.id END) AS pic,
-      (SELECT gi.hash FROM game_icons gi WHERE ${iconFor("s.game")} AND gi.user_id IN (SELECT x.user_id FROM shares x WHERE x.public = 1 AND x.hidden = 0 AND x.game = s.game)
-        GROUP BY gi.hash ORDER BY COUNT(*) DESC, MIN(gi.updated) LIMIT 1) AS icon
+      ${iconSql("s.game")} AS icon
       ${FROM} WHERE ${LIVE} AND s.game LIKE ? ESCAPE '\\' GROUP BY s.game ORDER BY n DESC, s.game LIMIT ?`, t, w, games),
     rowsOf(env, `SELECT ${WHO}, (SELECT COUNT(*) FROM shares s WHERE s.user_id = p.user_id AND ${LIVE}) AS n
       FROM profiles p WHERE (p.handle LIKE ? ESCAPE '\\' OR p.name LIKE ? ESCAPE '\\') AND p.listed = 1 AND ${SHOWN}
@@ -89,7 +95,7 @@ export async function find(env, q, { people = 8, clips = 24, games = 6 } = {}) {
     rowsOf(env, `SELECT ${CARD} ${FROM} WHERE ${LIVE} AND ${SHOWN} AND (s.title LIKE ? ESCAPE '\\' OR (COALESCE(s.title, '') = '' AND s.key LIKE ? ESCAPE '\\'))
       ORDER BY s.views + s.likes * 5 DESC, s.public_at DESC LIMIT ?`, t, t, w, w, clips),
   ]);
-  return { q, games: g, people: p, clips: c };
+  return { q, games: await withOurs(env, g), people: p, clips: c };
 }
 /// sort: "new", "top" (all time), "month" or "best" (likes count more than views); days = only clips posted since then
 export async function list(env, { sort = "new", game = "", page = 1, limit = PAGE, user = "", not = "", days = 0 } = {}) {

@@ -64,6 +64,12 @@ pub fn select_backend() {
     if let Err(e) = r {
         eprintln!("backend: {e}");
     }
+    // 27 Dec 2026: on Wayland the window is gone while Echo is in the tray, and Slint makes the next one without the hook above. It was
+    // called "echo-clips" then, like the program file, and KDE showed another icon in the taskbar and Alt+Tab. This name stays.
+    #[cfg(target_os = "linux")]
+    if let Err(e) = slint::set_xdg_app_id("link.echoclip.Echo") {
+        eprintln!("app id: {e}");
+    }
 }
 
 /// The window made ahead of time goes, and with it whatever was up: the next message opens a new one
@@ -622,4 +628,15 @@ pub fn keeper() {
             }
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    /// the window made after the tray is made without the hook: only this name reaches it (Wayland)
+    #[test]
+    fn every_window_gets_the_apps_name() {
+        let src = include_str!("popup.rs");
+        let f = &src[src.find("pub fn select_backend").unwrap()..src.find("fn drop_window").unwrap()];
+        assert!(f.find(".select();").unwrap() < f.find("slint::set_xdg_app_id(\"link.echoclip.Echo\")").unwrap());
+    }
 }

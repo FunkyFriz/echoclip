@@ -4714,7 +4714,20 @@
   "Edit {} clips": "Rediger {} klipp",
   "Search to find older clips.": "Søk for å finne eldre klipp.",
   "You and Settings": "Deg og innstillinger",
-  "Your profile and signing in are on the left, all settings are behind the gear.": "Profilen din og innlogging er til venstre, alle innstillinger er bak tannhjulet."
+  "Your profile and signing in are on the left, all settings are behind the gear.": "Profilen din og innlogging er til venstre, alle innstillinger er bak tannhjulet.",
+  "Continue editing": "Fortsett å redigere",
+  "New edit": "Ny redigering",
+  "Show less": "Vis færre",
+  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "Echos ffmpeg.exe er skadet. Installer Echo på nytt (os error {})",
+  "Caption language": "Språk i undertekster",
+  "No cloud yet": "Ingen sky ennå",
+  "Open settings": "Åpne innstillinger",
+  "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Logg inn på Echo Cloud, eller koble til din egen sky eller server.",
+  "These clips are already in the cloud": "Disse klippene er allerede i skyen",
+  "Upload": "Last opp",
+  "Upload the selected clips to your cloud": "Last opp de valgte klippene til skyen din",
+  "Uploading 1 clip ({})": "Laster opp 1 klipp ({})",
+  "Uploading {} clips ({})": "Laster opp {} klipp ({})"
  },
- "version": 76
+ "version": 79
 }

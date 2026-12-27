@@ -107,7 +107,7 @@ pub fn play_sound(kind: Sound, cfg: &Settings, force: bool) {
                     f
                 }
             };
-            let ok = sys_cmd("pw-play").arg(&f).stderr(Stdio::null()).status().map_or(false, |s| s.success());
+            let ok = sys_cmd("pw-play").arg(&f).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
             if !ok { let _ = sys_cmd("paplay").arg(&f).stderr(Stdio::null()).status(); }
         }
     });

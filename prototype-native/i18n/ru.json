@@ -4714,7 +4714,20 @@
   "Edit {} clips": "Изменить клипы: {}",
   "Search to find older clips.": "Более старые клипы можно найти через поиск.",
   "You and Settings": "Вы и настройки",
-  "Your profile and signing in are on the left, all settings are behind the gear.": "Слева ваш профиль и вход, а все настройки — за шестерёнкой."
+  "Your profile and signing in are on the left, all settings are behind the gear.": "Слева ваш профиль и вход, а все настройки — за шестерёнкой.",
+  "Continue editing": "Продолжить монтаж",
+  "New edit": "Новый монтаж",
+  "Show less": "Показать меньше",
+  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "ffmpeg.exe, который идёт с Echo, повреждён. Установите Echo заново (os error {})",
+  "Caption language": "Язык субтитров",
+  "No cloud yet": "Облака пока нет",
+  "Open settings": "Открыть настройки",
+  "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Войди в Echo Cloud или подключи своё облако или сервер.",
+  "These clips are already in the cloud": "Эти клипы уже в облаке",
+  "Upload": "Загрузить",
+  "Upload the selected clips to your cloud": "Загрузить выбранные клипы в твоё облако",
+  "Uploading 1 clip ({})": "Загружается 1 клип ({})",
+  "Uploading {} clips ({})": "Загружается клипов: {} ({})"
  },
- "version": 77
+ "version": 80
 }

@@ -433,7 +433,7 @@ impl Recorder {
         let before = st.files.iter().any(|f| f.rel == rel);
         st.own.sent(&rel, now_unix(), before);
         st.dups.remove(&rel);
-        if kept_share_only { st.share_only.insert(rel.clone()); } else { st.share_only.remove(&rel); }
+        if kept_share_only { st.share_only.insert(rel.clone()); } else { st.share_only.remove(&rel); st.asked.remove(&rel); }
         // remember any copy (not only Echo Cloud's smaller one) - "Free up space" compared the AV1
         // clip with its H.264 copy in Google Drive and said "The cloud copy isn't complete yet" (10 Nov 2026)
         if is_copy { st.smaller.insert(rel.clone(), [fsize, orig_size]); } else { st.smaller.remove(&rel); }

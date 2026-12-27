@@ -95,11 +95,14 @@
 <div class="ec-phead">
 <div>
 <h1>Echo Premium</h1>
-<p class="sub">С планом можно давать ссылкам имена, ставить на них пароль и видеть просмотры по дням, оформить страницу профиля по-своему, а в Echo Cloud будет больше места. Каждый аккаунт начинается с 5 ГБ бесплатно: сохраняй копии клипов, держи их на каждом ПК и делись ссылками, которые играют прямо в Discord.</p>
+<!-- 27 Dec 2026: who comes from Community or a profile came for the looks (echo-head.js, html.from-look): another first line, and the picture where the tip stands -->
+<p class="sub ph-look">Сделайте свою страницу особенной: фон из одного из ваших клипов, баннер, анимированное фото профиля, рамки, свечение и своя песня. Всё это есть в каждом плане, а ещё больше места для клипов в Echo Cloud.</p>
+<p class="sub ph-any">С планом можно давать ссылкам имена, ставить на них пароль и видеть просмотры по дням, оформить страницу профиля по-своему, а в Echo Cloud будет больше места. Каждый аккаунт начинается с 5 ГБ бесплатно: сохраняй копии клипов, держи их на каждом ПК и делись ссылками, которые играют прямо в Discord.</p>
 <p class="sub">Большинству это не нужно. Бери ради дополнений, когда твои 5 ГБ заполнятся, или чтобы поддержать Echo.</p>
 </div>
 <!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
-<div class="ec-tipcard">
+<a aria-label="Что добавляет любой платный план" class="ph-look ph-pic" data-look="look-pic" href="#extras"><img alt="" height="840" loading="lazy" src="/img/premium-page.webp" width="1179"/></a>
+<div class="ec-tipcard ph-any">
 <b><span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>Просто хотите поддержать Echo?</b>
 <p>Оставьте чаевые любого размера и получите значок Tipped Echo в профиле.</p>
 <a class="btn btn--primary" data-look="tip-top" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Оставить чаевые</a>
@@ -123,20 +126,20 @@
            3-month plans for sale it also takes "3 months", 50 GB and the line for more space away again -->
 <div class="plan" data-gb="50" data-look="plan-50"><div class="tag"></div><h3>50 GB</h3>
 <div class="price" data-quarter="€6.95">€6.95 <small>раз в 3 месяца</small><span class="per">€2.32 в месяц</span></div>
-<ul><li>Всё из бесплатного</li><li>Примерно 28 часов клипов</li><li>Все дополнения ниже</li><li>Отмена в любой момент</li></ul>
+<ul><li>Все дополнения ниже</li><li>Примерно 28 часов клипов</li><li>Всё из бесплатного</li><li>Отмена в любой момент</li></ul>
 <a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D50-quarter">Выбрать 50 GB</a></div>
 <div class="plan best" data-gb="250" data-look="plan-250"><div class="tag">Самый популярный</div><h3>250 GB</h3>
 <div class="price" data-month="€4.95" data-quarter="€13.95" data-year="€47.95">€13.95 <small>раз в 3 месяца</small><span class="per">€4.65 в месяц</span></div>
-<ul><li>Всё из бесплатного</li><li>Примерно 140 часов клипов</li><li>Все дополнения ниже</li><li>Отмена в любой момент</li></ul>
+<ul><li>Все дополнения ниже</li><li>Примерно 140 часов клипов</li><li>Всё из бесплатного</li><li>Отмена в любой момент</li></ul>
 <a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-quarter">Выбрать 250 GB</a></div>
 <div class="plan" data-gb="500" data-look="plan-500"><div class="tag"></div><h3>500 GB</h3>
 <div class="price" data-month="€9.95" data-quarter="€27.95" data-year="€95.95">€27.95 <small>раз в 3 месяца</small><span class="per">€9.32 в месяц</span></div>
-<ul><li>Всё из бесплатного</li><li>Примерно 280 часов клипов</li><li>Все дополнения ниже</li><li>Отмена в любой момент</li></ul>
+<ul><li>Все дополнения ниже</li><li>Примерно 280 часов клипов</li><li>Всё из бесплатного</li><li>Отмена в любой момент</li></ul>
 <a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-quarter">Выбрать 500 GB</a></div>
 <button aria-controls="plan-1000" aria-expanded="false" class="ec-room" data-look="room" type="button">Нужно больше места? <svg aria-hidden="true" class="chev" viewbox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></button>
 <div class="plan" data-gb="1000" data-look="plan-1000" hidden="" id="plan-1000"><div class="tag"></div><h3>1 TB</h3>
 <div class="price" data-month="€19" data-quarter="€53.95" data-year="€189">€53.95 <small>раз в 3 месяца</small><span class="per">€17.98 в месяц</span></div>
-<ul><li>Всё из бесплатного</li><li>Примерно 560 часов клипов</li><li>Все дополнения ниже</li><li>Отмена в любой момент</li></ul>
+<ul><li>Все дополнения ниже</li><li>Примерно 560 часов клипов</li><li>Всё из бесплатного</li><li>Отмена в любой момент</li></ul>
 <a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-quarter">Выбрать 1 TB</a></div>
 </div>
 <!-- the badge as it looks on a profile (badges.js). planprice.js takes the line away once the day is over -->
@@ -146,6 +149,7 @@
       Работает всё, кроме ссылок, которые воспроизводятся в Discord. <a href="/ru/#storage">Посмотреть варианты</a>.</p>
 <p class="fine" data-look="how">Оплату принимает <a href="https://polar.sh" rel="noopener">Polar</a>, наш официальный продавец. В зависимости от страны при оплате может добавиться налог.
       После отмены тариф действует до конца оплаченного периода. Подробнее в <a href="/terms">условиях</a>.</p>
+<p class="fine" data-look="plan-end">Когда план заканчивается, ваши клипы остаются в Echo Cloud. Если они занимают больше места, чем у вас тогда есть, вы получите письмо и 30 дней, чтобы освободить место, прежде чем самые старые будут там удалены. Клипы на вашем ПК никогда не трогаются.</p>
 </div>
 </section>
 <section data-seen="sec-extras" id="extras">

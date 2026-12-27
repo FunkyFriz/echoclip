@@ -4714,7 +4714,20 @@
   "Edit {} clips": "Редагувати кліпи: {}",
   "Search to find older clips.": "Старіші кліпи можна знайти через пошук.",
   "You and Settings": "Ви та налаштування",
-  "Your profile and signing in are on the left, all settings are behind the gear.": "Ліворуч ваш профіль і вхід, а всі налаштування — за шестернею."
+  "Your profile and signing in are on the left, all settings are behind the gear.": "Ліворуч ваш профіль і вхід, а всі налаштування — за шестернею.",
+  "Continue editing": "Продовжити монтаж",
+  "New edit": "Новий монтаж",
+  "Show less": "Показати менше",
+  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "ffmpeg.exe, який іде з Echo, пошкоджений. Встанови Echo ще раз (os error {})",
+  "Caption language": "Мова субтитрів",
+  "No cloud yet": "Хмари ще немає",
+  "Open settings": "Відкрити налаштування",
+  "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Увійди в Echo Cloud або підключи свою хмару чи сервер.",
+  "These clips are already in the cloud": "Ці кліпи вже в хмарі",
+  "Upload": "Завантажити",
+  "Upload the selected clips to your cloud": "Завантажити вибрані кліпи у твою хмару",
+  "Uploading 1 clip ({})": "Завантажується 1 кліп ({})",
+  "Uploading {} clips ({})": "Завантажується кліпів: {} ({})"
  },
- "version": 75
+ "version": 78
 }

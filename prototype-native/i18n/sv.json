@@ -4714,7 +4714,20 @@
   "Edit {} clips": "Redigera {} klipp",
   "Search to find older clips.": "Sök för att hitta äldre klipp.",
   "You and Settings": "Du och inställningarna",
-  "Your profile and signing in are on the left, all settings are behind the gear.": "Din profil och inloggningen finns till vänster, alla inställningar finns bakom kugghjulet."
+  "Your profile and signing in are on the left, all settings are behind the gear.": "Din profil och inloggningen finns till vänster, alla inställningar finns bakom kugghjulet.",
+  "Continue editing": "Fortsätt redigera",
+  "New edit": "Ny redigering",
+  "Show less": "Visa färre",
+  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "Echos ffmpeg.exe är skadad. Installera Echo igen (os error {})",
+  "Caption language": "Språk i bildtexter",
+  "No cloud yet": "Inget moln än",
+  "Open settings": "Öppna inställningar",
+  "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Logga in på Echo Cloud, eller anslut ett eget moln eller en egen server.",
+  "These clips are already in the cloud": "De här klippen finns redan i molnet",
+  "Upload": "Ladda upp",
+  "Upload the selected clips to your cloud": "Ladda upp de markerade klippen till ditt moln",
+  "Uploading 1 clip ({})": "Laddar upp 1 klipp ({})",
+  "Uploading {} clips ({})": "Laddar upp {} klipp ({})"
  },
- "version": 76
+ "version": 79
 }

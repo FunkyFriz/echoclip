@@ -4714,7 +4714,20 @@
   "Edit {} clips": "Redaguoti klipus: {}",
   "Search to find older clips.": "Senesnius klipus rasi paieškoje.",
   "You and Settings": "Tu ir nustatymai",
-  "Your profile and signing in are on the left, all settings are behind the gear.": "Kairėje yra tavo profilis ir prisijungimas, visi nustatymai – po krumpliaračiu."
+  "Your profile and signing in are on the left, all settings are behind the gear.": "Kairėje yra tavo profilis ir prisijungimas, visi nustatymai – po krumpliaračiu.",
+  "Continue editing": "Tęsti redagavimą",
+  "New edit": "Naujas montažas",
+  "Show less": "Rodyti mažiau",
+  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "Echo ffmpeg.exe sugadintas. Įdiek Echo iš naujo (os error {})",
+  "Caption language": "Subtitrų kalba",
+  "No cloud yet": "Debesies dar nėra",
+  "Open settings": "Atidaryti nustatymus",
+  "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Prisijunk prie „Echo Cloud“ arba prijunk savo debesį ar serverį.",
+  "These clips are already in the cloud": "Šie klipai jau yra debesyje",
+  "Upload": "Įkelti",
+  "Upload the selected clips to your cloud": "Įkelti pasirinktus klipus į tavo debesį",
+  "Uploading 1 clip ({})": "Įkeliamas 1 klipas ({})",
+  "Uploading {} clips ({})": "Įkeliama klipų: {} ({})"
  },
- "version": 77
+ "version": 80
 }
