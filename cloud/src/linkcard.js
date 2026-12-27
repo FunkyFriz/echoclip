@@ -51,7 +51,7 @@ export function cardOf(c) {
   const buttons = [...(c.big ? [link("Watch the clip", c.watch)] : []), ...(c.own ? [link(c.own.label, c.own.url)] : []), ...(c.page && on.follow ? [link(on.who ? `Follow ${String(c.who).trim()}` : "Follow", c.page)] : []), ...(on.echo ? [link("Get Echo", `${c.origin}/download?via=card`)] : [])];
   return { component: { type: 17, accent_color: parseInt(look.slice(1), 16), components: [
     ...(c.strip ? [{ type: 12, items: [{ media: { url: c.strip } }] }] : []),
-    c.named || !on.who ? text(head) : { type: 9, components: [text(head)], accessory: { type: 11, media: { url: c.face || `${c.origin}/echo-card.png` } } },
+    c.named || !on.who ? text(head) : { type: 9, components: [text(head)], accessory: { type: 11, media: { url: c.face || `${c.origin}/echo-card.png?v=2` } } },
     { type: 12, items: [{ media: { url: c.video || c.picture } }] },
     ...(c.big ? [text(`**${tooBig(c.big)}**`)] : []),
     ...(buttons.length ? [{ type: 1, components: buttons }] : []),

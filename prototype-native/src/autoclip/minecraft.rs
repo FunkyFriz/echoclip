@@ -112,10 +112,8 @@ pub fn run(stop: Stop) {
             if f.as_ref() != at.as_ref().map(|a| &a.0) {
                 mc = Mc::default();
                 at = f.map(|p| {
-                    // the name stands at the start; what happened before now is old
-                    let t = std::fs::read(&p).unwrap_or_default();
-                    for l in String::from_utf8_lossy(&t).lines() { let _ = mc.feed(l, 0.0); }
-                    (p, t.len() as u64)
+                    let end = whose(&p, &mut mc);
+                    (p, end)
                 });
                 super::set_status(Src::Minecraft, if at.is_some() { "Reading the game's log" } else { "Waiting for the game" });
             }
@@ -140,6 +138,18 @@ pub fn run(stop: Stop) {
         }
     }
 }
+
+/// The player's name stands at the start of the log, and what happened before now is old: a few MB from there, and on with the end of
+/// the file. A mod that writes an error each frame makes a log of gigabytes, and all of it was read into memory here.
+fn whose(p: &std::path::Path, mc: &mut Mc) -> u64 {
+    let Ok(f) = std::fs::File::open(p) else { return 0 };
+    let end = f.metadata().map_or(0, |m| m.len());
+    let mut t = vec![];
+    let _ = f.take(NAME_IN.min(end)).read_to_end(&mut t);
+    for l in String::from_utf8_lossy(&t).lines() { let _ = mc.feed(l, 0.0); }
+    end
+}
+const NAME_IN: u64 = 4 << 20;
 
 #[derive(Default)]
 struct Mc { me: String }
@@ -193,6 +203,17 @@ mod tests {
         assert_eq!(f(&mut m, "Steve was slain by Zombie").as_deref(), Some("Death"));
         assert_eq!(f(&mut m, "Steve joined the game"), None);
         assert_eq!(f(&mut m, "<Alex> Bob was slain by Steve"), None);
+    }
+    #[test]
+    fn a_huge_log_is_read_at_its_start_and_followed_from_its_end() {
+        let p = std::env::temp_dir().join(format!("echo-mc-huge-{}.log", std::process::id()));
+        std::fs::write(&p, "[12:00:00] [Render thread/INFO]: Setting user: Steve\n").unwrap();
+        // 40 GB on paper, nothing on the drive
+        std::fs::OpenOptions::new().write(true).open(&p).unwrap().set_len(40 << 30).unwrap();
+        let mut m = Mc::default();
+        assert_eq!(whose(&p, &mut m), 40 << 30);
+        assert_eq!(m.me, "Steve");
+        let _ = std::fs::remove_file(&p);
     }
     #[test]
     fn other_launchers_logs_are_found() {

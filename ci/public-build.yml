@@ -80,11 +80,9 @@ jobs:
           FEAT=""
           if [ "$CHANNEL" = dev ]; then
             S=$(bash ci/skia.sh windows); eval "$S"; FEAT="$SKIA_ARGS"   # S first: eval "$(...)" would go on after an error
-            # that build needs the C runtime next to it (ci/skia.sh says why): Microsoft's own copy, from this runner's Visual Studio
-            VS=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -property installationPath | tr -d '\r')
-            CRT=$(ls -d "$(cygpath -u "$VS")"/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT | tail -1)
-            mkdir -p src-tauri/vcrt
-            cp "$CRT/vcruntime140.dll" "$CRT/vcruntime140_1.dll" "$CRT/msvcp140.dll" src-tauri/vcrt/
+            # That build asks for Microsoft's C++ runtime (ci/skia.sh says why). It must not lie in the setup: the GPL lets a program use
+            # it as a part of the system only as long as it isn't shipped along (gnu.org, GPL FAQ, WindowsRuntimeAndGPL). So this
+            # channel's Echo starts only where it's installed, and that's one reason why no other channel has Skia (26 Dec 2026)
           fi
           (cd prototype-native && cargo build --release $FEAT)
           mkdir -p src-tauri/target/release
@@ -171,10 +169,8 @@ jobs:
           # 16 Dec 2026: a fixed CLI version - 2.13.0 changed the installer's "is Echo running" check by itself and updates
           # from inside Echo began to fail ("Failed to kill Echo"). Raise it only after reading the diff of the template's
           # installer.nsi + includes/process.nsh and running .claude/skills/echo-build-test/nsis-hook-test.sh
-          CRT=""
-          if [ -d vcrt ]; then for f in vcrt/*.dll; do CRT="$CRT,\"$f\":\"$(basename "$f")\""; done; fi   # the dev channel's Skia build only
           npx --yes @tauri-apps/cli@2.13.1 bundle --bundles nsis \
-            --config '{"mainBinaryName":"EchoClip","bundle":{"active":true'"$UPD"',"licenseFile":"windows/installer-notice.txt","resources":{"tools/*":"tools/","vulkan/*":"vulkan/","libmpv-2.dll":"libmpv-2.dll"'"$CRT"'},"windows":{'"$SIGN"'"webviewInstallMode":{"type":"skip"},"nsis":{"installMode":"currentUser","installerHooks":"windows/hooks.nsh","installerIcon":"icons/icon.ico","headerImage":"windows/header.bmp","sidebarImage":"windows/sidebar.bmp"}}}}'
+            --config '{"mainBinaryName":"EchoClip","bundle":{"active":true'"$UPD"',"licenseFile":"windows/installer-notice.txt","resources":{"tools/*":"tools/","vulkan/*":"vulkan/","libmpv-2.dll":"libmpv-2.dll"},"windows":{'"$SIGN"'"webviewInstallMode":{"type":"skip"},"nsis":{"installMode":"currentUser","installerHooks":"windows/hooks.nsh","installerIcon":"icons/icon.ico","headerImage":"windows/header.bmp","sidebarImage":"windows/sidebar.bmp"}}}}'
           cp target/release/bundle/nsis/*-setup.exe ../Echo-Setup.exe
           cp target/release/bundle/nsis/*-setup.exe.sig ../Echo-Setup.exe.sig || echo "no update signature (secret TAURI_SIGNING_PRIVATE_KEY missing)"
           # the portable download (10 Nov 2026): the native app needs libmpv-2.dll (video player) next to it and its
@@ -182,7 +178,6 @@ jobs:
           rm -rf portable && mkdir -p portable/Echo
           cp target/release/EchoClip.exe libmpv-2.dll portable/Echo/
           cp -r tools vulkan portable/Echo/
-          if [ -d vcrt ]; then cp vcrt/*.dll portable/Echo/; fi
           if [ -n "$SIGN" ]; then
             # MSYS_NO_PATHCONV: Git Bash turned signtool's /fd, /pa ... into paths ("File not found: C:/Program
             # Files/Git/pa", run #50) - the portable exe stayed unsigned and verify failed although the setup IS signed
@@ -449,6 +444,13 @@ jobs:
           for L in libxkbcommon-x11.so.0 libxcb-xkb.so.1; do patchelf --set-rpath '$ORIGIN' "AppDir/usr/lib/$L"; done
           readelf -d AppDir/usr/lib/libxkbcommon-x11.so.0 | grep -q 'RUNPATH.*\$ORIGIN' || { echo 'libxkbcommon-x11 has no $ORIGIN RUNPATH'; exit 1; }
           if ldd AppDir/usr/lib/libxkbcommon-x11.so.0 | grep 'not found'; then echo "bundled libxkbcommon-x11 misses libraries"; exit 1; fi
+          # three the bundled libmpv takes from the system and some systems don't have (Ubuntu 26.04: libva-wayland). Not in usr/lib, where
+          # they'd take the place of the PC's own: mpvprobe.rs `lend` loads one from here only when the PC has none
+          mkdir -p AppDir/usr/lib/spare
+          for L in libva-wayland.so.2 libva-x11.so.2 libjack.so.0; do
+            cp -L "/usr/lib/x86_64-linux-gnu/$L" AppDir/usr/lib/spare/
+            if ldd "AppDir/usr/lib/spare/$L" | grep 'not found'; then echo "the spare $L misses libraries"; exit 1; fi
+          done
           readelf -d AppDir/usr/bin/echo-clips | grep -qE 'R(UN)?PATH.*\$ORIGIN/\.\./lib' || { echo "echo-clips has no \$ORIGIN/../lib RUNPATH - bundled libraries would not be found"; exit 1; }
           readelf -d AppDir/usr/bin/echo-clips | grep -iE 'runpath|rpath' || true
           ls AppDir/usr/lib; du -sh AppDir
@@ -651,6 +653,44 @@ jobs:
           name: update-test-pictures
           path: out/pictures
           if-no-files-found: ignore
+
+  # The same from an older version (27 Dec 2026): the newest Stable, beta and dev that are out become this build, on Windows and Linux.
+  # Going from Dev to the others also changes what draws the window. Not in the release's `needs` before it has been green once.
+  update-from-older:
+    needs: [windows, linux]
+    if: (github.repository == 'Resister0/echoclip' || github.repository == 'sonela-app/echoclip')
+    strategy:
+      fail-fast: false
+      matrix:
+        from: [latest, beta, dev]
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ runner.os == 'Windows' && 'windows' || 'linux' }}
+          path: out
+      - name: The version that is out, checked with the updater's key
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILE: ${{ runner.os == 'Windows' && 'Echo-Setup.exe' || 'Echo-x86_64.AppImage' }}
+        run: |
+          gh release view ${{ matrix.from }} -R "$GITHUB_REPOSITORY" --json name -q .name
+          gh release download ${{ matrix.from }} -R "$GITHUB_REPOSITORY" -D older -p "$FILE" -p "$FILE.sig"
+          bash ci/check-sig.sh "older/$FILE"
+      - name: It becomes this build (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./ci/test-update.ps1 out -Older older/Echo-Setup.exe
+      - name: It becomes this build (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb xauth libegl1 libgl1 libxkbcommon-x11-0 libfontconfig1 libxcursor1 libxi6 libxrandr2 >/dev/null
+          echo "127.0.0.1 echoclip.link" | sudo tee -a /etc/hosts >/dev/null
+          xvfb-run -a -s "-screen 0 1280x800x24" bash ci/test-update-linux.sh older/Echo-x86_64.AppImage out/Echo-x86_64.AppImage
 
   # Smoke tests of the files about to be released (7 Dec 2026, standard R11): an OS whose files fail here is left out
   # of the release (the release job drops its folder) - a broken or unsigned file never reaches anyone.

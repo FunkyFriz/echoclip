@@ -2,8 +2,11 @@
 // else. A click adds that clip after the video track's end. It takes the place of the side panel's own page while
 // open, as small library cards: a box floating over the preview looked lost and ran over the toolbar's edge.
 // Written by src/lib_cards.rs (the logic: src/ed_library.rs).
-import { T, Btn, Ic, IconBtn } from "theme.slint";
+import { T, Btn, Ic, Icon, IconBtn } from "theme.slint";
 import { Tr } from "i18n.slint";
+
+// a piece of a saved edit, as shares of its length
+export struct EdCut { at: float, len: float }
 
 export struct EdLib {
     name: string,
@@ -12,6 +15,8 @@ export struct EdLib {
     dur: string,     // "0:31"
     pic: image,
     has-pic: bool,
+    info: string,    // "1440p · 120 fps · 38 Mbps" (the Editor page)
+    cuts: [EdCut],   // of an edit that is cut into pieces
 }
 
 export global EdClips {
@@ -23,6 +28,120 @@ export global EdClips {
     callback add(int);
     callback from-file();
     callback close();
+}
+
+// A clip as a small card: its picture and length, the name, the game and when. Like the library's cards
+export component ClipCard inherits Rectangle {
+    in property <EdLib> card;
+    in property <int> place;   // its number in a new edit (the Editor page), 0 = none
+    in property <bool> picks;  // the Editor page: a click picks it, and the second line says what the file is
+    in property <bool> due;    // say where it is: the small window opens from here (ed_peek.slint)
+    callback clicked;
+    callback over(bool);
+    callback at(length, length, length);
+    changed due => { if (self.due) { self.at(self.absolute-position.x, self.absolute-position.y, self.width); } }
+    property <length> ph: root.width * 9 / 16;
+    // .card:hover - a small lift + accent border, like the library's cards
+    Rectangle {
+        y: ca.has-hover ? -2px : 0;
+        animate y { duration: T.lift; easing: ease-out; enabled: T.motion; }
+        width: parent.width;
+        height: parent.height;
+        background: T.panel.mix(T.bg, 0.7);
+        border-radius: T.radius;
+        border-width: root.place > 0 ? 2px : 1phx;
+        border-color: root.place > 0 ? T.accent : ca.has-hover ? T.accent.with-alpha(0.4) : T.line;
+        animate border-color { duration: T.lift; enabled: T.motion; }
+        clip: true;
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: root.ph;
+            border-top-left-radius: T.radius - 1px;
+            border-top-right-radius: T.radius - 1px;
+            background: #000000;
+            clip: true;
+            if root.card.has-pic: Image { width: parent.width; height: parent.height; source: root.card.pic; image-fit: cover; }
+            Rectangle {
+                x: parent.width - self.width - 6px;
+                y: parent.height - self.height - 6px;
+                width: dt.preferred-width + 10px;
+                height: 18px;
+                border-radius: T.r-s;
+                background: #000000b0;
+                dt := Text { text: root.card.dur; font-size: T.fs-xs; font-family: "JetBrains Mono"; color: #ffffff; }
+            }
+        }
+        // like the library's card: the name, then "Minecraft • Friday" (the game only when the name doesn't say it)
+        VerticalLayout {
+            x: 10px;
+            y: root.ph + 1px;
+            width: parent.width - 20px;
+            height: parent.height - root.ph - 1px;
+            spacing: 3px;
+            alignment: center;
+            Text {
+                text: root.card.name;
+                font-size: T.fs-s;
+                font-weight: 600 + T.fw;
+                color: T.text;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                if root.card.game != "" && !root.picks: Text {
+                    text: root.card.game;
+                    font-size: T.fs-xs;
+                    color: T.muted;
+                    overflow: elide;
+                    horizontal-stretch: 0;
+                }
+                if root.card.game != "" && !root.picks: Rectangle {
+                    width: 3px;
+                    height: 3px;
+                    y: (parent.height - 3px) / 2;
+                    border-radius: self.height / 2;
+                    background: T.dim;
+                }
+                Text {
+                    text: root.picks && root.card.info != "" ? root.card.info : Tr.t(root.card.when);
+                    font-size: root.picks ? T.fs-s : T.fs-xs;
+                    color: T.muted;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+    }
+    // where the number goes, while the mouse is on a clip that isn't picked
+    if root.picks && root.place == 0: Rectangle {
+        x: 8px;
+        y: 8px;
+        width: 24px;
+        height: 24px;
+        border-radius: self.height / 2;
+        background: #000000a0;
+        border-width: 1.5px;
+        border-color: #ffffffd0;
+        opacity: ca.has-hover ? 1 : 0;
+        animate opacity { duration: T.lift; enabled: T.motion; }
+        Icon { width: 14px; height: 14px; stroke-width: 2.4px; commands: Ic.plus; stroke: #ffffff; }
+    }
+    if root.place > 0: Rectangle {
+        x: 8px;
+        y: 8px;
+        width: max(24px, nr.preferred-width + 14px);
+        height: 24px;
+        border-radius: self.height / 2;
+        background: T.accent;
+        nr := Text { text: root.place; font-size: T.fs-s; font-weight: 700 + T.fw; font-family: "JetBrains Mono"; color: #ffffff; }
+    }
+    ca := TouchArea {
+        mouse-cursor: pointer;
+        changed has-hover => { root.over(self.has-hover); }
+        clicked => { root.clicked(); }
+    }
 }
 
 export component ClipPanel inherits Rectangle {
@@ -127,83 +246,7 @@ export component ClipPanel inherits Rectangle {
             y: 4px + floor(i / root.cols) * (root.rh + root.gap);
             width: root.cw;
             height: root.rh;
-            // .card:hover - a small lift + accent border, like the library's cards
-            Rectangle {
-                y: ca.has-hover ? -2px : 0;
-                animate y { duration: T.lift; easing: ease-out; enabled: T.motion; }
-                width: parent.width;
-                height: parent.height;
-                background: T.panel.mix(T.bg, 0.7);
-                border-radius: T.radius;
-                border-width: 1phx;
-                border-color: ca.has-hover ? T.accent.with-alpha(0.4) : T.line;
-                animate border-color { duration: T.lift; enabled: T.motion; }
-                clip: true;
-                Rectangle {
-                    x: 1px;
-                    y: 1px;
-                    width: parent.width - 2px;
-                    height: root.ph;
-                    border-top-left-radius: T.radius - 1px;
-                    border-top-right-radius: T.radius - 1px;
-                    background: #000000;
-                    clip: true;
-                    if r.has-pic: Image { width: parent.width; height: parent.height; source: r.pic; image-fit: cover; }
-                    Rectangle {
-                        x: parent.width - self.width - 6px;
-                        y: parent.height - self.height - 6px;
-                        width: dt.preferred-width + 10px;
-                        height: 18px;
-                        border-radius: T.r-s;
-                        background: #000000b0;
-                        dt := Text { text: r.dur; font-size: T.fs-xs; font-family: "JetBrains Mono"; color: #ffffff; }
-                    }
-                }
-                // like the library's card: the name, then "Minecraft • Friday" (the game only when the name doesn't say it)
-                VerticalLayout {
-                    x: 10px;
-                    y: root.ph + 1px;
-                    width: parent.width - 20px;
-                    height: parent.height - root.ph - 1px;
-                    spacing: 3px;
-                    alignment: center;
-                    Text {
-                        text: r.name;
-                        font-size: T.fs-s;
-                        font-weight: 600 + T.fw;
-                        color: T.text;
-                        overflow: elide;
-                    }
-                    HorizontalLayout {
-                        spacing: 6px;
-                        if r.game != "": Text {
-                            text: r.game;
-                            font-size: T.fs-xs;
-                            color: T.muted;
-                            overflow: elide;
-                            horizontal-stretch: 0;
-                        }
-                        if r.game != "": Rectangle {
-                            width: 3px;
-                            height: 3px;
-                            y: (parent.height - 3px) / 2;
-                            border-radius: self.height / 2;
-                            background: T.dim;
-                        }
-                        Text {
-                            text: Tr.t(r.when);
-                            font-size: T.fs-xs;
-                            color: T.muted;
-                            overflow: elide;
-                            horizontal-stretch: 1;
-                        }
-                    }
-                }
-            }
-            ca := TouchArea {
-                mouse-cursor: pointer;
-                clicked => { EdClips.add(i); }
-            }
+            ClipCard { card: r; clicked => { EdClips.add(i); } }
         }
         if EdClips.rows.length == 0: Text {
             x: root.pad;

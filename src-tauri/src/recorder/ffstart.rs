@@ -70,12 +70,14 @@ pub(super) fn cant_start(e: std::io::Error) -> String {
         .unwrap_or_else(|| format!("Could not start ffmpeg (is it installed?): {e}"))
 }
 
-/// Windows' own numbers: 5 = access denied, 225 = a virus was found in it, 1260 and 4551 = a rule on this PC blocks it. None = the
+/// Windows' own numbers: 5 = access denied, 193 and 216 = not a program it can run, 225 = a virus was found in it, 1260 and 4551 = a rule on this PC blocks it. None = the
 /// usual question fits: on Linux ffmpeg comes from the system, and these numbers mean other things there.
 fn no_ffmpeg(code: Option<i32>, missing: bool, windows: bool) -> Option<String> {
     match code {
         _ if !windows => None,
         Some(n @ (5 | 225 | 1260 | 4551)) => Some(format!("Windows or a security program doesn't let Echo start ffmpeg.exe. Allow it there, or install Echo again (os error {n})")),
+        // no program for this Windows: a file that is cut off or was written over (an error report, 26 Dec 2026)
+        Some(n @ (193 | 216)) => Some(format!("Echo's ffmpeg.exe is damaged. Install Echo again (os error {n})")),
         _ if missing => Some("Echo's ffmpeg is missing. Install Echo again".into()),
         _ => None,
     }
@@ -92,6 +94,10 @@ mod tests {
             assert!(t.contains("security program") && t.ends_with(&format!("(os error {n})")), "{t}");
             assert!(t.len() < 140, "the error reports cut a line there: {t}");
             assert_eq!(no_ffmpeg(Some(n), false, false), None, "other errors on Linux");
+        }
+        for n in [193, 216] {
+            assert_eq!(no_ffmpeg(Some(n), false, true).unwrap(), format!("Echo's ffmpeg.exe is damaged. Install Echo again (os error {n})"));
+            assert_eq!(no_ffmpeg(Some(n), false, false), None);
         }
         // Rust's own "program not found" has no number
         assert!(no_ffmpeg(None, true, true).unwrap().contains("missing"));

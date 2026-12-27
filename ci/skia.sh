@@ -34,7 +34,7 @@ tar -xzf "$CRATE" -C "$DIR/slint" --strip-components=1
 command -v cygpath > /dev/null && DIR="$(cygpath -m "$DIR")"   # file://C:/...: skia-bindings only takes "file://" off
 echo "export SKIA_BINARIES_URL='file://$DIR/skia-binaries-{key}.tar.gz'"
 echo "export SKIA_ARGS=\"--features skia --config patch.crates-io.$N.path='$DIR/slint'\""
-# There is no ready-made Skia with the C runtime inside, so this build can't have it inside either: ci/public-build.yml puts the
-# three runtime files next to the exe. RUSTFLAGS takes the place of the flags in prototype-native/.cargo/config.toml as a whole
+# There is no ready-made Skia with the C runtime inside, so this build can't have it inside either: it needs Microsoft's C++
+# runtime on the PC, which may not lie in our setup (ci/public-build.yml says why). For everybody it takes a Skia built by us. RUSTFLAGS takes the place of the flags in prototype-native/.cargo/config.toml as a whole
 # (a second crt-static next to the first does nothing), so its other two are here again; with a dash, or Git Bash makes a path of them
 case "$KEY" in *windows*) echo "export RUSTFLAGS='-C target-feature=-crt-static -C link-arg=-DELAYLOAD:mfplat.dll -C link-arg=delayimp.lib'" ;; esac

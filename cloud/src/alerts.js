@@ -37,10 +37,19 @@ export function judge(cur, prev) {
     if (cur[k] >= 5 && cur[k + "Pcs"] >= 3 && n > was * 2 && n - was > 0.01)
       out.push({ what: k, text: `${words}: ${cur[k]} reports from ${cur.pcs} PCs, was ${prev[k]} from ${prev.pcs}` });
   }
-  if (cur.mem && prev.mem && cur.mem > prev.mem * 1.1)
-    out.push({ what: "memory", text: `memory while recording in the background +${Math.round((cur.mem / prev.mem - 1) * 100)} % (${Math.round(cur.mem)} MB, was ${Math.round(prev.mem)} MB)` });
-  if (cur.cpu && prev.cpu && cur.cpu > prev.cpu * 1.25 && cur.cpu - prev.cpu >= 3)
-    out.push({ what: "cpu", text: `CPU while recording in the background +${Math.round((cur.cpu / prev.cpu - 1) * 100)} %` });
+  // Each system with itself: Linux takes more memory than Windows, so a version with more Linux PCs looked heavier (2.0.65: "+13 %", and
+  // on Windows it was less). The typical PC and the heaviest tenth, so one PC that records all day can't be the whole number.
+  for (const [os, name] of [["windows", "Windows"], ["linux", "Linux"]]) {
+    const a = (cur.tray || {})[os], b = (prev.tray || {})[os];
+    if (!a || !b || a.pcs < MIN_PCS || b.pcs < MIN_PCS) continue;
+    const up = (x, y, by) => x && y && x > y * by, more = (x, y) => `+${Math.round((x / y - 1) * 100)} %`, mb = (x, y) => `(${Math.round(x)} MB, was ${Math.round(y)} MB)`;
+    if (up(a.mem, b.mem, 1.1))
+      out.push({ what: `memory-${os}`, text: `memory while recording in the background on ${name}, a typical PC ${more(a.mem, b.mem)} ${mb(a.mem, b.mem)}` });
+    else if (a.pcs >= 100 && b.pcs >= 100 && up(a.memHigh, b.memHigh, 1.25))
+      out.push({ what: `memory-${os}`, text: `memory while recording in the background on ${name}, the heaviest tenth of the PCs ${more(a.memHigh, b.memHigh)} ${mb(a.memHigh, b.memHigh)}` });
+    if (up(a.cpu, b.cpu, 1.25) && a.cpu - b.cpu >= 3)
+      out.push({ what: `cpu-${os}`, text: `CPU while recording in the background on ${name}, a typical PC ${more(a.cpu, b.cpu)}` });
+  }
   return out;
 }
 
@@ -50,6 +59,19 @@ export async function countCrash(req, env, os, version, { bump, allow, netOf }) 
   if (!["windows", "linux"].includes(os) || !/^\d{1,3}\.\d{1,3}\.\d{1,4}([-.][0-9a-z.]{1,20})?$/.test(String(version))) return;
   if (!(await allow(env, `crashpc:${netOf(req)}`, 3, 86400))) return;
   await bump(env, `crashpc:${os}:${version}`);
+}
+
+/// { windows: { pcs, mem, memHigh, cpu }, linux: ... }: the middle PC and the one at nine tenths, one number per PC and day
+async function trayOf(env, ver, since) {
+  const out = {};
+  try {
+    const rows = (await env.DB.prepare("SELECT os, SUM(m * n) * 1.0 / SUM(n) AS m, SUM(c * n) * 1.0 / SUM(n) AS c FROM perf WHERE ver = ? AND day >= ? AND state = 'tray' AND m IS NOT NULL AND n > 0 GROUP BY os, day, h").bind(ver, since).all()).results || [];
+    for (const os of ["windows", "linux"]) {
+      const at = (k, part) => { const v = rows.filter((r) => r.os === os && r[k] != null).map((r) => r[k]).sort((a, b) => a - b); return v[Math.min(v.length - 1, Math.floor(v.length * part))] || 0; };
+      out[os] = { pcs: rows.filter((r) => r.os === os).length, mem: at("m", 0.5), memHigh: at("m", 0.9), cpu: at("c", 0.5) };
+    }
+  } catch { /* no numbers, no alert */ }
+  return out;
 }
 
 const day = (t) => new Date(t * 1000).toISOString().slice(0, 10);
@@ -69,7 +91,7 @@ export async function numbersOf(env, ver, since) {
   const errs = async (kind) => { const r = await one("SELECT SUM(n) AS n, COUNT(DISTINCT sys || '|' || gpu) AS pcs FROM errrep WHERE ver = ? AND day >= ? AND kind = ?", ver, since, kind); return [r.n || 0, r.pcs || 0]; };
   const [[saveErrs, saveErrsPcs], [recordErrs, recordErrsPcs]] = [await errs("save"), await errs("record")];
   const p = await one("SELECT SUM(m * n) * 1.0 / SUM(n) AS m, SUM(c * n) * 1.0 / SUM(n) AS c FROM perf WHERE ver = ? AND day >= ? AND state = 'tray' AND m IS NOT NULL AND n > 0", ver, since);
-  return { pcs, crashPcs, crashLogs, encPcs, saveErrs, saveErrsPcs, recordErrs, recordErrsPcs, mem: p.m || 0, cpu: p.c || 0 };
+  return { pcs, crashPcs, crashLogs, encPcs, saveErrs, saveErrsPcs, recordErrs, recordErrsPcs, mem: p.m || 0, cpu: p.c || 0, tray: await trayOf(env, ver, since) };
 }
 
 /// the cron's part: compare, keep what was said, post the new findings. Returns what was posted (for tests).

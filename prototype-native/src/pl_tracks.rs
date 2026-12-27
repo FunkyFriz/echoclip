@@ -154,6 +154,7 @@ fn remake(ff: &Path, src: &Path, mix: &Mix, out: &Path, tick: &dyn Fn(f64)) -> R
     if matches!(kind.as_str(), "mp4" | "mov" | "m4v") {
         tail.extend(["-movflags".into(), "+faststart".into()]);
     }
+    tail.extend(crate::ed_tracks::titles(ff, src));
     let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
     let made = crate::pl_actions::run_ff_prog(ff, &[], src, &tail, out, tick).and_then(|()| {
         // ffmpeg also ends well when the drive stopped giving it the file half way, and Replace then writes over the whole one
@@ -355,6 +356,7 @@ mod tests {
             }
             assert_eq!(crate::edrender::probe(ff, now).3, 7);
             assert_eq!(crate::edrender::track_apps(ff, now)[4], "Discord");
+            assert_eq!(crate::trim_join::tests::shown_names(now)[4], "Voice chat: Discord", "what VLC shows");
             // the picture is the same, copied
             let pics = |c: &Path| Command::new(ff).args(["-v", "error", "-i"]).arg(c).args(["-map", "0:v", "-f", "framemd5", "-"]).output().unwrap().stdout;
             assert!(pics(was) == pics(now), "the pictures or their times changed");

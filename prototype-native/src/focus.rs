@@ -152,6 +152,7 @@ pub fn go(a: &AppWindow, to: Place) {
         Place::Page(p) => crate::copy::home::again(a, &p),
         Place::Clips(f) => a.invoke_pick_filter(f.into()),
         Place::Shots => a.invoke_pick_filter("shots".into()),
+        Place::Editor => a.invoke_page("Editor".into()),
         Place::Settings(sec) => {
             a.invoke_page("Settings".into());
             a.global::<S>().invoke_pick(sec.into());
@@ -172,8 +173,12 @@ pub fn setup(app: &AppWindow) {
     app.global::<Focus>().on_moved(move |view, arg| {
         TRAIL.with(|t| t.borrow_mut().moved(Place::of(&view, &arg)));
         // a Community page isn't there any more: its clip or song is silent at once, not at the next look (once a second)
-        if let Some(a) = w.upgrade().filter(|_| view != "home") {
+        let Some(a) = w.upgrade() else { return };
+        if view != "home" {
             crate::copy::home::close(&a);
+        }
+        if view != "editor" {
+            crate::lib_cards::ed_home::away(&a);
         }
     });
 }

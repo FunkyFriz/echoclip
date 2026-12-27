@@ -37,7 +37,7 @@ pub fn unseen(steps: &[String], reached: i32, on: bool) -> bool {
 
 /// Windows has a list of its own (Task Manager > Startup apps). Turned off there, the entry is kept but never run, and Echo's switch still
 /// said on. Echo leaves that list alone: a "no" given there counts.
-const SUB: &str = "Echo starts when you sign in and is ready to clip";
+const SUB: &str = "Start Echo when you sign in, ready to clip.";
 const BLOCKED: &str = "Windows has Echo turned off in its own list. Turn it on in Task Manager > Startup apps.";
 pub fn sub(blocked: bool) -> &'static str {
     if blocked { BLOCKED } else { SUB }

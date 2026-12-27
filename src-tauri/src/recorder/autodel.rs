@@ -6,7 +6,8 @@ use super::*;
 /// when a clip came to this PC (seconds): the latest of its date, its creation and its last change of details. An
 /// import copies the source's old date onto the new file, so "delete clips older than N days" sent 200 imported
 /// clips from 2024 to the Trash at its next run (15 Dec 2026); the copy's creation (Windows) / change time (Linux) is
-/// the day it came in. A rename makes a clip look newer, which only keeps it longer.
+/// the day it came in. A rename makes a clip look newer, which only keeps it longer. A clip that is one file with another app's
+/// has that file's dates, its own day is noted (sharedfile.rs).
 pub fn came_in(p: &Path) -> u64 {
     let Ok(m) = fs::metadata(p) else { return u64::MAX }; // gone or unreadable: not this run's business
     let secs = |t: std::io::Result<SystemTime>| t.ok().and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs());
@@ -16,7 +17,7 @@ pub fn came_in(p: &Path) -> u64 {
         use std::os::unix::fs::MetadataExt;
         t = t.max(m.ctime().max(0) as u64);
     }
-    t
+    t.max(super::sharedfile::came(p).unwrap_or(0))
 }
 
 impl CloudState {

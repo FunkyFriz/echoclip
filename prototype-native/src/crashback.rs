@@ -142,6 +142,10 @@ pub fn ready() {
         let _ = std::fs::remove_file(code_file());
         if let Some(words) = os::words(&String::from_utf8_lossy(&text)) {
             log_line(&format!("APP CRASH (the run before): {words}"));
+            let way: Vec<&str> = std::str::from_utf8(&text).unwrap_or("").lines().skip(1).take(16).collect();
+            if !way.is_empty() {
+                log_line(&format!("crash: the way there, the last call first: {}", way.join(" < ")));
+            }
             crate::crashmark::mark();
             crate::errsend::outside(&words);
         }

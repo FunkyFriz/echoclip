@@ -1495,13 +1495,16 @@ async function perfStats(env, path = "gpu") {
     // of the report, so a heavy setup shows why without the player sending a log (admin "Heavy in the tray")
     qs.push(env.DB.prepare(`SELECT at, os, ver, cpu, gpu, ram, cores, osname, res, fps, enc, m, mp, c, cp, rm, rc, n, rn, g, gp, cc, state, ce, rce, encn, xr, xj, xu, xc, xa, pdec, aud
       FROM perf WHERE day >= ? AND state = 'tray' AND c >= 10 AND n >= 60 ORDER BY c DESC LIMIT 40`).bind(from));
+    // reports of the last 14 days with a minute over 2 GB of memory (admin "High memory")
+    qs.push(env.DB.prepare(`SELECT at, os, ver, cpu, gpu, ram, cores, osname, res, fps, enc, m, mp, c, cp, rm, rc, n, rn, g, gp, cc, state, ce, rce, encn, xr, xj, xu, xc, xa, pdec, aud
+      FROM perf WHERE day >= ? AND mp >= 2000 ${GPU} ORDER BY at DESC LIMIT 40`).bind(utcDay(now() - 13 * 86400)));
     const res = await apart(qs);
     const median = (xs) => { const v = xs.filter((x) => x != null).sort((a, b) => a - b); if (!v.length) return null;
       const m = v.length >> 1; return Math.round((v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2) * 100) / 100; };
     const b = Object.keys(cols).length * 2; // the totals etc. come after the per-column tables
     const out = { total: res[b][0] || {}, from, min_ver: PERF_MIN_VER, states: ["tray", "idle", "active", "player", "mixed"], by_state: {}, recent: res[b + 2],
       path: res[b + 3], median_rcpu: median(res[b + 4].map((r) => r.rcpu)),
-      soft_vers: Object.fromEntries(res[b + 5].map((r) => [r.ver || "", r.pcs])), enc_fails: res[b + 6], tray_heavy: res[b + 7] };
+      soft_vers: Object.fromEntries(res[b + 5].map((r) => [r.ver || "", r.pcs])), enc_fails: res[b + 6], tray_heavy: res[b + 7], mem_high: res[b + 8] };
     for (const t of res[b + 1]) out.by_state[t.st || "mixed"] = { total: t };
     Object.keys(cols).forEach((name, i) => {
       out[name] = res[i * 2];
@@ -2181,10 +2184,10 @@ function sharePage(req, row, id, prof, orig = false, size = 0, pv = false, marks
   const name = shareTitle(row);
   const w = row.w || 1920, h = row.h || 1080;
   const mins = row.dur ? `${Math.floor(row.dur / 60)}:${String(Math.round(row.dur % 60)).padStart(2, "0")}` : "";
-  const img = row.thumb ? `${base}.jpg` : `${u.origin}/og-card.jpg?v=3`;
+  const img = row.thumb ? `${base}.jpg` : `${u.origin}/og-card.jpg?v=4`;
   const game = shareGame(row);
   const desc = [size > SHARE_EMBED_MAX && "Too big to play here, open the link to watch it", mins, game, (row.about || "").replace(/\s+/g, " ").slice(0, 200) || "Clipped with Echo, the lightweight clipping app"].filter(Boolean).join(" · ");
-  const logo = `<svg viewBox="0 0 64 64" width="20" height="20" aria-hidden="true"><g opacity=".72"><path d="M11.8 40 A21.75 21.75 0 1 1 35.6 53.5 A1.75 1.75 0 0 1 35 50 A18.25 18.25 0 1 0 15 38.7 A1.75 1.75 0 0 1 11.8 40Z" fill="#fff" stroke-width="0"/><path d="M18 16.7 L9.4 21.2 L17.7 26.4Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></g><path d="M27.6 21.4 L43.2 31.9 L27.6 42.4Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>`;
+  const logo = `<svg viewBox="0 0 1024 1024" aria-hidden="true"><path fill="var(--fx-w,#5f44dd)" d="M-14 675C240 724 560 733 760 700C870 682 960 640 1038 578V1040H-14Z"/><path fill="var(--fx-v,#513aba)" d="M-14 820C220 725 430 705 610 708C760 711 900 748 1038 778V1040H-14Z"/><path fill="var(--fx-b,#cbbdff)" d="M638 172C642 143 653 118 674 100C727 128 761 202 749 309L689 315L630 231ZM140 601L176 457L252 382L403 382L571 432L710 491L682 508L640 549L622 583L487 625L370 735L262 810C197 742 159 687 140 601Z"/><path fill="#fff" d="M262 810C369 630 490 555 640 549C689 549 794 570 860 475C864 470 867 471 871 477C882 493 885 523 885 555C885 713 745 912 516 916C422 916 327 878 262 810Z"/><path fill="var(--fx-t,#bcaaff)" d="M746 547L701 574L672 600L646 630L624 665L648 656L666 650L704 644L722 643L740 645L756 649L766 652L692 763L746 753L779 744L811 733L840 719L851 698L867 657L874 636L882 595L885 555L884 528L880 500L874 481L868 473L863 472L843 496L834 505L815 521L785 536L764 543Z"/><path fill="var(--fx-g,#2a1e62)" d="M640 549C689 543 794 563 860 475C794 599 689 578 640 549Z"/><path fill="#fff" d="M140 601C109 452 182 352 238 296C301 233 403 195 487 190C487 158 496 118 519 90C578 101 627 157 648 225C695 244 728 271 749 312C774 362 757 412 812 461L821 486C769 513 723 518 682 508C610 490 525 420 405 420C286 420 170 481 140 601Z"/><path fill="var(--fx-e,#1e1545)" d="M575 334C616 374 678 406 754 396C734 435 714 444 685 444C656 444 599 422 575 334Z"/><path fill="var(--fx-b,#cbbdff)" d="M535 127C578 143 605 177 617 217C586 225 548 217 519 200C517 175 522 150 535 127Z"/><path fill="var(--fx-d,#7c61f6)" d="M684 132C719 160 741 207 740 268C729 246 706 226 676 214C670 185 672 157 684 132Z"/><path fill="#fff" d="M812 461C822 470 831 481 821 486L804 486Z"/></svg>`;
   const html = `<!doctype html><html lang="en" data-type="software" data-radius="round" data-ground="sage" data-buttons="arrow" data-motion><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(name)} - Echo</title>
@@ -2213,7 +2216,7 @@ ${size > SHARE_EMBED_MAX ? `<meta property="og:type" content="website">
 <meta name="twitter:player" content="${vid}">
 <meta name="twitter:player:width" content="${w}">
 <meta name="twitter:player:height" content="${h}">`}
-<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml">
 <link rel="alternate" type="application/json+oembed" href="${u.origin}/oembed/${id}" title="${esc(name)}">
 ${clipVideoData(row, { name, link, video: `${base}.mp4`, picture: img, desc, game })}${card}
 <link rel="stylesheet" href="/talk.css"><link rel="stylesheet" href="/medal.css">
@@ -2221,7 +2224,7 @@ ${SHELL_HEAD}
 <script src="/say.js"></script>
 <style>
 main.xp>section{height:auto!important;min-height:0!important;padding-top:12px!important;padding-bottom:12px!important}main.xp a{color:#efefef;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#efefef44}main.xp a:hover{text-decoration-color:currentColor}
-.logo{width:30px;height:30px;border-radius:10px;background:#7c5cff;display:grid;place-items:center}
+.logo{width:30px;height:30px;border-radius:10px;background:linear-gradient(149deg,#9072ff 7%,#6447e6 93%);display:grid;overflow:hidden}.logo svg{width:100%;height:100%}
 main.xp{--g:24px;max-width:1440px;margin:0 auto;padding:calc(var(--nav,72px) + 32px) var(--g) 72px}@media(min-width:640px){main.xp{--g:48px}}@media(min-width:1024px){main.xp{--g:80px}}
 .player{position:relative;border-radius:20px;overflow:hidden;background:#000}.player::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px #ffffff21;pointer-events:none;z-index:4}.player:fullscreen::after{display:none}
 video{width:100%;aspect-ratio:${w}/${h};max-height:76vh;display:block;background:#000}
@@ -2243,7 +2246,7 @@ main.xp .btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-wid
 main.xp .btn.p{background:var(--p-action,#6a4cf5);border-color:transparent;color:var(--p-action-ink,#fff)}
 main.xp .btn:hover{text-decoration:none;transform:translateY(-1px);filter:brightness(1.1)}/* a little see-through, so the clip's glow behind the page shows in them too (21 Dec 2026) */.info .btn.btn{border-color:#ffffff12;border-radius:10px;background:#ffffff0d;transition:background-color .15s ease,border-color .15s ease,transform .15s;-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);font-size:15px}/* main.xp .btn svg (17px) used to win over this, so the icons looked small next to their words (21 Dec 2026) */main.xp .info .btn svg{width:20px;height:20px;stroke-width:2.1}main.xp .acts #li svg{width:22px;height:22px}.info .btn.btn.on:hover{background:rgba(var(--accent-rgb,124,92,255),.30)}.acts #more svg{width:21px;height:21px;stroke-width:3.4}.acts #li span{font-variant-numeric:tabular-nums}.info .btn.btn:hover{background:#ffffff1f;border-color:#ffffff1f;filter:none;transform:none}.info .btn.btn.on{border-color:transparent;background:rgba(var(--accent-rgb,124,92,255),.20)}.who #fo.btn:not(.on){background:#ffffff1f}@media(max-width:640px){.who #fo{margin-left:auto}}
 .promo{margin-top:40px;display:flex;gap:20px;align-items:center;flex-wrap:wrap;background:#151515;border:1px solid #ffffff1f;border-radius:20px;padding:24px}
-.promo .logo{width:46px;height:46px;border-radius:14px;flex:none}.promo .logo svg{width:28px;height:28px}
+.promo .logo{width:46px;height:46px;border-radius:14px;flex:none}
 .promo b{display:block;font-size:17px;font-weight:500}.promo p{color:#c4c4c4;font-size:15px;margin-top:2px}
 .promo .btn{margin-left:auto}
 .pts{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;color:#a3a3a3;font-size:14px}.pts span+span::before{content:"·";margin-right:10px}
@@ -2320,7 +2323,7 @@ ${recChips(row).replace('class="rec"', 'class="spec"')}
 <div class="acts">${isPublic(row) ? `<button class="btn${row.likes ? "" : " none"}" id="li" aria-pressed="false" aria-label="Like"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3 4.6 13A4.9 4.9 0 0 1 12 6.6a4.9 4.9 0 0 1 7.4 6.4z"/></svg><span>${row.likes || "Like"}</span></button>` : ""}<button class="btn" id="cp" data-u="${link}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1 M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg><span>Copy link</span></button><a class="btn dl" href="${vid}" download title="Download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg><span>Download</span></a><button class="btn sq" id="more" type="button" aria-label="More"></button></div></div>
 ${isPublic(row) ? `<section class="talk" id="talk" aria-label="Comments"></section>` : ""}
 </div>${side ? `<aside class="side">${side}` : ""}
-<div class="promo"><span class="logo">${logo.replace('width="20" height="20"', 'width="28" height="28"')}</span>
+<div class="promo"><span class="logo">${logo}</span>
 <div><b>Clip your own moments with Echo</b><p>Free and light enough for low-end PCs. Press one key to save what just happened.</p>
 <div class="pts"><span>No ads</span><span>No account needed</span><span>Copy straight into Discord</span><span>Windows &amp; Linux</span></div></div>
 <a class="btn p" href="/download?via=clip">Get Echo, it's free</a></div>
@@ -3172,7 +3175,7 @@ async function serveShare(req, env, id, ext, ctx) {
       const pv = size > SHARE_EMBED_MAX && (await extra("the smaller copy", async () => !!(await env.BUCKET.head(`pv/${id}.mp4`)), false));
       // Discord's big card with buttons (linkcard.js); the same video the og: tags name, a picture when it's too big to play there
       const at = `${u.origin}/s/${id}`, card = async (prof, owner) => (/discordbot/i.test(ua) ? discordCard(env, row, prof, { origin: u.origin, name: shareTitle(row),
-        video: size > SHARE_EMBED_MAX && !pv ? "" : `${at}.mp4${pv ? "?v=pv" : key !== row.key ? "?v=o" : ""}`, picture: row.thumb ? `${at}.jpg` : `${u.origin}/og-card.jpg?v=3`, size, watch: `${u.origin}/s/${row.slug || id}` }, { pro: () => !!owner && perks(env, owner), suspension, button: cardButton }) : "");
+        video: size > SHARE_EMBED_MAX && !pv ? "" : `${at}.mp4${pv ? "?v=pv" : key !== row.key ? "?v=o" : ""}`, picture: row.thumb ? `${at}.jpg` : `${u.origin}/og-card.jpg?v=4`, size, watch: `${u.origin}/s/${row.slug || id}` }, { pro: () => !!owner && perks(env, owner), suspension, button: cardButton }) : "");
       const x = await aroundClip(env, row, extra, { bot, pub: isPublic(row) && !bot, card }, { perks, smallBadges });
       const page = sharePage(req, row, id, x.prof, key !== row.key, size, pv, x.marks, x.side, x.fans, x.icon, x.card);
       page.headers.set("cache-control", keepFor(extra, page.headers.get("cache-control")));

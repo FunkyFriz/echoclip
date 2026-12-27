@@ -1241,8 +1241,9 @@ pub(super) fn audio_thread(out: ChildStdin, stop: Arc<AtomicBool>, rate: u32, ch
         }
         chunk.track(1, d.iter().copied());
         chunk.track(2, m.iter().enumerate().map(|(i, x)| super::micfloor::sample(*x, no_mic, written + (i / ch) as u64)));
+        let alone = super::gamevoice::track_from_desktop();
         for (gi, a) in g.iter().enumerate().filter(|(_, a)| a.iter().any(|x| *x != 0.0)) {
-            chunk.track(3 + gi, a.iter().copied());
+            chunk.track(3 + gi, a.iter().zip(&d).map(|(a, d)| super::gamevoice::game_sample(*d, *a, gi == 0 && alone, gv)));
         }
         if !writer.push(chunk.out) {
             break; // ffmpeg exited

@@ -365,7 +365,7 @@ impl Recorder {
     fn game_of_save(&self, seconds: u32) -> Option<String> {
         detect_game().or_else(|| {
             self.last_game.lock().unwrap().as_ref()
-                .filter(|(_, t)| t.elapsed().as_secs() <= seconds as u64 + 30)
+                .filter(|(_, t)| t.elapsed().as_secs() <= seconds as u64 + 30 + self.since_game_end().map_or(0, |d| d.as_secs()))
                 .map(|(g, _)| g.clone())
         })
     }
@@ -409,6 +409,10 @@ impl Recorder {
         let mut segs = list()?;
         if segs.is_empty() {
             return Err(self.empty_buffer(0));
+        }
+        // the game closed and the recorder stopped: AV1's last piece isn't whole then (aftergame.rs)
+        if self.since_game_end().is_some() && !self.is_recording() && cfg.codec == "av1" && segs.len() > 1 {
+            segs.pop();
         }
         // The newest segment is still being written (ffmpeg holds back its last second or so).
         // Wait until ffmpeg moves on to the next file, so the clip reaches the moment of the keypress.
@@ -454,13 +458,15 @@ impl Recorder {
             log_line(&format!("save: nothing to join, {} piece(s) with {bytes} bytes end inside their first picture", segs.len()));
             return Err(self.empty_buffer(bytes));
         }
-        let start = 0;
+        // shortly after a restart: what the new pieces don't have yet (oldruns.rs)
+        let super::oldruns::Filled { segs, covered, older, .. } = &super::oldruns::fill(&self.buf_dir, segs, seconds, covered);
+        let (covered, older, start) = (*covered, *older, 0);
 
         fs::create_dir_all(&cfg.clips_dir).map_err(|e| format!("The clips folder {} isn't there - is its drive connected? ({e})", cfg.clips_dir))?;
         // game in front now, else the last game seen during this clip
         let game = detect_game().or_else(|| {
             self.last_game.lock().unwrap().as_ref()
-                .filter(|(_, t)| t.elapsed().as_secs() <= seconds as u64 + 30)
+                .filter(|(_, t)| t.elapsed().as_secs() <= seconds as u64 + 30 + self.since_game_end().map_or(0, |d| d.as_secs()))
                 .map(|(g, _)| g.clone())
         });
         let prefix = if cfg.name_by_game { game.clone() } else { None }.unwrap_or_else(|| "Clip".into());
@@ -483,12 +489,13 @@ impl Recorder {
         // (e.g. half overwritten by the buffer wrap) shouldn't lose the whole clip. (An audio track without
         // any data is handled inside join() with a silent track.)
         let (mut ok, mut refused) = (false, false);
-        'tries: for skip in 0..=3usize {
+        // (at last without anything from before a restart)
+        'tries: for skip in (0..=3usize).chain((older > 3).then_some(older)) {
             for end in [segs.len(), segs.len().saturating_sub(1)] {
                 if end <= start + skip {
                     break 'tries;
                 }
-                let joined = self.join(&segs[start + skip..end], &out);
+                let joined = super::sidewrite::or_beside(&self.buf_dir, &out, |to| self.join(&segs[start + skip..end], &to.to_path_buf()));
                 if joined.is_err() {
                     let _ = fs::remove_file(&out); // a half-written clip would keep its disk space for hours
                 }
@@ -523,6 +530,7 @@ impl Recorder {
             // the next one
             if t.duration > covered.max(seconds as f64) + 60.0 {
                 log_line(&format!("save: clip is {:.0} s long, wanted {seconds} s - timestamps broke, restarting the recorder", t.duration));
+                super::oldruns::broke(&self.buf_dir);
                 RESTART_REC.store(true, Ordering::Relaxed);
             }
         }
@@ -612,7 +620,7 @@ impl Recorder {
                     log_line(&format!("save: {} plays to another output device - mixed into the clip's main track", names.join(", ")));
                 } else {
                     log_line(&format!("save: mixing the other-device app tracks in failed ({}) - saved without", String::from_utf8_lossy(&status.stderr).trim().lines().next().unwrap_or("")));
-                    status = run(&[], &[], retime).map_err(ffstart::cant_start)?;
+                    status = run(&[], &named, retime).map_err(ffstart::cant_start)?;
                 }
             }
             let msg = String::from_utf8_lossy(&status.stderr).to_string();
@@ -625,7 +633,7 @@ impl Recorder {
             // at all ("sample rate not set", seen in a self-test on 2 Nov; ffmpeg 8 has other words). Put a silent track in its place so the
             // clip still saves with all its tracks, and log which track was empty.
             if !ok && joinwhy::no_sound_track(&msg) {
-                ok = self.join_with_silence(&list, segs.len(), out, hevc, retime).unwrap_or(false);
+                ok = self.join_with_silence(&list, segs.len(), out, hevc, retime, &named).unwrap_or(false);
             }
             Ok((ok, msg))
         };
@@ -650,7 +658,7 @@ impl Recorder {
             ok = st.status.success() && !(record && recjoin::stopped_early(&m2));
             used_cfr = false;
             if !ok && joinwhy::no_sound_track(&m2) {
-                ok = self.join_with_silence(&list, segs.len(), out, hevc, None).unwrap_or(false);
+                ok = self.join_with_silence(&list, segs.len(), out, hevc, None, &named).unwrap_or(false);
             }
             log_line(&format!("save: failed with the exact joins - plain list {} ({})", if ok { "worked" } else { "failed too" },
                 m2.trim().lines().next().unwrap_or("no error text")));
@@ -669,7 +677,7 @@ impl Recorder {
         })
     }
 
-    fn join_with_silence(&self, list: &PathBuf, n_segs: usize, out: &PathBuf, hevc: bool, retime: Option<u32>) -> Result<bool, String> {
+    fn join_with_silence(&self, list: &PathBuf, n_segs: usize, out: &PathBuf, hevc: bool, retime: Option<u32>, named: &[String]) -> Result<bool, String> {
         let probe = hidden("ffprobe")
             .args(["-v", "error", "-f", "concat", "-safe", "0", "-i"]).arg(list)
             .args(["-count_packets", "-show_entries", "stream=codec_type,nb_read_packets", "-of", "csv=p=0"])
@@ -700,7 +708,7 @@ impl Recorder {
         for (i, &c) in counts.iter().enumerate() {
             if c == 0 { cmd.args([format!("-b:a:{i}"), "32k".into()]); }
         }
-        cmd.args(["-shortest", "-movflags", "+faststart"])
+        cmd.args(["-shortest", "-movflags", "+faststart"]).args(&named[..named.len().min(counts.len() * 4)]) // four words name a track
             .args(if hevc { &["-tag:v", "hvc1"][..] } else { &[][..] })
             .args(["-f", "mp4"]).arg(out)
             .stdout(Stdio::null()).stderr(Stdio::piped());

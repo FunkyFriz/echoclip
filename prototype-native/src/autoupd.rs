@@ -1,4 +1,4 @@
-//! Updates that install themselves (Settings > About, on unless switched off): Echo sits in the tray, no game, voice
+//! Updates that install themselves (Settings > App Settings, on unless switched off): Echo sits in the tray, no game, voice
 //! call, Record, save or upload for ten minutes, and the version has been out long enough. Echo then restarts into
 //! the tray. Only copies that can replace themselves do it (setup::can_self_update).
 //! The replay buffer starts empty after the restart, so while Echo records nobody may use the PC in those ten minutes.
@@ -91,6 +91,7 @@ pub fn quiet_start() -> bool {
 
 pub fn start(app: &AppWindow) {
     swap::hook(app);
+    slint::Timer::single_shot(Duration::from_secs(20), || crate::lib_net::bg(crate::oldicon::tell, |_| ()));
     if !crate::setup::can_self_update() {
         return;
     }

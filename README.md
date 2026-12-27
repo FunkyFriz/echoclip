@@ -75,7 +75,7 @@ Echo is free software: you can redistribute it and/or modify it under the terms 
 
 Copyright (C) 2026 Resister0 ([@Resister0](https://github.com/Resister0)).
 
-Echo uses or downloads these tools, each under its own licence: [FFmpeg](https://ffmpeg.org) (GPL), [rclone](https://rclone.org) (MIT), [gpu-screen-recorder](https://git.dec05eba.com/gpu-screen-recorder/about/) (GPL-3.0, Linux), [whisper.cpp](https://github.com/ggerganov/whisper.cpp) (MIT, auto captions and Echo Clip It), [RNNoise](https://github.com/xiph/rnnoise) (BSD, noise removal), [Slint](https://slint.dev) (GPL-3.0), [mpv](https://mpv.io) (GPL).
+Echo uses or downloads these tools, each under its own licence: [FFmpeg](https://ffmpeg.org) (GPL), [rclone](https://rclone.org) (MIT), [gpu-screen-recorder](https://git.dec05eba.com/gpu-screen-recorder/about/) (GPL-3.0, Linux), [whisper.cpp](https://github.com/ggerganov/whisper.cpp) (MIT, auto captions and Echo Clip It), [RNNoise](https://github.com/xiph/rnnoise) (BSD, noise removal), [Slint](https://slint.dev) (GPL-3.0), [mpv](https://mpv.io) (GPL), [Skia](https://skia.org) (BSD, only in the Dev channel).
 
 ## Contact
 

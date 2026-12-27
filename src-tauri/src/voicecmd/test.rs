@@ -1,4 +1,4 @@
-//! Test mode: Settings > Capture Hotkeys > "Test Echo Clip It" (18 Dec 2026): one short listening window that
+//! Test mode: Settings > Hotkeys > "Test Echo Clip It" (18 Dec 2026): one short listening window that
 //! reports what was heard instead of saving a clip. Runs even while the switch is off.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use super::listen::Listen;
 use super::*;
 
-/// Settings > Capture Hotkeys > "Test Echo Clip It" (18 Dec 2026): one short listening window that reports what was
+/// Settings > Hotkeys > "Test Echo Clip It" (18 Dec 2026): one short listening window that reports what was
 /// heard instead of saving a clip. Runs even while the switch is off.
 pub(super) struct Test {
     pub(super) deadline: Instant,

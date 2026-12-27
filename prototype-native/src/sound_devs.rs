@@ -22,10 +22,10 @@ pub fn opts(found: &[(String, String)], default: &str, cur: &str, voice: bool) -
 /// the Desktop audio row's line: the default, or the device picked under Sound devices
 pub fn desktop_sub(found: &[(String, String)], cur: &str) -> String {
     if cur.is_empty() {
-        return "Everything playing on your default output device".into();
+        return "Everything playing on your default output device.".into();
     }
     let name = found.iter().find(|(id, _)| id == cur).map_or(cur, |(_, l)| l.as_str());
-    format!("Everything playing on {name}")
+    format!("Everything playing on {name}.")
 }
 
 #[cfg(test)]
@@ -54,7 +54,7 @@ mod tests {
     #[test]
     fn the_desktop_line_names_the_picked_device() {
         assert!(desktop_sub(&found(), "").contains("default output device"));
-        assert_eq!(desktop_sub(&[("wavelink_game".into(), "Game (Wave Link)".into())], "wavelink_game"), "Everything playing on Game (Wave Link)");
+        assert_eq!(desktop_sub(&[("wavelink_game".into(), "Game (Wave Link)".into())], "wavelink_game"), "Everything playing on Game (Wave Link).");
     }
 
     #[test]

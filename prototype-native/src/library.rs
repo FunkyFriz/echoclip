@@ -384,13 +384,13 @@ pub fn fmt_size(b: u64) -> String {
     }
 }
 
-fn day_start() -> i64 {
+pub fn day_start() -> i64 {
     let now = chrono::Local::now();
     now.date_naive().and_hms_opt(0, 0, 0).and_then(|d| d.and_local_timezone(chrono::Local).earliest()).map(|d| d.timestamp()).unwrap_or(0)
 }
 
 /// Echo's groupName(): Today / Yesterday / This week / "November 2026"
-fn group_name(secs: i64, d0: i64) -> String {
+pub fn group_name(secs: i64, d0: i64) -> String {
     if secs >= d0 {
         "Today".into()
     } else if secs >= d0 - 86400 {
@@ -1191,6 +1191,12 @@ impl LibModel {
             "link" => shared,
             _ => true,
         }
+    }
+
+    /// the clips of one list in the sidebar (the Editor page shows them on itself)
+    pub fn in_list(&self, list: &str) -> Vec<Rc<Clip>> {
+        let d0 = day_start();
+        self.all().into_iter().filter(|c| self.nav_ok(c, list, d0)).collect()
     }
 
     fn nav_ok(&self, c: &Clip, nav: &str, d0: i64) -> bool {
@@ -2062,15 +2068,23 @@ impl LibModel {
             Ok(Ok(p)) => p,
         };
         let (from, to) = (prep.from.clone(), prep.to.clone());
+        let held = crate::clip_work::moves(&crate::cloud::rel_of(&self.clip(idx)));
         let lib = self.clone();
         crate::lib_net::bg(
             move || rename_patient(&from, &to).map_err(|e| e.replace("A clip in this folder is", "The clip is")),
             move |r| {
                 // the clip changed meanwhile (moved / deleted / renamed again): the file went, the library follows
                 // on the next disk sync
-                done(r.and_then(|_| lib.rename_finish(prep)));
+                let r = r.and_then(|_| lib.rename_finish(prep));
+                drop(held);
+                done(r);
             },
         );
+    }
+    #[cfg(test)]
+    pub fn rename_here(&self, idx: usize, name: &str) -> Result<String, String> {
+        let p = self.rename_prep(idx, name)?.map_err(|_| "same name")?;
+        rename_patient(&p.from, &p.to).and_then(|_| self.rename_finish(p))
     }
     /// the checks of rename_clip: Ok(Err(shown)) = nothing to do (same name)
     fn rename_prep(&self, idx: usize, name: &str) -> Result<Result<RenamePrep, String>, String> {
@@ -2114,6 +2128,7 @@ impl LibModel {
             return Err("That clip changed meanwhile - try again".into());
         }
         let r = self.rename_clip_inner(idx, name, new);
+        crate::pl_cuts::sound::renamed(&from, &self.clip(idx).path);
         if let (Ok(_), Some(o)) = (&r, follow) {
             let n = crate::cloud::rel_of(&self.clip(idx));
             if n != o {
@@ -2309,10 +2324,10 @@ impl LibModel {
         out.sort_by_key(|g| g.to_lowercase());
         out
     }
-    /// a game's icon file: this PC's own (also of games whose clips go to that folder), else the account's (game_sync)
+    /// a game's icon file: this PC's own (also of games whose clips go to that folder), else the account's (game_sync), else the website's (gamepic)
     pub fn game_icon_path(folder: &str) -> Option<PathBuf> {
         let alias = folder_alias();
-        Self::local_icon_file(folder, &alias).or_else(|| Some(crate::game_sync::icon_file(folder)).filter(|p| p.is_file()))
+        Self::local_icon_file(folder, &alias).or_else(|| [crate::game_sync::icon_file(folder), crate::gamepic::icon_file(folder)].into_iter().find(|p| p.is_file()))
     }
     /// cloud-games: the first of local_icon_files that exists (the one Echo sends to the account)
     pub fn local_icon_file(folder: &str, alias: &BTreeMap<String, String>) -> Option<PathBuf> {
@@ -2323,7 +2338,7 @@ impl LibModel {
     /// Echo Cloud account's icon of that game (cloud-games, 12 Nov 2026: a game played on another PC - game_sync.rs)
     fn game_icon(&self, folder: &str, alias: &BTreeMap<String, String>) -> Option<Image> {
         let mut paths = Self::local_icon_files(folder, alias);
-        paths.push(crate::game_sync::icon_file(folder));
+        paths.extend([crate::game_sync::icon_file(folder), crate::gamepic::icon_file(folder)]);
         for p in paths {
             let Ok(t) = std::fs::metadata(&p).and_then(|m| m.modified()) else { continue };
             let mut cache = self.icon_cache.borrow_mut();
@@ -2342,6 +2357,7 @@ impl LibModel {
                 return img;
             }
         }
+        crate::gamepic::missing(folder);
         None
     }
 

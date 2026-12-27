@@ -35,6 +35,7 @@ minisign-verify = "0.2"
 # 16 Dec 2026: copying text through Echo's own window when no clipboard tool exists (lib_net::slint_copy, Linux)
 i-slint-core = "=1.18.1"
 base64 = "0.22"
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
 
 [features]
 # Slint's Skia engine next to femtovg (engine.rs), for a test build with sharper text. Off in every normal build: it adds about

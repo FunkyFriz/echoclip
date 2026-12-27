@@ -62,14 +62,74 @@ pub fn dur_text(d: f64) -> String {
 
 /// the panel's clips: on this PC, videos, not the open one, matching every word of the search (name or game), newest first
 pub fn rows_for(all: Vec<Rc<Clip>>, open: Option<&Path>, q: &str) -> Vec<Rc<Clip>> {
+    let mut v = all_for(all, open, q);
+    v.truncate(MAX_ROWS);
+    v
+}
+
+/// the same, however many there are
+pub fn all_for(all: Vec<Rc<Clip>>, open: Option<&Path>, q: &str) -> Vec<Rc<Clip>> {
     let words: Vec<String> = q.split_whitespace().map(|w| w.to_lowercase()).collect();
     let mut v: Vec<Rc<Clip>> = all.into_iter().filter(|c| {
         let hay = format!("{} {} {}", c.shown, c.name, c.game).to_lowercase();
         c.cloud.is_none() && !c.gone.get() && !c.sound && Some(c.path.as_path()) != open && words.iter().all(|w| hay.contains(w))
     }).collect();
     v.sort_by(|a, b| b.mtime.cmp(&a.mtime));
-    v.truncate(MAX_ROWS);
     v
+}
+
+/// Clips under their dividers ("Today", "November 2026"): per divider its name, how many belong there and how many of those are
+/// among the first `shown`. `names` = the divider of every clip, in the order of the list.
+pub fn dividers(names: impl Iterator<Item = String>, shown: usize) -> Vec<(String, usize, usize)> {
+    let mut out: Vec<(String, usize, usize)> = vec![];
+    for (i, name) in names.enumerate() {
+        if out.last().is_none_or(|g| g.0 != name) {
+            out.push((name, 0, 0));
+        }
+        if let Some(g) = out.last_mut() {
+            g.1 += 1;
+            g.2 += usize::from(i < shown);
+        }
+    }
+    out.retain(|g| g.2 > 0);
+    out
+}
+
+/// The pieces of a saved edit as shares of its length, (start, length), for the small strip on its card. Empty = it isn't cut
+pub fn cuts(project: &serde_json::Value) -> Vec<(f32, f32)> {
+    let num = |s: &serde_json::Value, k: &str, or: f64| s.get(k).and_then(|v| v.as_f64()).unwrap_or(or);
+    let segs = project.pointer("/state/segs").and_then(|s| s.as_array());
+    let mut v: Vec<(f64, f64)> = segs
+        .into_iter()
+        .flatten()
+        .map(|s| (num(s, "at", 0.0), (num(s, "end", 0.0) - num(s, "start", 0.0)) / num(s, "speed", 1.0).max(0.05)))
+        .filter(|p| p.1 > 0.0)
+        .collect();
+    v.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let all = v.iter().map(|p| p.0 + p.1).fold(0.0, f64::max);
+    // more pieces than that are a grey blur at this size
+    if v.len() < 2 || v.len() > 60 || all <= 0.0 {
+        return vec![];
+    }
+    v.into_iter().map(|(at, len)| ((at / all) as f32, (len / all) as f32)).collect()
+}
+
+/// "38 Mbps", "6.5 Mbps"
+pub fn mbps_text(m: f64) -> String {
+    if m >= 9.95 { format!("{m:.0} Mbps") } else { format!("{m:.1} Mbps") }
+}
+
+/// a click on a clip of the Editor page: it goes to the end of the new edit, or out of it (the later ones move up)
+pub fn toggle(picks: &mut Vec<PathBuf>, clip: &Path) {
+    match picks.iter().position(|p| p == clip) {
+        Some(i) => drop(picks.remove(i)),
+        None => picks.push(clip.into()),
+    }
+}
+
+/// the number on its card, 0 = not picked
+pub fn place_of(picks: &[PathBuf], clip: &Path) -> i32 {
+    picks.iter().position(|p| p == clip).map_or(0, |i| i as i32 + 1)
 }
 
 /// what the library's selection (the floating bar, the right-click menu for several clips) does: `Lib.sel-act(...)`
@@ -107,10 +167,10 @@ pub fn game_line(name: &str, game: &str) -> String {
     if game.is_empty() || name.to_lowercase().starts_with(&game.to_lowercase()) { String::new() } else { game.to_string() }
 }
 
-/// a card picture made small for the side panel's cards (240 x 135 at most: they show it at about 138 x 78, sharp up to
+/// a card picture made small, `w` wide at most. 240 for the side panel's cards (they show it at about 138 x 78, sharp up to
 /// 175 % screen scale; 300 of them are about 40 MB, dropped when the editor closes)
-pub fn small_pic(jpg: &Path) -> Option<SharedPixelBuffer<Rgb8Pixel>> {
-    let img = image::open(jpg).ok()?.thumbnail(240, 135).to_rgb8();
+pub fn small_pic(jpg: &Path, w: u32) -> Option<SharedPixelBuffer<Rgb8Pixel>> {
+    let img = image::open(jpg).ok()?.thumbnail(w, w * 9 / 16).to_rgb8();
     Some(SharedPixelBuffer::clone_from_slice(img.as_raw(), img.width(), img.height()))
 }
 
@@ -118,6 +178,41 @@ pub fn small_pic(jpg: &Path) -> Option<SharedPixelBuffer<Rgb8Pixel>> {
 mod tests {
     use super::*;
     use std::time::SystemTime;
+
+    #[test]
+    fn clips_play_in_the_order_they_were_clicked() {
+        let (a, b, c) = (PathBuf::from("a"), PathBuf::from("b"), PathBuf::from("c"));
+        let mut v = Vec::new();
+        for p in [&c, &a, &b] {
+            toggle(&mut v, p);
+        }
+        assert_eq!([&a, &b, &c].map(|p| place_of(&v, p)), [2, 3, 1]);
+        // a second click takes it out, the ones after it move up
+        toggle(&mut v, &c);
+        assert_eq!([&a, &b, &c].map(|p| place_of(&v, p)), [1, 2, 0]);
+    }
+
+    #[test]
+    fn a_divider_counts_its_clips_also_the_ones_the_page_leaves_out() {
+        let names = ["Today", "Today", "This week", "October 2026", "October 2026", "May 2026"].map(String::from);
+        let got = dividers(names.into_iter(), 4);
+        assert_eq!(got, [("Today".into(), 2, 2), ("This week".into(), 1, 1), ("October 2026".into(), 2, 1)]);
+        assert!(dividers(std::iter::empty(), 60).is_empty());
+    }
+
+    #[test]
+    fn an_edits_strip_follows_its_pieces() {
+        let edit = |segs: serde_json::Value| cuts(&serde_json::json!({ "state": { "segs": segs } }));
+        // the first one listed plays last and twice as fast: 3 of the 6 seconds
+        assert_eq!(edit(serde_json::json!([{ "start": 10.0, "end": 16.0, "speed": 2.0, "at": 3.0 }, { "start": 0.0, "end": 3.0, "at": 0.0 }])), [(0.0, 0.5), (0.5, 0.5)]);
+        assert!(edit(serde_json::json!([{ "start": 0.0, "end": 3.0, "at": 0.0 }])).is_empty(), "one piece isn't cut");
+        assert!(cuts(&serde_json::json!({ "v": 1 })).is_empty(), "an edit without pieces");
+    }
+
+    #[test]
+    fn a_low_bitrate_keeps_its_decimal() {
+        assert_eq!([mbps_text(6.53), mbps_text(9.97), mbps_text(37.6)], ["6.5 Mbps", "10 Mbps", "38 Mbps"]);
+    }
 
     fn bare(name: &str, game: &str, secs: u64) -> Clip {
         Clip {

@@ -37,23 +37,25 @@ pub struct Over<'a> {
     pub sticks: &'a [&'a BoxFx],
     /// where ffmpeg starts reading the clip (its times count from there)
     pub seek: f64,
+    /// layers that read their file for themselves
+    pub reads: &'a crate::ed_inputs::Reads,
 }
 
 impl Over<'_> {
     pub fn draw(&self, g: &mut Vec<String>, last: &mut String, tag: &str) {
-        let Over { e, w, h, files, sticks, seek } = *self;
+        let Over { e, w, h, files, sticks, seek, reads } = *self;
         // video layers (Echo's overlay graph): each piece timed to its spot, scaled to `scale` of the width, centred
         // at x / y; higher rows on top. Other files are sized from the clip's width.
-        let mut ovs: Vec<&Ovl> = e.p.over.iter().filter(|o| o.end - o.start >= 0.05).collect();
-        ovs.sort_by_key(|o| o.row);
+        let mut ovs: Vec<(usize, &Ovl)> = e.p.over.iter().enumerate().filter(|(_, o)| crate::ed_inputs::drawn(o)).collect();
+        ovs.sort_by_key(|(_, o)| o.row);
         let inp = |f: Option<&str>| f.and_then(|f| files.iter().position(|x| x == f)).map(|k| k + 1).unwrap_or(0);
-        let at = |k: usize, t: f64| if k == 0 { t - seek } else { t };
-        for (i, o) in ovs.iter().enumerate() {
+        for (i, (nr, o)) in ovs.iter().enumerate() {
             let sp = o.speed.clamp(0.1, 4.0);
             let len = (o.end - o.start) / sp;
             let k = inp(o.src());
+            let n = reads.over(*nr, k);
             let sc = if k > 0 { format!("scale={w}*{:.4}:-2", o.scale.clamp(0.05, 1.0)) } else { format!("scale=iw*{:.4}:-2", o.scale.clamp(0.05, 1.0)) };
-            g.push(format!("[{k}:v]trim=start={:.3}:end={:.3},setpts=(PTS-STARTPTS)/{sp:.4}+{:.3}/TB,{sc},setsar=1[ov{tag}{i}]", at(k, o.start), at(k, o.end), o.at.max(0.0)));
+            g.push(format!("[{n}:v]trim=start={:.3}:end={:.3},setpts=(PTS-STARTPTS)/{sp:.4}+{:.3}/TB,{sc},setsar=1[ov{tag}{i}]", reads.at(n, o.start, seek), reads.at(n, o.end, seek), o.at.max(0.0)));
             g.push(format!(
                 "[{last}][ov{tag}{i}]overlay=x=main_w*{:.4}-overlay_w/2:y=main_h*{:.4}-overlay_h/2:eof_action=pass:enable='between(t,{:.3},{:.3})'[vo{tag}{i}]",
                 o.x, o.y, o.at.max(0.0), o.at.max(0.0) + len));

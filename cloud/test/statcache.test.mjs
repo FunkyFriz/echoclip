@@ -28,6 +28,19 @@ test("made once, then kept; an old copy is served while a new one is made", asyn
   assert.deepEqual(await kept(env, ctx, "k", 600, compute, { nowS: 2300 + 86400 }), { v: { n: 3 }, age: 0 });
 });
 
+test("a remake that fails or still runs isn't started again by the next look at the page", async () => {
+  const env = { DB: d1() }, jobs = [], ctx = { waitUntil: (p) => jobs.push(p) };
+  let n = 0;
+  await kept(env, ctx, "k", 1800, async () => 1, { nowS: 1000 });
+  const busy = async () => { n++; return null; };
+  for (const nowS of [3000, 3010, 3300]) assert.equal((await kept(env, ctx, "k", 1800, busy, { nowS, tooOld: Infinity })).v, 1);
+  await Promise.all(jobs);
+  assert.equal(n, 1, "three looks, one count");
+  await kept(env, ctx, "k", 1800, busy, { nowS: 3601, tooOld: Infinity });
+  await Promise.all(jobs);
+  assert.equal(n, 2, "ten minutes later it may try again");
+});
+
 test("numbers that never make the page wait: a copy from last week at once, the new one after the answer", async () => {
   const env = { DB: d1() }, jobs = [], ctx = { waitUntil: (p) => jobs.push(p) };
   let n = 0;

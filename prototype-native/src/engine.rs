@@ -9,7 +9,8 @@ use glow::HasContext;
 const FEMTOVG: &str = "femtovg";
 const SKIA: &str = "skia-opengl";
 
-/// `asked` = ECHO_RENDERER, `built` = Skia is in this build, `off` = switched off on the server. None = as Slint decides,
+/// `asked` = ECHO_RENDERER, `built` = Skia is in this build, `off` = switched off on the server, or Skia didn't
+/// start on this PC (engback.rs). None = as Slint decides,
 /// which is what every build without Skia always did
 fn pick(asked: Option<&str>, built: bool, off: bool) -> Option<&'static str> {
     match (built, asked) {
@@ -22,7 +23,7 @@ fn pick(asked: Option<&str>, built: bool, off: bool) -> Option<&'static str> {
 
 fn name() -> Option<&'static str> {
     let asked = std::env::var("ECHO_RENDERER").ok();
-    pick(asked.as_deref(), cfg!(feature = "skia"), crate::crashmark::off("skia"))
+    pick(asked.as_deref(), cfg!(feature = "skia"), crate::crashmark::off("skia") || !crate::engback::may_try())
 }
 
 /// Letters smoothed in colour? Only when Windows does it for every other program too (ClearType on, red first): on a screen
@@ -63,7 +64,7 @@ pub fn choose() -> Option<&'static str> {
 }
 
 /// is Skia drawing this window? (asked once: neither the switch nor the variable moves a window that is already open)
-fn skia() -> bool {
+pub fn skia() -> bool {
     static S: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *S.get_or_init(|| name() == Some(SKIA))
 }

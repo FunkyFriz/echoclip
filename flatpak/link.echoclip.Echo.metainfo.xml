@@ -98,6 +98,11 @@
 
   <!-- ci/build.yml adds a <release> for every publish to the public repo's copy of this file (newest first) -->
   <releases>
+    <release version="2.0.67" date="2026-12-27">
+      <description>
+        <p>Echo has a new logo, a sleeping fox. New Editor page: go on with an edit, or click clips in the order you want and edit them as one video. Settings are sorted into clearer pages and open with the gear at the bottom left. Import finds clips from the NVIDIA App, AMD, Xbox Game Bar and OBS, and Medal clips keep their titles, favourites and separate sounds. You can still save a clip up to two minutes after a game closes or crashes. Replace works right after a rename, and exporting long edits needs far less memory. Linux: clips play on Ubuntu 26.04.</p>
+      </description>
+    </release>
     <release version="2.0.66" date="2026-12-26">
       <description>
         <p>Linux: clips are smooth again and the sound starts with the picture. Windows: trimming and exporting a clip works before you start the first game. Trim has an audio mixer: make the game, voice chat, music or your mic louder, quieter or silent. The editor can put your edited video in the original's place (Export &gt; Replace the original). Discord shows the icon of the game you're clipping. Cloud limit in Settings &gt; Cloud: over the size you pick, the oldest clips are deleted from the cloud, favourites and shared clips stay. It's off until you turn it on. If Echo crashes, it starts again by itself.</p>
@@ -241,11 +246,6 @@
     <release version="2.0.38" date="2026-12-04">
       <description>
         <p>Fixed: on Windows the sound in clips came a little after the picture (up to a second on some PCs), now they start together. Echo pauses recording after 10 minutes of an idle PC (never during a game or a voice call; change it in Settings), uses much less processor on PCs that record the backup way, records very wide monitors on the graphics card again, and no longer rebuilds its whole window when it comes back from the taskbar.</p>
-      </description>
-    </release>
-    <release version="2.0.37" date="2026-12-04">
-      <description>
-        <p>Sign in to Echo Cloud with Discord right in Echo (Settings &gt; Cloud &gt; Continue with Discord). Edited clips now sit next to their original in the Library instead of jumping to the top, the picture no longer jumps between sharp and soft every second in some dark scenes on Windows, and on Linux an Echo installed from the AUR says to update it there.</p>
       </description>
     </release>
   </releases>

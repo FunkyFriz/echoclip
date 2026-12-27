@@ -1,4 +1,4 @@
-//! Settings > App > "Run as administrator" (Windows). Windows hides the keys pressed in a game that runs as administrator
+//! Settings > App Settings > "Run as administrator" (Windows). Windows hides the keys pressed in a game that runs as administrator
 //! from a program that doesn't, so Echo's save keys did nothing there (a user's mail, Dec 2026). Turned on, Echo starts
 //! itself again with admin rights (Windows asks once) and the old copy quits; the new one waits for it (--wait-pid).
 //! "Start with Windows" then uses a scheduled task with the highest rights instead of the Run entry, because Windows
@@ -151,7 +151,7 @@ pub fn game_hides_keys(game: &str, pid: u32, auto: bool, record: bool) {
         Auto::Started => {}
         Auto::Declined => {
             log_line(&format!("hotkey: {game} runs as administrator - the admin restart was declined"));
-            toast("Echo still runs normally", &format!("{game} runs as administrator. Turn on Settings > App > Run as administrator."), false);
+            toast("Echo still runs normally", &format!("{game} runs as administrator. Turn on Settings > App Settings > Run as administrator."), false);
         }
         Auto::NotAdmin => {
             log_line(&format!("hotkey: {game} runs as administrator - this Windows account can't become administrator"));
@@ -159,7 +159,7 @@ pub fn game_hides_keys(game: &str, pid: u32, auto: bool, record: bool) {
         }
         Auto::Idle => {
             log_line(&format!("hotkey: {game} runs as administrator - its keys don't reach Echo"));
-            toast("Save keys can't reach this game", &format!("{game} runs as administrator. Turn on Settings > App > Run as administrator."), false);
+            toast("Save keys can't reach this game", &format!("{game} runs as administrator. Turn on Settings > App Settings > Run as administrator."), false);
         }
     }
 }

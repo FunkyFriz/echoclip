@@ -31,7 +31,7 @@ fn auto_clip_switches_save() {
 /// each switch the pages draw, clicked on and off again: set() used to say "unknown setting" to one without a default
 #[test]
 fn every_switch_saves() {
-    let src = include_str!("settings.rs");
+    let src = [include_str!("settings.rs"), include_str!("settings_rec.rs"), include_str!("settings_clips.rs"), include_str!("settings_echo.rs"), include_str!("settings_rows.rs")].concat();
     let keys: std::collections::BTreeSet<&str> = src.split("self.sw(\"").skip(1).filter_map(|x| x.split('"').next()).collect();
     assert!(keys.len() > 20 && keys.contains("community"), "{keys:?}");
     let mut s = store();

@@ -428,7 +428,7 @@ fn clean(paths: &[PathBuf], place: &Path, sounds: &[(u64, Sound)], copies: &mut 
         while open.first().is_some_and(|o| o.0 < first) { let (i, p) = open.remove(0); keep(i, &p, copies); }
         for &i in &near {
             if open.iter().any(|o| o.0 == i) { continue; }
-            let Some(p) = std::fs::read(&paths[i]).ok().and_then(Piece::new) else { break };
+            let Some(p) = super::brokenpiece::read(&paths[i]).ok().and_then(Piece::new) else { break };
             open.push((i, p));
         }
         let Some(rate) = open.first().map(|o| o.1.rate) else { continue };

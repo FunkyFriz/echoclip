@@ -22,6 +22,17 @@ pub(super) fn track_tags(count: usize, heard: impl Fn(usize) -> Vec<String>) -> 
     v
 }
 
+/// the same for a clip of another app that is put into Echo's seven tracks (the app's importsounds.rs). `heard` = the programs on
+/// each of the app tracks: game, voice chat, browser, music
+pub fn seven_tags(heard: &[Vec<String>; 4]) -> Vec<String> {
+    track_tags(TRACK_NAMES.len(), |k| heard[k].clone())
+}
+
+/// which of Echo's tracks a program's sound belongs on: 4 = voice chat, 5 = browser, 6 = music, everything else is the game's (3)
+pub fn app_track(program: &str) -> usize {
+    super::audio::app_group(program).map_or(3, |k| k + 3)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

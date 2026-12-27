@@ -21,6 +21,8 @@ def unescape(s):
         return s.replace('\\"', '"')
 
 def words(t):
+    if t.endswith(".lnk"):  # a shortcut's place on the disk
+        return False
     t2 = re.sub(r"\{\}", "", t)
     return len(re.findall(r"[A-Za-zÀ-ÿ]", t2)) >= 2
 
@@ -133,7 +135,7 @@ def chains(expr):
     return out
 
 # ---------------------------------------------------------------- .rs
-SKIP_LINE = re.compile(r"// sample text$|// English for everybody$|format!\(\"m [{0]|log_line\(|log_later\(|\blog\(|elog\(|eprintln!|println!|panic!|unreachable!|\.expect\(|debug_assert|assert|#\[|"
+SKIP_LINE = re.compile(r"starts_with\(\"Discord |refused\(\"|\.name\(\"|// sample text$|// English for everybody$|format!\(\"m [{0]|log_line\(|log_later\(|\blog\(|elog\(|eprintln!|println!|panic!|unreachable!|\.expect\(|debug_assert|assert|#\[|"
                        r"\blog_to\(|uistall::mark\(|to_raw\(|name\.strip_prefix|plog|ui_log\(|\bwlog|log::|tracing::|Command::new\(|:bold|eq_ignore_ascii_case\(.Segoe|"
                        # 9 Dec 2026: error-text matching and key-name lists aren't on-screen text
                        r"\bcontains\(\"|\[\"Alt\+F|"
@@ -221,9 +223,10 @@ def main():
     for f in sorted(glob.glob(os.path.join(ROOT, "ui", "*.slint"))):
         texts.update(slint_texts(open(f, encoding="utf-8").read()))
     # autoupd.rs and updswap.rs only have log lines; their switch and messages are in settings.rs and updrun.rs
-    rs = sorted(f for f in glob.glob(os.path.join(ROOT, "src", "*.rs")) if not f.endswith(("autoupd.rs", "updswap.rs", "_tests.rs"))) + sorted(glob.glob(os.path.join(ROOT, "..", "src-tauri", "src", "*.rs")))
+    # import*.rs: other apps' names and their lists' words; what Echo says about an import is in lib_import.rs and import.rs
+    rs = sorted(f for f in glob.glob(os.path.join(ROOT, "src", "*.rs")) if not f.endswith(("autoupd.rs", "updswap.rs", "_tests.rs", "importmedal.rs", "importplaces.rs", "importrun.rs", "importsounds.rs"))) + sorted(glob.glob(os.path.join(ROOT, "..", "src-tauri", "src", "*.rs")))
     # the recorder's topic files (recorder.rs was split into recorder/*.rs on 3 Dec 2026)
-    rs += sorted(glob.glob(os.path.join(ROOT, "..", "src-tauri", "src", "recorder", "*.rs")))
+    rs += sorted(f for f in glob.glob(os.path.join(ROOT, "..", "src-tauri", "src", "recorder", "*.rs")) if not f.endswith("sharedfile.rs"))
     # the Community pages
     rs += sorted(glob.glob(os.path.join(ROOT, "src", "community", "*.rs")))
     for f in rs:

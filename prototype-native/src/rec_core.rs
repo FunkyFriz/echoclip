@@ -297,6 +297,8 @@ pub fn wire(app: &AppWindow) {
     } else {
         crate::crashback::ready(); // reads what a crash left behind, so before the next line
         crate::crashmark::starting(); // 16 Dec 2026: a start that never reaches a minute is noticed next time
+        let a = app.as_weak();
+        crate::engback::starting(move || a.upgrade().is_some_and(|a| slint::winit_030::WinitWindowAccessor::with_winit_window(a.window(), |_| ()).is_some()));
         let window = recorder::os_thread_id();
         std::panic::set_hook(Box::new(move |info| {
             recorder::log_flush(); // the capture's last lines come before it
@@ -552,6 +554,7 @@ fn open_maximized(a: &AppWindow) {
 /// maximized (open_maximized).
 pub fn show_window(a: &AppWindow) {
     open_maximized(a);
+    crate::lib_cards::ed_home::shown(a);
     let _ = a.show();
     #[cfg(windows)]
     {
@@ -648,6 +651,9 @@ pub fn run(app: &AppWindow) {
         r.shutdown();
     }
     if let Some(e) = failed {
+        if crate::engback::refused(&e) {
+            crate::lib_set::restart_now(); // doesn't come back when the new Echo was started
+        }
         crate::errsend::window_help(&e, !tray_start || WAS_SHOWN.with(|s| s.get()));
     }
 }
@@ -673,6 +679,7 @@ fn drop_wayland_ghost(app: &AppWindow) {
             match raw {
                 None => {} // not made yet: next turn
                 Some(RawWindowHandle::Wayland(_)) => {
+                    crate::engback::window_made();
                     let _ = a.show();
                     let _ = a.hide();
                     echo_core::recorder::log_line("tray start: dropped the empty Wayland window Slint made (no taskbar entry)");
@@ -682,24 +689,6 @@ fn drop_wayland_ghost(app: &AppWindow) {
             }
         });
     });
-}
-
-thread_local! {
-    /// the sidebar's Echo Profile row was hidden with its x (native_ui.json "acct_hide"; read once)
-    static ACCT_HIDE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-}
-fn acct_hidden() -> bool {
-    ACCT_HIDE.with(|h| {
-        if h.get().is_none() {
-            h.set(Some(crate::lib_fx::ui_get("acct_hide").as_bool() == Some(true)));
-        }
-        h.get() == Some(true)
-    })
-}
-/// x on the row (true) / Settings > App Settings > Echo Profile box > Show again (false)
-pub fn set_acct_hidden(on: bool) {
-    ACCT_HIDE.with(|h| h.set(Some(on)));
-    crate::lib_fx::ui_set("acct_hide", if on { serde_json::json!(true) } else { serde_json::Value::Null });
 }
 
 fn draw_status(a: &AppWindow) {
@@ -750,7 +739,7 @@ fn draw_status(a: &AppWindow) {
         "gpu" => "Your last moments are always ready · GPU".into(),
         recorder::SOFTWARE_MODE if cfg!(target_os = "linux") => format!("Recording with your processor. {}", crate::recend::soft_why()).into(),
         recorder::SOFTWARE_MODE => "Recording with your processor - no graphics encoder worked. Update your graphics drivers".into(),
-        "" => "Settings → App → Restart recorder".into(),
+        "" => "Settings → Help → Restart recorder".into(),
         _ => "Your last moments are always ready · CPU fallback".into(),
     });
     // Echo's sidebar status card: #railstate / #railmode / #railhealth (ui/index.html refresh + drawHealth)
@@ -773,7 +762,7 @@ fn draw_status(a: &AppWindow) {
         "nogame" => String::new(),
         _ if on => format!("Last {} · {}", fmt_len(cfg.buffer_seconds()), match mode.as_str() { "gpu" => "GPU", recorder::SOFTWARE_MODE => "CPU 720p", _ => "CPU" }),
         _ if starting || error_only => String::new(),
-        _ => "Settings → App → Restart recorder".to_string(),
+        _ => "Settings → Help → Restart recorder".to_string(),
     }.into());
     a.set_rail_time(if on && paused.is_empty() { fmt_clock(cfg.buffer_seconds()) } else { "–:––".to_string() }.into());
     a.set_rail_mode(if !paused.is_empty() {
@@ -786,7 +775,7 @@ fn draw_status(a: &AppWindow) {
     } else if !err.is_empty() {
         format!("{err} - double-click the status to try again")
     } else {
-        "Settings → App → Restart recorder".to_string()
+        "Settings → Help → Restart recorder".to_string()
     }.into());
     // 4 Dec 2026: a full drive stops the recorder without a word - the card says it while there's too little room
     let disk = crate::diskwatch::current();
@@ -855,7 +844,7 @@ fn draw_status(a: &AppWindow) {
             // the buffer folder and free space are read on a worker every 4 s (Echo's get_status)
             let (age, free) = crate::bgwork::health(r, std::path::Path::new(&cfg.clips_dir));
             if let Some(age) = age.filter(|a| *a > 8.0) {
-                out.push((2, format!("Stalled - no new video for {} s (Settings → App → Restart)", age.round())));
+                out.push((2, format!("Stalled - no new video for {} s (Settings → Help → Restart recorder)", age.round())));
             }
             if free > 0 && free < 5_000_000_000 {
                 out.push((if free < 1_500_000_000 { 2 } else { 1 }, format!("Low disk space - {} left", crate::library::fmt_size(free))));
@@ -870,10 +859,8 @@ fn draw_status(a: &AppWindow) {
             a.set_rail_health(out.into_iter().map(|o| crate::i18n::tr(&o.1)).collect::<Vec<_>>().join("\n").into());
         }
     }
-    // Echo's #acctrow: "Signed in ✓" / "Get started →" (hidden with its x until Settings > App Settings > Echo Profile box > Show again)
-    let signed = cfg.cloud_accounts.iter().any(|x| x.provider == "echocloud");
-    a.set_acct_signed(signed);
-    a.set_acct_on((signed || !acct_hidden()) && !crate::community::mode::shows("row"));
+    // the last row at the bottom left says "Sign in" or not
+    a.set_acct_signed(cfg.cloud_accounts.iter().any(|x| x.provider == "echocloud"));
     crate::hdr_home::first_auto(a, cfg.auto_record);
     crate::hdr_home::first_mic(a, cfg.mic, cfg.push_to_talk, cfg.mic_volume);
     match r.session_secs() {
@@ -895,7 +882,7 @@ fn draw_status(a: &AppWindow) {
         }
     }
     a.set_rec_mic_off(recorder::MIC_MUTED.load(Ordering::Relaxed));
-    let (off, why) = crate::firstday::home_line(&paused, on, starting, if !paused.is_empty() { pause_tip } else if err.is_empty() { "Settings → App → Restart recorder" } else { &err });
+    let (off, why) = crate::firstday::home_line(&paused, on, starting, if !paused.is_empty() { pause_tip } else if err.is_empty() { "Settings → Help → Restart recorder" } else { &err });
     let h = a.global::<crate::HomeState>();
     h.set_not_rec(off); h.set_not_rec_why(why.as_str().into());
     crate::firstday::tick(a.global::<crate::Su>().get_open());
@@ -905,23 +892,27 @@ fn draw_status(a: &AppWindow) {
 
 thread_local! {
     /// game name -> its icon (Echo's icons/<game>.png), looked up once per game
-    static GAME_ICON: std::cell::RefCell<(String, Option<slint::Image>)> = std::cell::RefCell::new((String::new(), None));
+    static GAME_ICON: std::cell::RefCell<(String, Option<slint::Image>, u32)> = std::cell::RefCell::new((String::new(), None, 0));
 }
 /// Title bar chip (sketch D): the game Echo sees right now (seen in the last 10 s; ECHO_FAKE_GAME=<name> for tests).
 fn draw_game(a: &AppWindow, r: &Recorder, paused: &str, on: bool) {
     let name = std::env::var("ECHO_FAKE_GAME").ok().or_else(|| {
         r.last_game.lock().ok().and_then(|g| g.as_ref().filter(|(_, t)| t.elapsed().as_secs() < 10).map(|(n, _)| n.clone()))
     }).unwrap_or_default();
-    if name != a.get_rec_game().as_str() {
+    let came = crate::gamepic::CAME.load(Ordering::Relaxed);
+    if name != a.get_rec_game().as_str() || GAME_ICON.with(|c| c.borrow().2 != came) {
         let icon = GAME_ICON.with(|c| {
             let mut c = c.borrow_mut();
-            if c.0 != name {
+            if c.0 != name || c.2 != came {
                 // toast_game looks the icon up from a clip name: "<Game> <date>"
                 let (_, url) = recorder::toast_game(&format!("{name} 2000-01-01 00-00-00"));
                 let img = url.strip_prefix("data:image/png;base64,").and_then(recorder::unb64)
                     .and_then(|b| image::load_from_memory_with_format(&b, image::ImageFormat::Png).ok())
                     .map(|i| { let i = i.to_rgba8(); slint::Image::from_rgba8(slint::SharedPixelBuffer::clone_from_slice(i.as_raw(), i.width(), i.height())) });
-                *c = (name.clone(), img);
+                if img.is_none() {
+                    crate::gamepic::missing(&name);
+                }
+                *c = (name.clone(), img, came);
             }
             c.1.clone()
         });
@@ -998,7 +989,7 @@ pub fn buffer_secs() -> f64 { rec_for_recording().map_or(60.0, |r| r.settings().
 
 pub fn do_save(seconds: Option<u32>) -> Result<String, String> {
     let Some(rec) = rec_for_recording() else { return Err("The recorder isn't running".into()) };
-    let pressed = now_secs();
+    let pressed = now_secs() - rec.since_game_end().map_or(0.0, |d| d.as_secs_f64()); // where the clip ends
     let cfg = rec.settings();
     if let Some(e) = crate::whynot::no_save(rec, &cfg) {
         return Err(e).inspect_err(|e: &String| push(Ev::Saved(None, Err(e.clone()))));
@@ -1675,6 +1666,7 @@ pub fn hide_hook(a: &AppWindow) {
     if a.get_player_open() && !a.global::<crate::Ed>().get_open() {
         a.global::<crate::Play>().invoke_close();
     }
+    crate::lib_cards::ed_home::away(a);
     crate::lib_profile::page::close(a); // a person's page too: its song, pictures and files
 }
 /// the theme's accent colours (popup icon gradient)

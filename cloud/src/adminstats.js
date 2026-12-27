@@ -1,5 +1,5 @@
 // The admin page's numbers: GET /admin/stats (echoclip.link/admin and sonela.app/admin). All parts run side by side;
-// the two 30-day performance tables come from a copy kept up to 30 minutes (statcache.js); Server-Timing says how long
+// the two 30-day performance tables come from a copy kept up to an hour (statcache.js); Server-Timing says how long
 // each part took. The helpers come from index.js (L), so this file holds only the page's own work.
 import { monthOf } from "./paidreal.js";
 import { kept, timed } from "./statcache.js";
@@ -16,7 +16,7 @@ import { linkStats } from "./linkstats.js";
 
 const now = () => Math.floor(Date.now() / 1000);
 // the performance tables: any copy at once, a new one after the answer is out (44 queries next to it doubled its time)
-const LATER = { tooOld: Infinity, after: 2000 }, PERF_AGE = 1800;   // a month of numbers hardly moves in half an hour
+const LATER = { tooOld: Infinity, after: 2000 }, PERF_AGE = 3600;   // a month of numbers hardly moves in an hour
 
 export function adminStatsRoutes(L) {
   async function adminStats(req, env, ctx) {
@@ -24,7 +24,7 @@ export function adminStatsRoutes(L) {
     const denied = await adminDenied(req, env); if (denied) return denied;
     // 7 Dec 2026: the page took 10-20 s - everything ran one after another, and the two 30-day performance tables read
     // every perf row of the month. Now the parts run side by side, the performance tables come from a copy kept up to
-    // 30 minutes (statcache.js), and Server-Timing says how long each part took (the browser's network tab shows it).
+    // an hour (statcache.js), and Server-Timing says how long each part took (the browser's network tab shows it).
     const T = [];
     // once before the parts start side by side: two first calls at the same moment would both add the same columns
     await migrate(env);

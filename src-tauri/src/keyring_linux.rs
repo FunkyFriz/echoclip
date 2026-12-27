@@ -35,7 +35,7 @@ struct Ks {
 fn open() -> Result<Ks, String> {
     // 26 Dec 2026: a test's own cloud password landed in the desktop's real keyring, over the one that opens the saved logins.
     // A scratch home doesn't help (the bus is found without its address too), so a test never gets a keyring.
-    if cfg!(test) { return Err("no keyring in tests".into()); }
+    if cfg!(test) { return Err("no keyring in tests".into()); } // English for everybody
     let conn = Connection::new_session().map_err(|e| e.to_string())?;
     let p = conn.with_proxy(DEST, "/org/freedesktop/secrets", T);
     let (_, session): (Variant<Box<dyn RefArg>>, Path<'static>) =

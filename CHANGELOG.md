@@ -3,6 +3,38 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## Next version
+### New
+- Echo has a new logo: a sleeping fox. Top left in the window it takes your theme's colours
+- Editor page next to Home and Library: go on with an edit you made, or click clips in the order you want them and edit them as one video. Each clip shows its resolution, fps and Mbps, and an edit shows where it's cut. Rest the mouse on a clip and it plays in a small window, with a bar to jump through it
+- The clip keys still work for two minutes after a game has closed or crashed, so you can keep its last moments
+- Import: Echo also finds the clips of the NVIDIA App, AMD Adrenalin, Xbox Game Bar, Segra and OBS replays
+- Import from Medal: your clips keep their titles, favourites, tags and bookmarks, and the separate sounds become Echo's Game, Voice chat and Mic tracks
+- Import: clips on the same drive show up at once and take no extra space
+- Games you imported get their icon in the Library too, when Echo knows the game
+- The recording display at the top and the "Clip saved" popup show more games' icons, for example Minecraft's on Windows
+### Changed
+- Settings opens with the gear at the bottom left now. Your profile picture moved there too, from the top right
+- The replay buffer stays when the recorder has to start again, for example after you pick another microphone: your next clip still goes back all the way. The few seconds in between are missing
+- Settings are in a new order: Sharing, Notifications and Help are pages of their own, what belongs together shares a row, and settings that do nothing right now are hidden. Search still finds everything, also by the old names
+- Settings: shorter, clearer texts. Each game has one switch, and a button for the folder its clips go to
+- Settings > Quality says about how much memory the replay buffer takes at your quality and for your longest clip key
+- "Edit the project?" has a Cancel button
+### Fixed
+- Windows: the taskbar shows the new logo after an update, not the old one
+- Linux AppImage: clips play on Ubuntu 26.04 too, where a small video library was missing
+- Windows: Echo says so when its ffmpeg file is damaged, instead of asking whether it's installed
+- Trim > Replace works right after you typed a new name for the clip. It said "No such file or directory"
+- Renaming, moving or deleting a clip waits while Echo is still copying, trimming or making a GIF of it
+- Trim > Audio mixer: what you changed stays when you rename the clip before saving
+- Windows: when Controlled folder access lets Echo into your clips folder but not its video tool, clips are saved anyway
+- Drawing, video and 3D programs like Paint.NET, Photoshop and Blender no longer count as a game when they fill the screen
+- Sound tracks keep their names (Game, Voice chat, Mic and so on) in VLC, DaVinci Resolve and other editors after a trim or an export, and when one track had no sound
+- Windows, voice chat on its own sound device (Elgato Wave Link, SteelSeries Sonar): a game's own voice chat no longer comes back twice in a clip after a quiet moment, and isn't on the Game track as well while only the game plays on its device
+- Discord status: the game's icon stays after you log out of Discord or restart it. It was gone until Echo's next start
+- Messages like "Echo size: 110 %" no longer sit behind the key hints that show while you hold Ctrl
+- Editor: exporting an edit with pieces moved around, or with a second video on top, needs far less memory. A long clip could fill it before
+
 ## 2.0.66 - 26 Dec 2026
 ### New
 - When Echo crashes, it starts again by itself, stays in the tray and records again. A small message says so. It does that at most three times a day, and never when you close Echo yourself

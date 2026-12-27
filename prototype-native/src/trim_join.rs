@@ -116,6 +116,8 @@ pub fn join(ff: &Path, src: &Path, s0: f64, s1: f64, out: &Path, run: &dyn Fn(&[
         tail.extend(["-tag:v", "hvc1"]);
     }
     tail.extend(["-movflags", "+faststart"]);
+    let names = crate::ed_tracks::titles(ff, src);
+    tail.extend(names.iter().map(String::as_str));
     run(&["-f", "concat", "-safe", "0"], &text, &tail, out)?;
     same_after(ff, src, p.key - zero, out, p.key - p.first)
 }
@@ -552,7 +554,7 @@ fn renumbered(b: &[u8], moov: &mut Vec<u8>, id: u32) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 #[path = "trim_join_tests.rs"]
-mod tests;
+pub(crate) mod tests;
 
 #[cfg(test)]
 mod numbers {

@@ -281,7 +281,7 @@ mod tests {
         std::fs::create_dir_all(d.join(".ssh")).unwrap();
         assert!(key_tries(&d, false).is_empty());
         std::fs::write(d.join(".ssh/id_rsa"), "x").unwrap();
-        assert_eq!(key_tries(&d, true), vec![vec![], vec![("key_file", d.join(".ssh/id_rsa").to_string_lossy().to_string())]]);
+        assert_eq!(key_tries(&d, true), vec![vec![], vec![("key_file", d.join(".ssh").join("id_rsa").to_string_lossy().to_string())]]);
         let _ = std::fs::remove_dir_all(&d);
     }
 

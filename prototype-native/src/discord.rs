@@ -1,7 +1,7 @@
 //! Echo's Discord Rich Presence.
 //! "Playing Echo" + "Ready to clip" / "Clipping <game> with Echo" + "N clips saved", elapsed timer, "Get Echo" button. The picture is Echo's
 //! logo, or the game's icon with the logo in its corner when echoclip.link has one (gamepic.rs). Talks to the local Discord app over its IPC pipe (no crate, no login, no token): echo-core's discordpipe.rs.
-//! Settings > App "Show in Discord" (discord_presence, on by default) + "Only while playing" (discord_game_only).
+//! Settings > Sharing "Show in Discord" (discord_presence, on by default) + "Only while playing" (discord_game_only).
 //! "Show server and game mode" (discord_details): "Clipping <FiveM server>", "Clipping Counter-Strike 2 (Competitive)" -
 //! echo-core's playinfo.rs finds the words; the server switch `off:discord_details` turns it off.
 //! Nothing is sent when Discord isn't running; on quit Discord clears the status itself (pipe closes).
@@ -65,12 +65,18 @@ fn activity(game: Option<&str>, more: Option<&More>, pic: Option<&str>, since: u
 
 /// The member list shows this line alone, without the word Echo anywhere else. Discord takes 128 letters.
 fn with_echo(line: String) -> String {
-    if line.chars().count() <= 118 { line + " with Echo" } else { line }
+    if line.chars().count() <= 118 { line + " with Echo" } else { line } // English for everybody
 }
 
-/// Discord answered with a no; anything else is a Discord that went away
-fn refused(e: &std::io::Error) -> bool {
-    e.to_string().starts_with("Discord ")
+/// how long a status goes without the game's icon after Discord said no to it
+const NO_ICON: Duration = Duration::from_secs(3600);
+
+/// Was it the game's icon that Discord didn't take? Only when it says so, or closes three times in a row right after getting one. One close alone is
+/// a Discord that is restarted or logged out ("User logout"), and says nothing about the picture. `closes` starts again at 0 with each status it takes.
+fn refused(e: &std::io::Error, closes: &mut u32) -> bool {
+    let e = e.to_string(); // English for everybody
+    *closes += e.starts_with("Discord closed") as u32;
+    e.starts_with("Discord said") || *closes >= 3
 }
 
 pub fn start() {
@@ -91,14 +97,15 @@ pub fn start() {
             let mut more: Option<More> = None;
             let mut looked: Option<Instant> = None;
             let mut said_more = false;
-            // Discord refused the status with the game's icon: without it until Echo's next start
-            let mut no_pic = false;
+            // when Discord refused a status with the game's icon
+            let mut no_pic: Option<Instant> = None;
+            let mut closes = 0;
             loop {
                 std::thread::sleep(Duration::from_secs(2));
                 let Some(rec) = crate::rec_core::rec() else { continue };
                 let cfg = rec.settings();
                 let game = rec.last_game.lock().ok().and_then(|g| g.as_ref().filter(|(_, t)| t.elapsed().as_secs() < 20).map(|(g, _)| g.clone()));
-                // Settings > App "Only while playing": hide the status when no game is detected
+                // Settings > Sharing "Only while playing": hide the status when no game is detected
                 let on = cfg.discord_presence && (!cfg.discord_game_only || game.is_some());
                 if game != cur_game {
                     game_since = if game.is_some() { now_ms() } else { started };
@@ -151,7 +158,7 @@ pub fn start() {
                     said_more = true;
                     log("discord: the status shows more than the game (its server or mode)"); // never which one: the log can be sent
                 }
-                let pic = cur_game.as_deref().filter(|_| !no_pic && !crate::crashmark::off("discord_icon")).and_then(crate::gamepic::of);
+                let pic = cur_game.as_deref().filter(|_| no_pic.is_none_or(|t| t.elapsed() > NO_ICON) && !crate::crashmark::off("discord_icon")).and_then(crate::gamepic::of);
                 let a = activity(cur_game.as_deref(), more.as_ref(), pic.as_deref(), game_since);
                 let key = a.to_string();
                 // Discord allows ~5 updates / 20 s. The same one again every two minutes: a Discord that loaded its window anew has forgotten it
@@ -169,10 +176,13 @@ pub fn start() {
                 }
                 let Some(p) = pipe.as_mut() else { continue };
                 match send(p, 1, &msg) {
-                    Ok(_) => last_sent = key,
+                    Ok(_) => (last_sent, closes) = (key, 0),
                     Err(e) => {
                         log(&format!("discord: update failed ({e}) - reconnecting"));
-                        no_pic |= pic.is_some() && refused(&e);
+                        if pic.is_some() && refused(&e, &mut closes) {
+                            log("discord: the status goes without the game's icon for an hour");
+                            (no_pic, closes) = (Some(Instant::now()), 0);
+                        }
                         pipe = None;
                     }
                 }
@@ -206,10 +216,17 @@ mod tests {
         for n in [100, 118, 119, 128] { assert!(with_echo("x".repeat(n)).len() <= 128); }
     }
 
+    /// 26 Dec 2026: after logging out of Discord once, the icon stayed away until Echo's next start
     #[test]
     fn only_a_no_from_discord_takes_the_icon_away() {
         use std::io::{Error, ErrorKind};
-        assert!(refused(&Error::other("Discord said: {}")) && refused(&Error::other("Discord closed the connection: {}")));
-        assert!(!refused(&Error::new(ErrorKind::TimedOut, "no answer")) && !refused(&ErrorKind::BrokenPipe.into()));
+        let logout = || Error::other(r#"Discord closed the connection: {"code":1000,"message":"User logout"}"#);
+        let mut n = 0;
+        assert!(refused(&Error::other("Discord said: {}"), &mut n));
+        assert!(!refused(&logout(), &mut n) && !refused(&logout(), &mut n));
+        // a Discord that went away without a word doesn't count
+        assert!(!refused(&Error::new(ErrorKind::TimedOut, "no answer"), &mut n) && !refused(&ErrorKind::BrokenPipe.into(), &mut n));
+        // the third one in a row, with no status taken in between
+        assert!(refused(&logout(), &mut n));
     }
 }

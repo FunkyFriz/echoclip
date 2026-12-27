@@ -2,7 +2,7 @@
 //! folder ("install-number") and sent with the update check as the header x-echo-pc, so echoclip.link counts each copy
 //! once a day even when its internet address changes (it told copies apart by IP before, and a new IP looked like a new
 //! PC). It says nothing about the person or the PC. Only sent while "Send anonymous performance numbers" is on
-//! (Settings > App Settings > About); with it off the server counts by IP as before. The server keeps it only scrambled
+//! (Settings > App Settings > App Settings); with it off the server counts by IP as before. The server keeps it only scrambled
 //! together with the day (cloud/src/index.js pcKey).
 
 use std::path::Path;

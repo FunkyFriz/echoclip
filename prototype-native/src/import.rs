@@ -1,5 +1,6 @@
-//! Settings > Clips & Storage > "Bring in clips from other apps": Medal / SteelSeries Moments / Outplayed / Insights
-//! folders found on this PC (port of Echo's recorder.rs import_sources).
+//! Settings > Storage > "Bring in clips from other apps": Medal / SteelSeries Moments / Outplayed / Insights
+//! folders found on this PC (port of Echo's recorder.rs import_sources), and since 26 Dec 2026 NVIDIA, AMD, Xbox Game Bar, OBS and
+//! Segra (importplaces.rs).
 //! in the old Echo the Medal line kept showing the OLD number of clips / GB after most
 //! of the Medal clips were deleted in Explorer. Here the folders are read again every time the page shows them and
 //! every few seconds while it's open, files that are gone are simply not counted, and clips Echo already imported
@@ -9,12 +10,14 @@
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use crate::importplaces::Only;
 use std::time::{Duration, Instant};
 
 #[derive(Clone, PartialEq)]
 pub struct Source {
     pub app: String,
     pub path: PathBuf,
+    pub only: Only,
     /// clips an import would copy now
     pub new: usize,
     pub new_bytes: u64,
@@ -25,7 +28,7 @@ pub struct Source {
 const VIDEO_EXTS: [&str; 12] = ["mp4", "mov", "m4v", "mkv", "webm", "avi", "ts", "flv", "wmv", "mpg", "mpeg", "3gp"];
 
 /// Medal keeps clips in <capture folder>\Clips next to Editor / Thumbnails: start there when it exists
-fn import_root(p: &Path) -> PathBuf {
+pub fn import_root(p: &Path) -> PathBuf {
     let c = p.join("Clips");
     if c.is_dir() {
         c
@@ -35,8 +38,8 @@ fn import_root(p: &Path) -> PathBuf {
 }
 
 /// every video under `dir` that is there NOW, with its size (a file deleted while we look is skipped)
-fn collect_videos(dir: &Path, depth: u32, out: &mut Vec<(PathBuf, u64)>) {
-    if depth > 4 {
+fn collect_videos(dir: &Path, depth: u32, only: Only, out: &mut Vec<(PathBuf, u64)>) {
+    if depth > only.depth() {
         return;
     }
     let Ok(rd) = std::fs::read_dir(dir) else { return };
@@ -49,10 +52,10 @@ fn collect_videos(dir: &Path, depth: u32, out: &mut Vec<(PathBuf, u64)>) {
             if n.starts_with('.') || ["thumbnails", "thumbs", "editor", "cache", "temp", "tmp", "screenshots", "logs", "shared clips"].contains(&n.as_str()) {
                 continue;
             }
-            collect_videos(&p, depth + 1, out);
+            collect_videos(&p, depth + 1, only, out);
         } else {
             let ext = p.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
-            if !VIDEO_EXTS.contains(&ext.as_str()) || n.contains(".tmp") || n.contains(".part") {
+            if !VIDEO_EXTS.contains(&ext.as_str()) || n.contains(".tmp") || n.contains(".part") || !only.takes(&e.file_name().to_string_lossy()) {
                 continue;
             }
             // metadata fails for a file deleted a moment ago / a broken shortcut: not counted
@@ -63,6 +66,20 @@ fn collect_videos(dir: &Path, depth: u32, out: &mut Vec<(PathBuf, u64)>) {
             }
         }
     }
+}
+
+/// the clips an import from `root` would look at. The Settings line and the import itself (lib_import.rs) both ask here, so
+/// the number on the line is the number that comes in
+pub fn videos(root: &Path, only: Only, clips_dir: &Path) -> Vec<(PathBuf, u64)> {
+    let mut v = Vec::new();
+    collect_videos(root, 0, only, &mut v);
+    v.retain(|(f, _)| !f.starts_with(clips_dir));
+    v
+}
+
+/// nothing may come from the clips folder itself. A folder around it is fine only where the file names say whose they are
+pub fn allowed(root: &Path, only: Only, clips_dir: &Path) -> bool {
+    !root.starts_with(clips_dir) && (only.shared() || !clips_dir.starts_with(root))
 }
 
 /// folder paths ("D:\Clips") written inside small settings files of another app (covers a moved capture folder)
@@ -123,7 +140,7 @@ pub fn scan(clips_dir: &Path) -> Vec<Source> {
     let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).map(PathBuf::from).unwrap_or_default();
     let (appdata, progdata) = (env("APPDATA"), env("ProgramData"));
     let vids = echo_core::settings::videos_dir();
-    let mut cands: Vec<(String, PathBuf)> = [
+    let mut cands: Vec<(String, PathBuf, Only)> = [
         ("Medal", vids.join("Medal")),
         ("Medal", home.join("Medal")),
         ("SteelSeries Moments", vids.join("SteelSeries Moments")),
@@ -135,40 +152,43 @@ pub fn scan(clips_dir: &Path) -> Vec<Source> {
         ("Insights", vids.join("Insights Capture")),
     ]
     .into_iter()
-    .map(|(a, p)| (a.to_string(), p))
+    .map(|(a, p)| (a.to_string(), p, Only::All))
     .collect();
+    cands.extend(crate::importplaces::more(&vids, &home, &appdata).into_iter().map(|(a, p, o)| (a.to_string(), p, o)));
     if cfg!(windows) {
         for d in ["C", "D", "E"] {
-            cands.insert(0, ("Medal".into(), PathBuf::from(format!(r"{d}:\Medal"))));
+            cands.insert(0, ("Medal".into(), PathBuf::from(format!(r"{d}:\Medal")), Only::All));
         }
         for (app, d) in [("Medal", appdata.join("Medal")), ("SteelSeries Moments", progdata.join("SteelSeries").join("GG"))] {
             let mut found = Vec::new();
             if !d.as_os_str().is_empty() {
                 paths_in_settings(&d, 0, &mut found);
             }
-            cands.extend(found.into_iter().map(|p| (app.to_string(), p)));
+            cands.extend(found.into_iter().map(|p| (app.to_string(), p, Only::All)));
         }
     }
     // test hook: ECHO_IMPORT_DIRS="Medal=/some/folder;Outplayed=/other"
     if let Ok(t) = std::env::var("ECHO_IMPORT_DIRS") {
         for part in t.split(';') {
             if let Some((app, p)) = part.split_once('=') {
-                cands.insert(0, (app.to_string(), PathBuf::from(p)));
+                let only = match app { "NVIDIA" => Only::Nvidia, "OBS" => Only::Obs, _ => Only::All };
+                cands.insert(0, (app.to_string(), PathBuf::from(p), only));
             }
         }
     }
+    // the apps with a folder of their own first: what lies in one of those is theirs, whoever else looks around it
+    cands.sort_by_key(|(_, _, o)| o.shared());
     let seen = imported(clips_dir);
     let mut out: Vec<Source> = Vec::new();
-    for (app, p) in cands {
+    for (app, p, only) in cands {
         let p = import_root(&p);
-        if !p.is_dir() || p.starts_with(clips_dir) || clips_dir.starts_with(&p) {
+        if !p.is_dir() || !allowed(&p, only, clips_dir) {
             continue;
         }
-        if out.iter().any(|s| p.starts_with(&s.path) || s.path.starts_with(&p)) {
+        if out.iter().any(|s| if only.shared() { s.only == only && s.path == p } else { p.starts_with(&s.path) || s.path.starts_with(&p) }) {
             continue;
         }
-        let mut v = Vec::new();
-        collect_videos(&p, 0, &mut v);
+        let v = videos(&p, only, clips_dir);
         if v.is_empty() {
             continue; // everything deleted: the line goes
         }
@@ -181,7 +201,7 @@ pub fn scan(clips_dir: &Path) -> Vec<Source> {
                 new_bytes += n;
             }
         }
-        out.push(Source { app, path: p, new, new_bytes, done });
+        out.push(Source { app, path: p, only, new, new_bytes, done });
     }
     out
 }
@@ -233,6 +253,11 @@ pub fn sources(clips_dir: &Path) -> Vec<Source> {
     v
 }
 
+/// the app a line's button was for
+pub fn picked(clips_dir: &Path, act: &str) -> Option<Source> {
+    sources(clips_dir).into_iter().find(|s| act == format!("import:{}:{}", s.app, s.path.to_string_lossy()))
+}
+
 /// read again (on a worker); the page is redrawn by `set_refresh`'s callback when something changed (clips deleted
 /// / added in the other app). Always false now - kept for the Settings timer in main.rs.
 pub fn changed(clips_dir: &Path) -> bool {
@@ -240,12 +265,18 @@ pub fn changed(clips_dir: &Path) -> bool {
     false
 }
 
-/// one Settings line per app: (label, sub, button)
+/// one Settings line per app: (label, sub, button, the button's action). The action names the folder: the list is read again every
+/// few seconds, and a place in it could have become another app's by the click
 /// 21 Dec 2026: each label and sub is one whole text the packs have (the page translates it as it is), with the app
 /// name, the folder and the numbers filled in - the folder glued in front of "all 3 clips are already in Echo" kept
 /// every pattern from matching, so these lines stayed English
-pub fn lines(clips_dir: &Path) -> Vec<(String, String, String)> {
-    sources(clips_dir).into_iter().map(|s| line(&s.app, &s.path.to_string_lossy(), s.new, &crate::library::fmt_size(s.new_bytes), s.done)).collect()
+pub fn lines(clips_dir: &Path) -> Vec<(String, String, String, String)> {
+    let one = |s: Source| {
+        let path = s.path.to_string_lossy().to_string();
+        let (label, sub, btn) = line(&s.app, &path, s.new, &crate::library::fmt_size(s.new_bytes), s.done);
+        (label, sub, btn, format!("import:{}:{path}", s.app))
+    };
+    sources(clips_dir).into_iter().map(one).collect()
 }
 
 /// (label, sub, button) of one app's line; `done` = clips Echo already has

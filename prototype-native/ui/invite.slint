@@ -40,7 +40,7 @@ export component InviteCard inherits Rectangle {
                 padding-right: 22px;
                 Text { text: Tr.t("Invite a friend"); font-size: T.fs-s; font-weight: 700 + T.fw; color: T.text; wrap: word-wrap; }
             }
-            Text { text: Tr.t("Once they really use Echo, you both get 1 GB more in Echo Cloud."); font-size: T.fs-s; color: T.muted; wrap: word-wrap; }
+            Text { text: Tr.t("If they keep using Echo, you both get 1 GB more in Echo Cloud."); font-size: T.fs-s; color: T.muted; wrap: word-wrap; }
             Btn { height: 32px; icon: Ic.copy; text: Tr.t("Copy link"); clicked => { Inv.act("link"); } }
             Text { text: Tr.t("You only see this once. Later you find it in Settings > Cloud."); font-size: T.fs-xs; color: T.dim; wrap: word-wrap; }
         }
