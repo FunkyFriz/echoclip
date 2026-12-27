@@ -907,7 +907,6 @@
   "Echo": "Echo",
   "Echo (administrator)": "Echo (yönetici)",
   "Echo ({})": "Echo ({})",
-  "Echo - instant replays and clips": "Echo - anlık tekrarlar ve klipler",
   "Echo - update {} ready": "Echo - {} güncellemesi hazır",
   "Echo Clip It": "Echo Clip It",
   "Echo Clip It test": "Echo Clip It testi",
@@ -4727,7 +4726,9 @@
   "Upload": "Yükle",
   "Upload the selected clips to your cloud": "Seçilen klipleri bulutuna yükle",
   "Uploading 1 clip ({})": "1 klip yükleniyor ({})",
-  "Uploading {} clips ({})": "{} klip yükleniyor ({})"
+  "Uploading {} clips ({})": "{} klip yükleniyor ({})",
+  "Off (Free!)": "Kapalı (Ücretsiz!)",
+  "Arabic": "Arapça"
  },
- "version": 78
+ "version": 80
 }

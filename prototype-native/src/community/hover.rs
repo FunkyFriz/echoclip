@@ -40,11 +40,12 @@ pub fn read(v: &Value) -> Option<Card> {
 
 /// "12 followers" as "12" and "followers", so the number can stand out
 pub fn split(n: u64, one: &str, many: &str) -> (String, String) {
-    let s = tr(if n == 1 { one } else { many });
     let short = crate::lib_profile::short(n);
-    match s.strip_prefix("{}") {
+    // the finished text, because Arabic picks the word by the number and has none in "one follower"
+    let s = tr(&if n == 1 { one } else { many }.replace("{}", &short));
+    match s.strip_prefix(&short) {
         Some(word) => (short, word.trim_start().into()),
-        None => (String::new(), s.replace("{}", &short)),
+        None => (String::new(), s),
     }
 }
 

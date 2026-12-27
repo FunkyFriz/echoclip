@@ -84,7 +84,7 @@ component Words inherits Rectangle {
         font-weight: 600;
         color: #f5f5f7;
         overflow: elide;
-        font-family: "Cantarell";
+        font-family: Tr.font;
     }
     // what went wrong is read to the end: up to three lines. A game's name stays on one
     sub := Text {
@@ -97,7 +97,7 @@ component Words inherits Rectangle {
         color: root.n.ok ? #a0a0ab : #c4c4cc;
         wrap: root.n.wraps ? word-wrap : no-wrap;
         overflow: elide;
-        font-family: "Cantarell";
+        font-family: Tr.font;
     }
     one := Text { // the whole line's length
         visible: false;

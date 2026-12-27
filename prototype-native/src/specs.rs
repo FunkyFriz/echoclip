@@ -43,7 +43,7 @@ pub fn window_hint(hint: &str) -> String {
     if !HW.get().is_some_and(|h| h.os.starts_with("Windows 10")) {
         return hint.to_string();
     }
-    format!("{} {}", crate::i18n::tr(hint), crate::i18n::tr("Windows 10 draws a yellow border around the game while Echo records this way. Whole monitor has no border."))
+    crate::i18n::tr_all(&[hint.to_string(), " ".into(), "Windows 10 draws a yellow border around the game while Echo records this way. Whole monitor has no border.".into()])
 }
 
 /// Intel HD / UHD and the Radeon parts of AMD processors; Iris Xe, Arc, 680M / 780M and real cards manage 60 FPS easily.

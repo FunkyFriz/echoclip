@@ -424,7 +424,7 @@ pub mod side {
     pub fn with_note(msg: String, of: impl Fn(&EcmRow) -> bool) -> String {
         match crate::lib_del::hid_note(unlisted().iter().filter(|r| of(r)).count()) {
             n if n.is_empty() => msg,
-            n => format!("{} {}", crate::i18n::tr(&n), crate::i18n::tr(&msg)),
+            n => crate::i18n::tr_all(&[n, " ".into(), msg]),
         }
     }
 

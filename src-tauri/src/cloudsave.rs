@@ -94,7 +94,10 @@ impl Recorder {
         let h264 = |f: f64| stage("h264", f);
         match self.small_copy(path, rel, stage, &cancel, plan, live, false) {
             Ok(Some(p)) => Ok((p.to_string_lossy().to_string(), true)),
-            Ok(None) => self.shareable_with(path, &h264, &cancel).map(|p| (p, false)),
+            Ok(None) => match self.copy_files(path, rel) {
+                Ok((two, ..)) if !is_av1(path) && super::nomusic::beside(Path::new(path), &two, &cancel) => Ok((two.to_string_lossy().to_string(), true)),
+                _ => self.shareable_with(path, &h264, &cancel).map(|p| (p, false)),
+            },
             Err(e) => {
                 if super::take_cancel(rel) {
                     // cancelled by hand: not again on its own (like a cancelled upload)
@@ -181,6 +184,7 @@ impl Recorder {
         let t0 = Instant::now();
         let dur = self.thumb(path).map(|t| t.duration).unwrap_or(0.0).max(1.0);
         stage("smaller", 0.0);
+        let second = super::nomusic::filter(&src);
         let how = std::cell::RefCell::new(String::new());
         let upping = std::cell::RefCell::new(live);
         // a copy about as big as the clip (one from the editor, or already small) is stopped early: copyguess.rs
@@ -213,6 +217,7 @@ impl Recorder {
             if vaapi { vf.push("format=nv12,hwupload"); }
             if !vf.is_empty() { c.args(["-vf", &vf.join(",")]); }
             c.args(venc);
+            if spot.is_none() { super::nomusic::add(&mut c, &second, 1); }
             Some(c)
             };
             let Some(mut c) = front(None) else { return false };

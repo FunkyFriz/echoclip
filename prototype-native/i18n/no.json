@@ -907,7 +907,6 @@
   "Echo": "Echo",
   "Echo (administrator)": "Echo (administrator)",
   "Echo ({})": "Echo ({})",
-  "Echo - instant replays and clips": "Echo - øyeblikkelige replays og klipp",
   "Echo - update {} ready": "Echo - oppdatering {} er klar",
   "Echo Clip It": "Echo Clip It",
   "Echo Clip It test": "Test Echo Clip It",
@@ -4727,7 +4726,9 @@
   "Upload": "Last opp",
   "Upload the selected clips to your cloud": "Last opp de valgte klippene til skyen din",
   "Uploading 1 clip ({})": "Laster opp 1 klipp ({})",
-  "Uploading {} clips ({})": "Laster opp {} klipp ({})"
+  "Uploading {} clips ({})": "Laster opp {} klipp ({})",
+  "Off (Free!)": "Av (Gratis!)",
+  "Arabic": "Arabisk"
  },
- "version": 79
+ "version": 81
 }

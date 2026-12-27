@@ -907,7 +907,6 @@
   "Echo": "Echo",
   "Echo (administrator)": "Echo (administrators)",
   "Echo ({})": "Echo ({})",
-  "Echo - instant replays and clips": "Echo - tūlītēji atkārtojumi un klipi",
   "Echo - update {} ready": "Echo - atjauninājums {} ir gatavs",
   "Echo Clip It": "Echo Clip It",
   "Echo Clip It test": "Pārbaudīt Echo Clip It",
@@ -4727,7 +4726,9 @@
   "Upload": "Augšupielādēt",
   "Upload the selected clips to your cloud": "Augšupielādēt atlasītos klipus tavā mākonī",
   "Uploading 1 clip ({})": "Augšupielādē 1 klipu ({})",
-  "Uploading {} clips ({})": "Augšupielādējamie klipi: {} ({})"
+  "Uploading {} clips ({})": "Augšupielādējamie klipi: {} ({})",
+  "Off (Free!)": "Izslēgts (Bez maksas!)",
+  "Arabic": "Arābu"
  },
- "version": 79
+ "version": 81
 }

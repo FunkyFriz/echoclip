@@ -907,7 +907,6 @@
   "Echo": "Echo",
   "Echo (administrator)": "Echo (umsitari)",
   "Echo ({})": "Echo ({})",
-  "Echo - instant replays and clips": "Echo - skjót afturspæl og klipp",
   "Echo - update {} ready": "Echo - dagføring {} klár",
   "Echo Clip It": "Echo Clip It",
   "Echo Clip It test": "Test Echo Clip It",
@@ -4727,7 +4726,9 @@
   "Upload": "Legg upp",
   "Upload the selected clips to your cloud": "Legg valdu klippini upp í títt ský",
   "Uploading 1 clip ({})": "Leggur 1 klipp upp ({})",
-  "Uploading {} clips ({})": "Leggur {} klipp upp ({})"
+  "Uploading {} clips ({})": "Leggur {} klipp upp ({})",
+  "Off (Free!)": "Sløkt (Ókeypis!)",
+  "Arabic": "Arabiskt"
  },
- "version": 78
+ "version": 80
 }

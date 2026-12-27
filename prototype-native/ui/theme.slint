@@ -946,7 +946,7 @@ export component Kbd inherits Rectangle {
     kt := Text {
         y: 3px;
         text: root.text;
-        font-family: "Cantarell";
+        font-family: Tr.font;
         font-size: T.fs-xs;
         font-weight: 600 + T.fw;
         color: T.text;
@@ -971,7 +971,7 @@ export component Badge inherits Rectangle {
     border-radius: T.r-s;
     background: bg;
     bt := Text {
-        font-family: root.mono ? "JetBrains Mono" : "Cantarell";
+        font-family: root.mono ? "JetBrains Mono" : Tr.font;
         text: root.text;
         font-size: T.fs-xs;
         font-weight: 600 + T.fw;

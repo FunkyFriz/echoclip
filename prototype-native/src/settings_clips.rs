@@ -107,7 +107,7 @@ impl Store {
             "watermark_style",
             "Logo",
             "Bottom right on exports, Discord-size copies, montages and GIFs. Never on recorded clips and full-size copies.",
-            vec![opt("link", "Echo · echoclip.link"), opt("echo", "Echo"), opt("off", "Off")],
+            vec![opt("link", "Echo · echoclip.link"), opt("echo", "Echo"), opt("off", "Off (Free!)")],
         );
         // a saved "kimbo" (the old "By Kimbo" style, gone since 30 Nov 2026) is drawn as echoclip.link
         if style.value == "kimbo" {

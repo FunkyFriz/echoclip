@@ -62,7 +62,7 @@
     </div>`;
   box.appendChild(ui);
   // Echo watermark: sits on the picture itself (not on black bars), same size/spot as the burned-in one,
-  // and its 1 s animation starts when the video does
+  // and its animation (0.75 s of nothing, then 1.6 s) starts when the video does
   const wm = box.querySelector(".wm");
   if (wm) {
     const src = wm.getAttribute("src");

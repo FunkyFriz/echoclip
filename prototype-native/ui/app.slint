@@ -67,6 +67,8 @@ import "fonts/Cantarell-Medium.otf";
 import "fonts/Cantarell-SemiBold.otf";
 import "fonts/Cantarell-Bold.otf";
 import "fonts/Cantarell-ExtraBold.otf";
+// Arabic (28 Dec 2026): its letters reach lower than a line of Cantarell is high, which cut their tails off. OFL, only the letters needed
+import "fonts/Vazirmatn.ttf";
 import "fonts/JetBrainsMono-Regular.ttf";
 import "fonts/JetBrainsMono-SemiBold.ttf";
 import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
@@ -307,14 +309,14 @@ component PageWord inherits Rectangle {
     probe := Text {
         visible: false;
         text: root.label;
-        font-family: "Cantarell";
+        font-family: Tr.font;
         font-size: T.fs-l;
         font-weight: 800;
         letter-spacing: -0.1px;
     }
     txt := Text {
         text: root.label;
-        font-family: "Cantarell";
+        font-family: Tr.font;
         font-size: root.small ? T.fs-m : T.fs-l;
         font-weight: 800;
         letter-spacing: -0.1px;
@@ -367,7 +369,7 @@ export component AppWindow inherits Window {
     // 11 Nov 2026: was 960 - Library's toolbar ("Open folder") and its 2nd card column need ~1060
     min-width: 1060px;
     min-height: 600px;
-    default-font-family: "Cantarell";
+    default-font-family: Tr.font;
     default-font-weight: 400 + T.fw;
 
     // ---------- library ----------
@@ -645,7 +647,7 @@ export component AppWindow inherits Window {
                     letter-spacing: 0.2px;
                     color: T.text;
                     vertical-alignment: center;
-                    font-family: "Cantarell";
+                    font-family: Tr.font;
                 }
             }
             Rectangle {

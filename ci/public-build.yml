@@ -347,8 +347,9 @@ jobs:
         id: native
         working-directory: prototype-native
         run: |
-          # 23 Dec 2026: the dev channel gets the second drawing engine with sharper text (src/engine.rs)
-          FEAT=""; if [ "$CHANNEL" = dev ]; then S=$(bash ../ci/skia.sh linux); eval "$S"; FEAT="$SKIA_ARGS"; fi
+          # 23 Dec 2026: the dev channel gets the second drawing engine with sharper text (src/engine.rs), beta too since 27 Dec 2026.
+          # Linux needs nothing on the PC for it, on Windows it stays with dev (ci/skia.sh)
+          FEAT=""; if [ "$CHANNEL" != stable ]; then S=$(bash ../ci/skia.sh linux); eval "$S"; FEAT="$SKIA_ARGS"; fi
           cargo build --release $FEAT
           ls -la target/release/echo-native-proto
           ldd target/release/echo-native-proto
@@ -377,6 +378,7 @@ jobs:
         run: |
           mkdir -p Echo-linux
           cp build.sh src-tauri/icons/icon.png Echo-linux/
+          [ "$CHANNEL" = stable ] || cp ci/skia-licence.txt Echo-linux/   # its licence asks for its text wherever the program goes
           # the plain binary: libmpv (video player) comes from the distro here - only the AppImage has it inside
           cp prototype-native/target/release/echo-native-proto Echo-linux/Echo
           cat > Echo-linux/README.txt <<'TXT'
@@ -432,6 +434,7 @@ jobs:
             'Categories=AudioVideo;Video;Recorder;' 'StartupWMClass=link.echoclip.Echo' 'X-GNOME-SingleWindow=true' > "$T/stage/echo.desktop"
           MPV=/usr/lib/x86_64-linux-gnu/libmpv.so.1
           test -e "$MPV"
+          [ "$CHANNEL" = stable ] || install -Dm644 ci/skia-licence.txt AppDir/usr/share/licenses/echo-clips/skia.txt
           "$T/linuxdeploy" --appdir AppDir -e "$T/stage/echo-clips" -d "$T/stage/echo.desktop" -i "$T/stage/echo-clips.png" \
             -l "$MPV" --exclude-library 'libva.so*' --exclude-library 'libva-*' --exclude-library 'libwayland-*' \
             --exclude-library 'libxkbcommon*' --exclude-library 'libdbus-1.so*'

@@ -39,6 +39,7 @@ pub const LANGS: &[(&str, &str)] = &[
     ("hu", "Magyar"),
     ("ro", "Română"),
     ("cs", "Čeština"),
+    ("ar", "العربية"),
 ];
 
 #[derive(Default)]
@@ -191,21 +192,33 @@ pub fn set_lang(want: &str) -> String {
     let used = if t.exact.is_empty() && t.templates.is_empty() { "en".to_string() } else { code };
     t.code = used.clone();
     *table() = t;
-    // Echo Clip It follows the UI language: its speech model (tiny.en-q8_0 for English, base-q8_0 for the other
-    // 20) and its localized command phrase (voicecmd/)
+    // Echo Clip It follows the UI language: its speech model (tiny.en-q8_0 for English, base-q8_0 for the
+    // others) and its localized command phrase (voicecmd/)
     echo_core::voicecmd::set_lang(&used);
     used
 }
 
 
+/// the font of the language in use: Cantarell has no Arabic letters
+pub fn font() -> &'static str {
+    if table().code == "ar" { "Vazirmatn" } else { "Cantarell" }
+}
+
 /// hook a window's Tr global up to the table (every window has its own globals: AppWindow, PopupWin)
 pub fn hook_app(a: &crate::AppWindow) {
+    a.global::<crate::Tr>().set_font(font().into());
     a.global::<crate::Tr>().on_raw(|s| tr(s.as_str()).into());
 }
+/// the popup window stays between two clips, so it asks again each time it shows
+pub fn font_popup(w: &crate::PopupWin) {
+    w.global::<crate::Tr>().set_font(font().into());
+}
 pub fn hook_popup(w: &crate::PopupWin) {
+    font_popup(w);
     w.global::<crate::Tr>().on_raw(|s| tr(s.as_str()).into());
 }
 pub fn hook_goodbye(w: &crate::GoodbyeWin) {
+    w.global::<crate::Tr>().set_font(font().into());
     w.global::<crate::Tr>().on_raw(|s| tr(s.as_str()).into());
 }
 
@@ -213,6 +226,7 @@ pub fn hook_goodbye(w: &crate::GoodbyeWin) {
 pub fn apply(a: &crate::AppWindow, want: &str) {
     set_lang(want);
     let g = a.global::<crate::Tr>();
+    g.set_font(font().into());
     g.set_rev(g.get_rev() + 1);
     crate::tray::relang();
 }
@@ -230,6 +244,7 @@ pub fn tr(s: &str) -> String {
         return x.clone();
     }
     let out = lookup(&t, s, 0);
+    let out = if t.code == "ar" { crate::i18n_ar::line(&out) } else { out };
     if t.memo.len() > 20_000 {
         t.memo.clear();
     }
@@ -240,13 +255,20 @@ pub fn tr(s: &str) -> String {
 /// several sentences that stand together, each with its own translation. 23 Dec 2026: put together first, no pack knew the whole text and
 /// all of it stayed English (the size's hint in a small window)
 pub fn tr_all(parts: &[String]) -> String {
-    parts.iter().map(|s| tr(s)).collect()
+    let each: Vec<String> = parts.iter().map(|s| tr(s)).collect();
+    if table().code == "ar" { crate::i18n_ar::join(&each) } else { each.concat() }
+}
+
+/// a sentence with something in it that is never translated itself: somebody's name (it may be "Settings"), a link, a date
+pub fn tr_with(text: &str, value: &str) -> String {
+    let t = tr(text);
+    if table().code == "ar" { t.replace("{}", &crate::i18n_ar::part(value)) } else { t.replace("{}", value) }
 }
 
 /// a settings search hit: q (lower case) in the English words or in the picked language's.
 /// 6 Dec 2026: the search only looked at the English, so a Russian word found nothing.
 pub fn finds(s: &str, q: &str) -> bool {
-    s.to_lowercase().contains(q) || tr(s).to_lowercase().contains(q)
+    s.to_lowercase().contains(q) || crate::i18n_ar::plain(&tr(s)).to_lowercase().contains(q)
 }
 
 fn lookup(t: &Table, s: &str, depth: u8) -> String {
@@ -282,6 +304,8 @@ fn lookup(t: &Table, s: &str, depth: u8) -> String {
                     .enumerate()
                     .map(|(i, c)| if suffix_slot(parts, i) && matches!(c.as_str(), "" | "s" | "es") && !latin_before(tr, i) { String::new() } else { c })
                     .collect();
+                let caps: Vec<String> = if t.code == "ar" { caps.iter().map(|c| crate::i18n_ar::part(c)).collect() } else { caps };
+                let tr = &crate::i18n_ar::counted(tr, &caps);
                 // a translation may put the parts in another order: {1} {2} ... (1 = the first {} in English)
                 if numbered(tr) {
                     let mut out = tr.clone();
@@ -450,6 +474,32 @@ mod tests {
         let t = made(&[("Not on this PC.\n\n{}", "Fehlt.\n\n{}"), ("{} clip{}", "{1} Clips")]);
         assert_eq!(lookup(&t, "Not on this PC.\n\nsudo dnf install ffmpeg", 0), "Fehlt.\n\nsudo dnf install ffmpeg");
         assert_eq!(lookup(&t, "3 clips\n\nsomething new", 0), "3 Clips\n\nsomething new");
+    }
+
+    /// The real Arabic pack: every text with a part in it, filled in with 1, 2, 3, 11 and 100, shows no braces and no English word order
+    #[test]
+    fn arabic_counts_in_every_text() {
+        let json = PACKS.iter().find(|(c, _)| *c == "ar").unwrap().1;
+        let j: serde_json::Value = serde_json::from_str(json).unwrap();
+        let pairs: Vec<(&str, &str)> = j["texts"].as_object().unwrap().iter().filter_map(|(a, b)| Some((a.as_str(), b.as_str()?))).collect();
+        let t = Table { code: "ar".into(), ..made(&pairs) };
+        for (en, _) in pairs.iter().filter(|(en, ar)| en.contains("{}") && en != ar) {
+            for n in ["1", "2", "3", "11", "100"] {
+                let parts: Vec<&str> = en.split("{}").collect();
+                let full: String = parts.iter().enumerate().map(|(i, p)| {
+                    let ending = p.chars().last().is_some_and(|c| c.is_ascii_alphabetic());
+                    format!("{p}{}", if i + 1 == parts.len() { "" } else if ending { if n == "1" { "" } else { "s" } } else { n })
+                }).collect();
+                let out = lookup(&t, &full, 0);
+                assert!(!out.contains(['{', '}', '|', '#']), "{full} -> {out}");
+            }
+        }
+        let tr = |s: &str| crate::i18n_ar::plain(&lookup(&t, s, 0));
+        assert_eq!(tr("Move 1 clip to"), "نقل مقطع واحد إلى");
+        assert_eq!(tr("Move 2 clips to"), "نقل مقطعين إلى");
+        assert_eq!(tr("Move 7 clips to"), "نقل 7 مقاطع إلى");
+        assert_eq!(tr("12 clips · 2.1 GB"), "12 مقطعًا · 2.1 GB");
+        assert_eq!(tr("2 hours ago"), "قبل ساعتين");
     }
 
     #[test]

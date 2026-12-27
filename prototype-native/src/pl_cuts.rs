@@ -345,7 +345,7 @@ pub mod sound {
         std::thread::spawn(move || {
             let tracks = crate::edrender::probe(&ff, &clip).3;
             let s = crate::ed_sound::of(&ff, &clip, tracks, &kept);
-            let mix = Mix::of(tracks, &s.levels, &s.apps, crate::mixfind::made(&ff, &clip, tracks));
+            let mix = Mix::of(tracks, &s.levels, &s.apps, echo_core::recorder::mixfind::made(&ff, &clip, tracks));
             drop(held);
             let _ = slint::invoke_from_event_loop(move || {
                 let Some(a) = w.upgrade() else { return };

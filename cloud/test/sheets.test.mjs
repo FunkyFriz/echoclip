@@ -69,8 +69,9 @@ test("only a black box is cut from an icon", () => {
   const on = (ground, a, b) => icon(20, (x, y) => (x >= a && x < b && y >= a && y < b ? [240, 240, 240, 255] : ground));
   const p = on([4, 4, 4, 255], 5, 15);
   p.set([120, 120, 120, 255], 0); // a bright corner of the box
+  for (const x of [8, 9, 10]) p.set([240, 240, 240, 255], (3 * 20 + x) * 4); // a small piece of the drawing, black around it: FiveM's top
   assert.equal(cut(p, 20), true);
-  assert.deepEqual([p[3], p[210 * 4 + 3], p[21 * 4 + 3]], [0, 255, 0]);
+  assert.deepEqual([p[3], p[210 * 4 + 3], p[21 * 4 + 3], p[69 * 4 + 3]], [0, 255, 0, 255]);
   for (const [q, why] of [[on([20, 60, 200, 255], 5, 15), "blue ground"], [on([0, 0, 0, 0], 5, 15), "see-through already"], [on([4, 4, 4, 255], 9, 11), "nearly all black"]]) assert.equal(cut(q, 20), false, why);
 });
 

@@ -5,13 +5,23 @@ internal builds). Release builds since the open-source switch come from this rep
 
 ## Next version
 ### New
+- Echo in Arabic (العربية): Settings > Appearance > Language
 - Upload several clips at once: select them in the Library (Ctrl + A takes all of them) and click Upload. They go to Echo Cloud or your own cloud or server one after another, also when "Upload automatically" is off
+- Clips with music in Echo Cloud: after a copyright claim only the music can be turned off on your link. The game and the voices stay (for clips uploaded from this version on)
 ### Changed
-- The logo on clips and share links moves more when it comes in: the fox rolls into its place and its ears spring up
+- Updates: the download shows how far it is and how fast, and goes on where it stopped when the connection breaks off
+- Discord says "lightweight game clipper with instant replays" when the mouse is on Echo's logo in your status
+- Turning Echo's logo on clips off says that it's free
+- Linux: sharper text (in betas for now, not in the Flatpak)
+- The logo on clips and share links waits a moment before it comes in, then the fox rolls into its place and its ears spring up
 - Settings > App Settings: the language for captions is called "Caption language" now. Echo's own language is under Appearance
 ### Fixed
+- Other languages: the line under the clip on Home mixed up the game and the time ("vor FiveM · 3 Std."), and the time under screenshots was in English
 - Windows, NVIDIA: Echo could crash when recording stopped or started again
+- FiveM's logo was missing its top on Community pages, a few other games' logos had parts missing too
+- A copy of a clip under a second got a bit longer when it has Echo's logo on it
 - Linux: Echo could lose its icon in the taskbar and Alt+Tab after it was closed to the tray and opened again
+- Linux, KDE: the old logo stayed in the taskbar and Alt+Tab until you logged in again
 - Linux Flatpak: Counter-Strike 2 and Dota 2 from Steam are found the first time, and games you added by hand are found by their sound too
 
 ## 2.0.67 - 27 Dec 2026

@@ -907,7 +907,6 @@
   "Echo": "Echo",
   "Echo (administrator)": "Echo (администратор)",
   "Echo ({})": "Echo ({})",
-  "Echo - instant replays and clips": "Echo - мгновенные повторы и клипы",
   "Echo - update {} ready": "Echo - обновление {} готово",
   "Echo Clip It": "Echo Clip It",
   "Echo Clip It test": "Проверить Echo Clip It",
@@ -4727,7 +4726,9 @@
   "Upload": "Загрузить",
   "Upload the selected clips to your cloud": "Загрузить выбранные клипы в твоё облако",
   "Uploading 1 clip ({})": "Загружается 1 клип ({})",
-  "Uploading {} clips ({})": "Загружается клипов: {} ({})"
+  "Uploading {} clips ({})": "Загружается клипов: {} ({})",
+  "Off (Free!)": "Выкл. (Бесплатно!)",
+  "Arabic": "Арабский"
  },
- "version": 80
+ "version": 82
 }

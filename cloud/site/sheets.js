@@ -162,13 +162,15 @@ export function cut(d, w) {
     if (i >= w) next.push(i - w);
     if (i + w < w * h) next.push(i + w);
   }
-  // specks that stand alone (the box's own bright corners) aren't part of the drawing
+  // small pieces out at the rim (the box's own bright corners) aren't part of the drawing. Further in they are: slits part FiveM's logo in
+  // four, and its top went away as a speck until 27 Dec 2026. Dust of a few dots goes wherever it is
+  const out = (n) => { const x = n % w, y = (n - x) / w; return Math.min(x, w - 1 - x) * 10 < w || Math.min(y, h - 1 - y) * 10 < h; };
   const seen = gone.slice();
   for (let i = 0; i < w * h; i++) {
     if (seen[i]) continue;
     const one = [i]; seen[i] = 1;
     for (const n of one) { const x = n % w; for (const m of [x > 0 ? n - 1 : -1, x + 1 < w ? n + 1 : -1, n - w, n + w < w * h ? n + w : -1]) if (m >= 0 && !seen[m]) { seen[m] = 1; one.push(m); } }
-    if (one.length * 50 < w * h) { for (const n of one) gone[n] = 1; left -= one.length; }
+    if (one.length * 1000 < w * h || (one.length * 50 < w * h && one.some(out))) { for (const n of one) gone[n] = 1; left -= one.length; }
   }
   if (left * 100 < w * h * 8 || left === w * h) return false;
   const was = d.slice();

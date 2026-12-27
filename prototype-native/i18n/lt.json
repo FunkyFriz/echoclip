@@ -907,7 +907,6 @@
   "Echo": "Echo",
   "Echo (administrator)": "Echo (administratorius)",
   "Echo ({})": "Echo ({})",
-  "Echo - instant replays and clips": "Echo - momentiniai pakartojimai ir klipai",
   "Echo - update {} ready": "Echo - atnaujinimas {} paruoštas",
   "Echo Clip It": "Echo Clip It",
   "Echo Clip It test": "Testuoti Echo Clip It",
@@ -4727,7 +4726,9 @@
   "Upload": "Įkelti",
   "Upload the selected clips to your cloud": "Įkelti pasirinktus klipus į tavo debesį",
   "Uploading 1 clip ({})": "Įkeliamas 1 klipas ({})",
-  "Uploading {} clips ({})": "Įkeliama klipų: {} ({})"
+  "Uploading {} clips ({})": "Įkeliama klipų: {} ({})",
+  "Off (Free!)": "Išjungta (Nemokamai!)",
+  "Arabic": "Arabų"
  },
- "version": 80
+ "version": 82
 }

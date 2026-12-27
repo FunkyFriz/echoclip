@@ -152,6 +152,7 @@ pub fn test_hook() -> bool {
     if std::env::var("ECHO_POPUP_TEST").is_err() {
         return false;
     }
+    crate::i18n::set_lang(&crate::i18n::saved_lang());
     const LONG: &str = "Nothing to save yet - recording started a moment ago. Try again in a few seconds.";
     let shows: [(u64, &str, &str, bool); 8] = [
         (1300, "Clip saved", "Counter-Strike 2 · 30 s", true), // sample text
@@ -208,6 +209,7 @@ fn put(title: Option<&str>, sub: &str, ok: bool, icon: &str) {
         let gen = GEN.fetch_add(1, Ordering::SeqCst) + 1;
         // 9 Dec 2026: its slide and fade follow Settings > Appearance > Animations like the main window's
         w.set_motion(crate::motion::on());
+        crate::i18n::font_popup(&w);
         let img = png.and_then(|b| image::load_from_memory_with_format(&b, image::ImageFormat::Png).ok()).map(|i| {
             let i = i.to_rgba8();
             slint::Image::from_rgba8(slint::SharedPixelBuffer::clone_from_slice(i.as_raw(), i.width(), i.height()))

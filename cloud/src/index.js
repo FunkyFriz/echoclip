@@ -88,7 +88,7 @@ import { picNo } from "./picno.js";
 import { STORE_PATH, storeInstaller } from "./storedl.js";
 import { dropOldLogs, logSender } from "./logref.js";
 import { monthProblem, noteNew, runNewAccWatch } from "./newacc.js";
-import { oneNameEach } from "./onegame.js"; import { ourIconFile } from "./ouricons.js"; import { QUIET_COLUMNS, QUIET_TABLE, quietBody, quietTag, stillQuiet } from "./soundoff.js";
+import { oneNameEach } from "./onegame.js"; import { ourIconFile } from "./ouricons.js"; import { QUIET_COLUMNS, QUIET_HOW, QUIET_TABLE, quietBody, quietTag, stillQuiet } from "./soundoff.js"; import { setRole } from "./roles.js";
 import { addColumns, dailyTidy, healthRoutes, onceThisVersion } from "./schema.js";
 import { isStaffAdmin, staffRoutes } from "./staff.js";
 import { MENU_ROUTES } from "./modmenu.js";
@@ -2318,7 +2318,7 @@ ${SHELL_HEADER}
 <main id="top" class="xp">${row.thumb ? `<div class="xp-bk" aria-hidden="true"><img src="${base}.jpg" alt=""></div>` : ""}
 <div class="lay${side ? "" : " one"}"><div>
 <div class="player" data-id="${id}"${isPublic(row) ? ' data-public="1"' : ""}><video src="${vid}" ${row.thumb ? `poster="${base}.jpg"` : ""} controls autoplay playsinline preload="metadata"></video>${row.wm === "kimbo" || row.wm === "echo" || row.wm === "link" ? `<img class="wm" src="/wm/${row.wm === "echo" ? "echo" : "link"}.png"${row.wms ? ` data-size="${+row.wms}"` : ""} alt="">` : ""}</div>
-<div class="info"><div class="tx">${game ? (isPublic(row) ? `<a class="gm" href="/clips?game=${encodeURIComponent(game)}">${gi ? `<img src="/g/${esc(gi)}.png" alt="">` : ""}${esc(game)}</a>` : `<span class="gm">${esc(game)}</span>`) : ""}<h1 data-raw>${esc(name)}</h1><p class="fa">${[row.views > 0 ? `${short(row.views)} view${row.views === 1 ? "" : "s"}` : "", ago(isPublic(row) ? row.public_at : row.created)].filter(Boolean).map((x) => `<span class="fa__t">${x}</span>`).join(`<span class="fa__d" aria-hidden="true">·</span>`)}</p>${row.quiet ? '<p class="fa">The sound of this clip was turned off by Echo\'s moderators.</p>' : ""}${aboutHtml(row, esc)}</div>
+<div class="info"><div class="tx">${game ? (isPublic(row) ? `<a class="gm" href="/clips?game=${encodeURIComponent(game)}">${gi ? `<img src="/g/${esc(gi)}.png" alt="">` : ""}${esc(game)}</a>` : `<span class="gm">${esc(game)}</span>`) : ""}<h1 data-raw>${esc(name)}</h1><p class="fa">${[row.views > 0 ? `${short(row.views)} view${row.views === 1 ? "" : "s"}` : "", ago(isPublic(row) ? row.public_at : row.created)].filter(Boolean).map((x) => `<span class="fa__t">${x}</span>`).join(`<span class="fa__d" aria-hidden="true">·</span>`)}</p>${row.quiet ? `<p class="fa">The ${row.quiet === 2 ? "music" : "sound"} of this clip was turned off by Echo's moderators.</p>` : ""}${aboutHtml(row, esc)}</div>
 ${recChips(row).replace('class="rec"', 'class="spec"')}
 <div class="who">${prof ? `<div class="by"><a href="/u/${prof.handle}" tabindex="-1" aria-hidden="true">${prof.avatar ? `<img src="/u/${prof.handle}/avatar.jpg?v=${prof.avatar}" alt=""${prof.look && prof.look.face ? ` style="${prof.look.face}"` : ""}>` : `<i style="background:${cleanColor(prof.color)}${prof.look && prof.look.face ? `;${prof.look.face}` : ""}">${esc((prof.name || prof.handle)[0].toUpperCase())}</i>`}</a><span><span class="by__r"><a class="by__n" data-raw href="/u/${prof.handle}"${prof.look && prof.look.name ? ` style="${prof.look.name}"` : ""}>${esc(prof.name || prof.handle)}</a>${marks}</span><small>${fans ? `${short(fans)} follower${fans === 1 ? "" : "s"}` : `@${esc(prof.handle)}`}</small></span></div><button class="btn" id="fo" data-h="${esc(prof.handle)}" hidden>Follow</button>` : ""}</div>
 <div class="acts">${isPublic(row) ? `<button class="btn${row.likes ? "" : " none"}" id="li" aria-pressed="false" aria-label="Like"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3 4.6 13A4.9 4.9 0 0 1 12 6.6a4.9 4.9 0 0 1 7.4 6.4z"/></svg><span>${row.likes || "Like"}</span></button>` : ""}<button class="btn" id="cp" data-u="${link}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1 M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg><span>Copy link</span></button><a class="btn dl" href="${vid}" download title="Download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg><span>Download</span></a><button class="btn sq" id="more" type="button" aria-label="More"></button></div></div>
@@ -3203,7 +3203,7 @@ async function serveShare(req, env, id, ext, ctx) {
     const o = await env.BUCKET.head(key);
     if (!o) return gone(ext);
     h.set("content-length", String(o.size));
-    h.set("etag", row.quiet ? quietTag(o.httpEtag) : o.httpEtag);
+    h.set("etag", row.quiet ? quietTag(o.httpEtag, row.quiet) : o.httpEtag);
     return new Response(null, { headers: h });
   }
   const wantsRange = req.headers.has("range");
@@ -3216,9 +3216,9 @@ async function serveShare(req, env, id, ext, ctx) {
   try { o = await env.BUCKET.get(key, wantsRange ? { range: req.headers } : {}); }
   catch { o = await env.BUCKET.get(key); }
   if (!o) return gone(ext);
-  h.set("etag", row.quiet ? quietTag(o.httpEtag) : o.httpEtag);
+  h.set("etag", row.quiet ? quietTag(o.httpEtag, row.quiet) : o.httpEtag);
   // its sound is turned off (soundoff.js): a file it can't do that with doesn't play at all
-  const send = async (off, len) => (row.quiet ? quietBody(env, key, o, off, len) : o.body), silent = () => new Response("This clip can't be played.", { status: 403, headers: { "cache-control": "no-store" } });
+  const send = async (off, len) => (row.quiet ? quietBody(env, key, o, off, len, row.quiet) : o.body), silent = () => new Response("This clip can't be played.", { status: 403, headers: { "cache-control": "no-store" } });
   const r = wantsRange && o.range;
   if (r) {
     let off, len;
@@ -3629,6 +3629,7 @@ async function modTables(env) {
     ...MOD_TABLES.concat(QUIET_TABLE).map((q) => env.DB.prepare(q)),
   ]);
   for (const table of new Set(MOD_COLUMNS.map((c) => c[0]))) await addColumns(env, table, MOD_COLUMNS.filter(([t]) => t === table).map(([, c, type]) => [c, type]));
+  await addColumns(env, "quiet_clips", QUIET_HOW);
 }
 
 async function modLog(env, who, action, target, detail = "", userId = null) {
@@ -3802,13 +3803,14 @@ async function adminMods(req, env) {
     if (!email) return fail("Enter the email of their Echo Cloud account");
     if (b.remove) {
       const was = await env.DB.prepare("SELECT level FROM mods WHERE email = ? OR user_id = (SELECT id FROM users WHERE email = ?)").bind(email, email).first();
-      await env.DB.prepare("DELETE FROM mods WHERE email = ? OR user_id = (SELECT id FROM users WHERE email = ?)").bind(email, email).run();
+      const gone = await env.DB.prepare("SELECT id, email FROM users WHERE email = ?").bind(email).first();
+      if (gone) await setRole(env, gone, "");
+      await env.DB.prepare("DELETE FROM mods WHERE email = ?").bind(email).run();   // of an account with another address by now
       await modLog(env, "admin", `removed ${ROLE_NAMES[was && was.level] || "moderator"}`, email);
     } else {
       const u = await accountFor(env, email);
       if (!u) return fail("No Echo Cloud account with that email - they need to sign in to Echo Cloud once first", 404);
-      const level = ["helper", "admin"].includes(b.level) ? b.level : "mod", had = await env.DB.prepare("SELECT added FROM mods WHERE user_id = ?").bind(u.id).first();
-      await env.DB.prepare("INSERT OR REPLACE INTO mods (user_id, email, added, level) VALUES (?, ?, ?, ?)").bind(u.id, u.email, had ? had.added : now(), level).run();
+      const level = ["helper", "admin"].includes(b.level) ? b.level : "mod", had = await setRole(env, u, level);
       await modLog(env, "admin", `${had ? "made" : "added"} ${ROLE_NAMES[level]}`, u.email);
     }
   }

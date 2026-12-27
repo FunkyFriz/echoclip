@@ -907,7 +907,6 @@
   "Echo": "Echo",
   "Echo (administrator)": "Echo (administrador)",
   "Echo ({})": "Echo ({})",
-  "Echo - instant replays and clips": "Echo: repeticiones instantáneas y clips",
   "Echo - update {} ready": "Echo: actualización {} lista",
   "Echo Clip It": "Echo Clip It",
   "Echo Clip It test": "Probar Echo Clip It",
@@ -4727,7 +4726,9 @@
   "Upload": "Subir",
   "Upload the selected clips to your cloud": "Subir los clips seleccionados a tu nube",
   "Uploading 1 clip ({})": "Subiendo 1 clip ({})",
-  "Uploading {} clips ({})": "Subiendo {} clips ({})"
+  "Uploading {} clips ({})": "Subiendo {} clips ({})",
+  "Off (Free!)": "Desactivado (¡Gratis!)",
+  "Arabic": "Árabe"
  },
- "version": 80
+ "version": 82
 }

@@ -185,8 +185,8 @@ pub fn week(f: &Front) -> View {
     let sub = match (f.clips, f.people) {
         (0, _) => tr("Clips other players chose to show everyone"),
         (1, _) => tr("1 new clip this week"),
-        (n, 1) => tr("{} new clips this week from 1 person").replace("{}", &n.to_string()),
-        (n, p) => tr("{} new clips this week from {} people").replacen("{}", &n.to_string(), 1).replacen("{}", &p.to_string(), 1),
+        (n, 1) => tr(&format!("{} new clips this week from 1 person", n)),
+        (n, p) => tr(&format!("{} new clips this week from {} people", n, p)),
     };
     View { title: tr("Community"), sub, back: f.best.first().map(|c| c.pic.clone()).unwrap_or_default(), secs, ..Default::default() }
 }

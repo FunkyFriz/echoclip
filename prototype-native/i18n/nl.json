@@ -907,7 +907,6 @@
   "Echo": "Echo",
   "Echo (administrator)": "Echo (beheerder)",
   "Echo ({})": "Echo ({})",
-  "Echo - instant replays and clips": "Echo - instant replays en clips",
   "Echo - update {} ready": "Echo - update {} klaar",
   "Echo Clip It": "Echo Clip It",
   "Echo Clip It test": "Echo Clip It testen",
@@ -4727,7 +4726,9 @@
   "Upload": "Uploaden",
   "Upload the selected clips to your cloud": "Upload de geselecteerde clips naar je cloud",
   "Uploading 1 clip ({})": "1 clip uploaden ({})",
-  "Uploading {} clips ({})": "{} clips uploaden ({})"
+  "Uploading {} clips ({})": "{} clips uploaden ({})",
+  "Off (Free!)": "Uit (Gratis!)",
+  "Arabic": "Arabisch"
  },
- "version": 78
+ "version": 80
 }

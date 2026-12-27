@@ -69,7 +69,7 @@ fn glow(v: &Value) -> PgGlow {
 
 /// "1.2k views", "1 view" in Echo's language
 pub fn counted(n: u64, one: &str, many: &str) -> String {
-    tr(if n == 1 { one } else { many }).replace("{}", &crate::lib_profile::short(n))
+    tr(&if n == 1 { one } else { many }.replace("{}", &crate::lib_profile::short(n)))
 }
 pub fn length(d: f64) -> String {
     let d = d.clamp(0.0, 359_999.0).round() as u64;

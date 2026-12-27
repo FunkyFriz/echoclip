@@ -797,7 +797,7 @@ fn send_log(a: &AppWindow, st: &Store) {
                         } else {
                             crate::lib_net::log_line("log: the link couldn't be copied at all - shown in the message");
                             crate::open_url(url);
-                            crate::toast(&a, crate::i18n::tr("Log sent. Copy this link into Discord: {}").replacen("{}", url, 1));
+                            crate::toast(&a, crate::i18n::tr_with("Log sent. Copy this link into Discord: {}", url));
                         }
                     }
                     Ok(u) if !u.is_empty() => crate::toast(&a, "Log sent and link copied. Paste it into Discord."),

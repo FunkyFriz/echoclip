@@ -6,6 +6,7 @@ import { commentHide, commentsBy, recountBy, unlist } from "./social.js";
 import { lookClear } from "./look.js";
 import { book } from "./badgebook.js";
 import { setQuiet } from "./soundoff.js";
+import { setRole } from "./roles.js";
 const now = () => Math.floor(Date.now() / 1000);
 const DAY = 86400;
 
@@ -29,6 +30,8 @@ const HELPER = new Set(["me", "hidec", "showc", "unlist", "dismiss", "take", "re
 export const rightsOf = (role) => ({ level: role === "helper" ? "helper" : "mod", staff: role === "admin" });
 export const ROLE_NAMES = { admin: "Admin", mod: "moderator", helper: "helper" };
 export const allowedTo = (mod, what) => mod.label === "admin" || mod.level !== "helper" || HELPER.has(what);
+/// who brings a clip's sound or music back after a claim (27 Dec 2026): Admins and the developer, on the website and in Echo
+export const bringsBack = (mod, isOwner) => mod.label === "admin" || !!mod.staff || isOwner(mod.user);
 /// the first pick of badges a moderator may give (the others are the admin's); the admin page can change it
 export { MOD_BADGES } from "./badges.js";
 /// Whose account a call changes for good: nobody on the team does that to somebody else on the team, only the developer
@@ -248,7 +251,7 @@ export async function modMore(d, env, mod, what, b, url) {
     if (on && b.mail) await d.mailUser(env, s.user_id, "A clip link of yours was taken down", `Your shared clip "${s.title || id}" (https://echoclip.link/s/${id}) was taken down by Echo's moderators.\n\nWhy: ${why}\n\nThe clip itself is untouched, only the link stopped working.`);
     return { ok: true };
   }
-  if (what === "quiet" || what === "loud") return setQuiet(d, env, who, what === "quiet", d.shareIdOf(b.id), why);
+  if (what === "quiet" || what === "loud") return setQuiet(d, env, who, bringsBack(mod, d.isAdminUser), what === "quiet", b, why);
   if (what === "hidea" || what === "showa") {
     const on = what === "hidea";
     if (on && !why) return bad("Say why - the person reads it");
@@ -383,10 +386,8 @@ export async function modMore(d, env, mod, what, b, url) {
     if (!id) return bad("Nobody found", 404);
     const u = await env.DB.prepare("SELECT id, email FROM users WHERE id = ?").bind(id).first();
     if (!u) return bad("That account is gone", 404);
-    const role = ["mod", "helper", "admin"].includes(b.role) ? b.role : "", had = await env.DB.prepare("SELECT added, level FROM mods WHERE user_id = ?").bind(id).first();
-    if (!role) await env.DB.prepare("DELETE FROM mods WHERE user_id = ?").bind(id).run();
-    else await env.DB.prepare("INSERT OR REPLACE INTO mods (user_id, email, added, level) VALUES (?, ?, ?, ?)").bind(id, u.email, had ? had.added : now(), role).run();
-    await d.modLog(env, who, !role ? `removed ${ROLE_NAMES[had && had.level] || "moderator"}` : `made ${ROLE_NAMES[role]}`, await label(id));
+    const role = ["mod", "helper", "admin"].includes(b.role) ? b.role : "", had = await setRole(env, u, role);
+    await d.modLog(env, who, !role ? `removed ${ROLE_NAMES[had] || "moderator"}` : `made ${ROLE_NAMES[role]}`, await label(id));
     return { ok: true, role };
   }
   if (what === "closed") {

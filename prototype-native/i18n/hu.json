@@ -1009,7 +1009,6 @@
   "Echo": "Echo",
   "Echo (administrator)": "Echo (rendszergazda)",
   "Echo ({})": "Echo ({})",
-  "Echo - instant replays and clips": "Echo - azonnali visszajátszás és klipek",
   "Echo - update {} ready": "Echo - a(z) {} frissítés kész",
   "Echo Clip It": "Echo Clip It",
   "Echo Clip It test": "Echo Clip It teszt",
@@ -4687,7 +4686,9 @@
   "Upload the selected clips to your cloud": "A kijelölt klipek feltöltése a felhődbe",
   "Uploading 1 clip ({})": "1 klip feltöltése ({})",
   "Uploading {} clips ({})": "{} klip feltöltése ({})",
-  "Upload to the cloud": "Feltöltés a felhőbe"
+  "Upload to the cloud": "Feltöltés a felhőbe",
+  "Off (Free!)": "Ki (Ingyen!)",
+  "Arabic": "Arab"
  },
- "version": 61
+ "version": 63
 }

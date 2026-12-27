@@ -907,7 +907,6 @@
   "Echo": "Echo",
   "Echo (administrator)": "Echo (quản trị viên)",
   "Echo ({})": "Echo ({})",
-  "Echo - instant replays and clips": "Echo - phát lại tức thì và clip",
   "Echo - update {} ready": "Echo - bản cập nhật {} đã sẵn sàng",
   "Echo Clip It": "Echo Clip It",
   "Echo Clip It test": "Thử Echo Clip It",
@@ -4727,7 +4726,9 @@
   "Upload": "Tải lên",
   "Upload the selected clips to your cloud": "Tải các clip đã chọn lên cloud của bạn",
   "Uploading 1 clip ({})": "Đang tải lên 1 clip ({})",
-  "Uploading {} clips ({})": "Đang tải lên {} clip ({})"
+  "Uploading {} clips ({})": "Đang tải lên {} clip ({})",
+  "Off (Free!)": "Tắt (Miễn phí!)",
+  "Arabic": "Tiếng Ả Rập"
  },
- "version": 75
+ "version": 77
 }

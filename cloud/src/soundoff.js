@@ -1,10 +1,16 @@
 // "Sound off" for one clip link, after a copyright claim about its music: everybody who opens the link gets the picture without any sound.
 // The stored file stays as it is and "sound on" brings it back at once. Only the bytes of the picture go out, everything else in the
 // file becomes zeros of the same length, so jumping in the video works and a file that can't be read plays nothing instead of its sound.
+// "Music off" sends a second sound track along, the same mix without music and browser. Echo puts it into its copies when there is music in
+// a clip (src-tauri/src/recorder/nomusic.rs); a file without that track gives out the picture alone.
 
-/// shares.quiet: 1 = no sound. The table remembers the clip too, or a new link for it would have its sound again
+/// shares.quiet: 1 = no sound, 2 = no music. The table remembers the clip too, or a new link for it would have its sound again
 export const QUIET_COLUMNS = [["quiet", "INTEGER NOT NULL DEFAULT 0"]];
 export const QUIET_TABLE = "CREATE TABLE IF NOT EXISTS quiet_clips (user_id TEXT NOT NULL, key TEXT NOT NULL, hash TEXT, at INTEGER NOT NULL, PRIMARY KEY (user_id, key))";
+/// how = what shares.quiet gets for a new link of that clip
+export const QUIET_HOW = [["how", "INTEGER NOT NULL DEFAULT 1"]];
+/// the second track's name in the file, as Echo writes it
+const NO_MUSIC = "Without music";
 
 const INDEX_MAX = 48e6;   // the index of a clip of some hours; more doesn't fit in the server's memory
 const type = (d, at) => String.fromCharCode(d.getUint8(at), d.getUint8(at + 1), d.getUint8(at + 2), d.getUint8(at + 3));
@@ -20,6 +26,14 @@ function boxes(d, from, to) {
     at += size;
   }
   return out;
+}
+
+const FREE = [..."free"].map((c) => c.charCodeAt(0));
+/// a track's name in its hdlr box: letters up to a zero
+function named(d, hdlr) {
+  let s = "";
+  for (let i = hdlr.body + 24; i < hdlr.end && d.getUint8(i); i++) s += String.fromCharCode(d.getUint8(i));
+  return s;
 }
 
 /// where a track's samples lie in the file, put together where they touch: [[from, to], ...]
@@ -39,12 +53,12 @@ function samples(d, stbl) {
   return out;
 }
 
-/// What of a file may go out: { keep: [[from, to]] in order, free: [places where "trak" becomes "free"] }, or null for a file that isn't
-/// an MP4 with its index in one piece. read(from, length) -> the bytes there
-export async function pictureOnly(read, size) {
+/// What of a file may go out: { keep: [[from, to]] in order, put: [[place, bytes]] that are written over it, music: the track without music
+/// goes along }, or null for a file that isn't an MP4 with its index in one piece. read(from, length) -> the bytes there
+export async function pictureOnly(read, size, music = false) {
   try {
-    const keep = [], free = [];
-    let picture = [], index = false;
+    const keep = [], put = [];
+    let picture = [], index = false, clean = null;
     for (let at = 0, n = 0; at + 8 <= size; n++) {
       if (n > 40) return null;
       const h = new DataView((await read(at, Math.min(16, size - at))).buffer), t = type(h, 4), long = h.getUint32(0) === 1;
@@ -59,19 +73,25 @@ export async function pictureOnly(read, size) {
         for (const b of inside) {
           if (b.t !== "trak") { keep.push([at + b.at, at + (b.t === "mvhd" ? b.end : b.body)]); continue; }
           const mdia = boxes(d, b.body, b.end).find((x) => x.t === "mdia"), parts = mdia ? boxes(d, mdia.body, mdia.end) : [];
-          const hdlr = parts.find((x) => x.t === "hdlr"), minf = parts.find((x) => x.t === "minf");
-          if (hdlr && minf && type(d, hdlr.body + 8) === "vide") {
-            picture = picture.concat(samples(d, boxes(d, minf.body, minf.end).find((x) => x.t === "stbl")));
+          const hdlr = parts.find((x) => x.t === "hdlr"), minf = parts.find((x) => x.t === "minf"), kind = hdlr && minf && type(d, hdlr.body + 8);
+          const theirs = () => samples(d, boxes(d, minf.body, minf.end).find((x) => x.t === "stbl"));
+          const tkhd = boxes(d, b.body, b.end).find((x) => x.t === "tkhd");
+          if (kind === "vide") {
+            picture = picture.concat(theirs());
             keep.push([at + b.at, at + b.end]);
-          } else { keep.push([at + b.at, at + b.body]); free.push(at + b.at + 4); }
+          } else if (music && !clean && kind === "soun" && tkhd && named(d, hdlr) === NO_MUSIC) {
+            clean = theirs();
+            keep.push([at + b.at, at + b.end]);
+            put.push([at + tkhd.body + 3, [d.getUint8(tkhd.body + 3) | 1]]);   // Echo marked it as not to be played
+          } else { keep.push([at + b.at, at + b.body]); put.push([at + b.at + 4, FREE]); }
         }
       } else keep.push([at, at + (t === "ftyp" ? len : head)]);
       at += len;
     }
     if (!index || !picture.length) return null;
-    const all = keep.concat(picture).sort((a, b) => a[0] - b[0]), out = [];
+    const all = keep.concat(picture, clean || []).sort((a, b) => a[0] - b[0]), out = [];
     for (const [a, b] of all) { const l = out[out.length - 1]; if (l && a <= l[1]) l[1] = Math.max(l[1], b); else out.push([a, b]); }
-    return { keep: out, free };
+    return { keep: out, put, music: !!(clean && clean.length) };
   } catch { return null; }
 }
 
@@ -81,32 +101,33 @@ export function blank(plan, at, bytes) {
   let lo = 0, hi = k.length;
   while (lo < hi) { const m = (lo + hi) >> 1; if (k[m][1] <= at) lo = m + 1; else hi = m; }
   for (; lo < k.length && k[lo][0] < end; lo++) { const a = Math.max(k[lo][0], at), b = Math.min(k[lo][1], end); out.set(bytes.subarray(a - at, b - at), a - at); }
-  for (const f of plan.free) for (let i = 0; i < 4; i++) if (f + i >= at && f + i < end) out[f + i - at] = "free".charCodeAt(i);
+  for (const [f, b] of plan.put) for (let i = 0; i < b.length; i++) if (f + i >= at && f + i < end) out[f + i - at] = b[i];
   return out;
 }
 
 // the last few files somebody watched: a player asks for a clip in many pieces
 const plans = new Map();
-async function planOf(env, key, o) {
-  const k = `${key} ${o.etag}`;
+async function planOf(env, key, o, music) {
+  const k = `${key} ${o.etag} ${music ? 2 : 1}`;
   if (!plans.has(k)) {
     if (plans.size > 3) plans.delete(plans.keys().next().value);
-    plans.set(k, pictureOnly(async (offset, length) => new Uint8Array(await (await env.BUCKET.get(key, { range: { offset, length } })).arrayBuffer()), o.size));
+    plans.set(k, pictureOnly(async (offset, length) => new Uint8Array(await (await env.BUCKET.get(key, { range: { offset, length } })).arrayBuffer()), o.size, music));
   }
   const p = plans.get(k);
   p.catch(() => {}).then((x) => { if (!x) plans.delete(k); });
   return p;
 }
 
-/// can this stored file go out without its sound?
-export async function canQuiet(env, key) {
-  const o = await env.BUCKET.head(key);
-  return !!o && !!(await planOf(env, key, o));
+/// can this stored file go out without its sound? music = without its music, the rest still there
+export async function canQuiet(env, key, music = false) {
+  const o = await env.BUCKET.head(key), p = o && (await planOf(env, key, o, music));
+  return !!p && (!music || p.music);
 }
 
-/// o.body (len bytes of the file `key` from `off` on) without the sound, or null when that can't be done
-export async function quietBody(env, key, o, off, len) {
-  const plan = await planOf(env, key, o);
+/// o.body (len bytes of the file `key` from `off` on) as shares.quiet says, or null when that can't be done. A file that has no track without
+/// music (a clip's smaller copy for Discord) goes out without any sound
+export async function quietBody(env, key, o, off, len, how = 1) {
+  const plan = await planOf(env, key, o, how === 2);
   if (!plan) return null;
   let at = off;
   const out = o.body.pipeThrough(new TransformStream({ transform(c, ctl) { ctl.enqueue(blank(plan, at, c)); at += c.length; } }));
@@ -114,42 +135,47 @@ export async function quietBody(env, key, o, off, len) {
   return globalThis.FixedLengthStream ? out.pipeThrough(new FixedLengthStream(len)) : out;
 }
 /// its own mark: a browser that has a piece with sound may not put the two together
-export const quietTag = (etag) => etag.replace(/"$/, '-q"');
+export const quietTag = (etag, how = 1) => etag.replace(/"$/, how === 2 ? '-m"' : '-q"');
 
-/// a new link of a clip whose sound was turned off before (the same file under another name counts too) has none either
+/// a new link of a clip whose sound or music was turned off before (the same file under another name counts too) starts the same way
 export async function stillQuiet(env, userId, key, id) {
-  await env.DB.prepare(`UPDATE shares SET quiet = 1 WHERE id = ?1 AND EXISTS (SELECT 1 FROM quiet_clips q WHERE q.user_id = ?2
-    AND (q.key = ?3 OR q.hash = (SELECT o.hash FROM objects o WHERE o.key = ?3)))`).bind(id, userId, key).run();
+  const same = `FROM quiet_clips q WHERE q.user_id = ?2 AND (q.key = ?3 OR q.hash = (SELECT o.hash FROM objects o WHERE o.key = ?3))`;
+  await env.DB.prepare(`UPDATE shares SET quiet = (SELECT MIN(q.how) ${same}) WHERE id = ?1 AND EXISTS (SELECT 1 ${same})`).bind(id, userId, key).run();
 }
 
-const mailOf = (on, s, why) => {
-  const clip = `"${s.title || s.id}" (https://echoclip.link/s/${s.id})`;
-  return on ? ["The sound of a clip link of yours was turned off", `Echo's moderators turned off the sound of your shared clip ${clip}. The link still works, without sound.\n\nWhy: ${why}\n\nThe clip on your PC and in your Echo Cloud still has its sound. If you think this is wrong, answer this mail and somebody else looks at it again.`]
-    : ["The sound of your clip link is back", `Your shared clip ${clip} has its sound again.`];
+const mailOf = (how, was, s, why) => {
+  const clip = `"${s.title || s.id}" (https://echoclip.link/s/${s.id})`, what = (how || was) === 2 ? "music" : "sound";
+  if (!how) return [`The ${what} of your clip link is back`, `Your shared clip ${clip} has its ${what} again.`];
+  const left = how === 2 ? "The game, voices and your microphone can still be heard. Sound from your browser is off too." : "The link still works, without sound.";
+  return [`The ${what} of a clip link of yours was turned off`, `Echo's moderators turned off the ${what} of your shared clip ${clip}. ${left}\n\nWhy: ${why}\n\nThe clip on your PC is untouched.`];
 };
 
-/// POST /mod/quiet and /mod/loud (mod.js). key = the file the link plays now. -> { error, status } or { ok: true }
-export async function setQuiet(d, env, who, on, id, why) {
-  const bad = (error, status = 400) => ({ error, status });
-  const s = await env.DB.prepare("SELECT id, user_id, key, title, kind FROM shares WHERE id = ?").bind(id).first();
+/// POST /mod/quiet (music: true = only the music) and /mod/loud (mod.js). boss = an admin: only they bring anything back.
+/// key = the file the link plays now. -> { error, status } or { ok: true }
+export async function setQuiet(d, env, who, boss, on, b, why) {
+  const bad = (error, status = 400) => ({ error, status }), id = d.shareIdOf(b.id), how = !on ? 0 : b.music === true ? 2 : 1;
+  const s = await env.DB.prepare("SELECT id, user_id, key, title, kind, quiet FROM shares WHERE id = ?").bind(id).first();
   if (!s) return bad("No share link with that id", 404);
   if (s.kind === "image") return bad("A picture has no sound");
   if (on && !why) return bad("Say why - the person reads it");
+  // from "no sound" to "no music" brings the voices back, that's one of the ways back too
+  if (!boss && (!on || (how === 2 && s.quiet === 1))) return bad("Only an admin can bring the sound back", 403);
   if (on) {
-    const sw = await env.DB.prepare("SELECT tmp, done FROM swaps WHERE key = ?").bind(s.key).first();
+    const sw = await env.DB.prepare("SELECT tmp, done FROM swaps WHERE key = ?").bind(s.key).first(), can = (k) => canQuiet(env, k, how === 2);
     // while the smaller copy is made the link plays the hidden original
-    if (!((sw && !sw.done && sw.tmp && (await canQuiet(env, sw.tmp))) || (await canQuiet(env, s.key)))) return bad("The sound of this file can't be turned off. Hide the link instead");
+    if (!((sw && !sw.done && sw.tmp && (await can(sw.tmp))) || (await can(s.key))))
+      return bad(how === 2 ? "This clip has no version without music. Turn off its sound instead" : "The sound of this file can't be turned off. Hide the link instead");
   }
   const own = await env.DB.prepare("SELECT hash FROM objects WHERE key = ?").bind(s.key).first(), hash = (own && own.hash) || null;
   await env.DB.batch(on ? [
-    env.DB.prepare("UPDATE shares SET quiet = 1 WHERE id = ?").bind(id),
-    env.DB.prepare("INSERT OR REPLACE INTO quiet_clips (user_id, key, hash, at) VALUES (?, ?, ?, ?)").bind(s.user_id, s.key, hash, Math.floor(Date.now() / 1000)),
+    env.DB.prepare("UPDATE shares SET quiet = ? WHERE id = ?").bind(how, id),
+    env.DB.prepare("INSERT OR REPLACE INTO quiet_clips (user_id, key, hash, at, how) VALUES (?, ?, ?, ?, ?)").bind(s.user_id, s.key, hash, Math.floor(Date.now() / 1000), how),
   ] : [
     env.DB.prepare("UPDATE shares SET quiet = 0 WHERE id = ?").bind(id),
     env.DB.prepare("DELETE FROM quiet_clips WHERE user_id = ?1 AND (key = ?2 OR hash = ?3)").bind(s.user_id, s.key, hash),
   ]);
   if (on) await d.closeReports(env, "s", id, who, "done");
-  await d.modLog(env, who, on ? "turned off the sound of share link" : "turned the sound back on", "/s/" + id, why, s.user_id);
-  await d.mailUser(env, s.user_id, ...mailOf(on, s, why));
+  await d.modLog(env, who, on ? `turned off the ${how === 2 ? "music" : "sound"} of share link` : `turned the ${s.quiet === 2 ? "music" : "sound"} back on`, "/s/" + id, why, s.user_id);
+  await d.mailUser(env, s.user_id, ...mailOf(how, s.quiet, s, why));
   return { ok: true };
 }

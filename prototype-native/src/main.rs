@@ -20,6 +20,7 @@ mod pcinfo; // 3 Dec 2026: the "this PC" part of a sent log
 mod icons;
 mod mousekeys; // 10 Dec 2026: mouse buttons as hotkeys (Settings side)
 mod i18n; // 29 Nov 2026: app languages (Tr.t in the .slint files, tr() in Rust)
+mod i18n_ar;
 mod import;
 mod importmedal;
 mod importplaces;
@@ -96,6 +97,7 @@ mod cleanup; // what can go in Echo Cloud's Manage space, and which clip an edit
 mod lib_pick;
 mod lib_sound;
 mod lib_net;
+mod netget;
 mod lib_set;
 mod cloud;
 mod community;
@@ -202,7 +204,7 @@ mod deaths; // 21 Dec 2026: where you died (CS2, Dota 2), red marks next to the 
 mod keys; // keys on clips: noting (echo-core keytrail), saving, what's down at a moment
 mod goodbye; // the uninstaller asks why
 mod rowfit; // how many clips fit in a row
-mod pl_tracks; mod mixfind; // Trim > Audio: the clip's sounds one by one
+mod pl_tracks; // Trim > Audio: the clip's sounds one by one
 mod crashback; // Echo starts again by itself after a crash
 mod crashmark; // 7 Dec 2026: a crash is counted in the next update check; server off-switches
 mod saveprog; // 7 Dec 2026: the long recording's "Saving recording…" card with its progress

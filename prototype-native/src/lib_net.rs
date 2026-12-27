@@ -9,7 +9,7 @@ use std::time::Duration;
 pub const EC_API_DEFAULT: &str = "https://echoclip.link";
 pub const UA: &str = "Echo";
 
-fn client(timeout: Option<Duration>) -> Result<reqwest::blocking::Client, String> {
+pub fn client(timeout: Option<Duration>) -> Result<reqwest::blocking::Client, String> {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
@@ -21,7 +21,7 @@ fn client(timeout: Option<Duration>) -> Result<reqwest::blocking::Client, String
         .map_err(|e| format!("network setup failed: {e}"))
 }
 
-fn describe(e: reqwest::Error) -> String {
+pub fn describe(e: reqwest::Error) -> String {
     use std::error::Error;
     let mut s = e.to_string();
     let mut src = e.source();
@@ -94,30 +94,19 @@ fn slow(took: Duration, came: bool) {
     }
 }
 
-/// Download to a file (3 tries; a stalled one gives up after 60 s without data)
+/// Download to a file; one that stops goes on where it broke off (netget.rs)
 pub fn download(url: &str, to: &Path) -> Result<(), String> {
-    let c = client(Some(Duration::from_secs(60)))?;
-    let mut last = String::new();
-    for attempt in 0..3 {
-        if attempt > 0 {
-            std::thread::sleep(Duration::from_secs(2));
-        }
-        let r = (|| -> Result<(), String> {
-            let mut resp = c.get(url).send().map_err(describe)?;
-            if !resp.status().is_success() {
-                return Err(format!("{url} answered {}", resp.status().as_u16()));
-            }
-            let mut f = std::fs::File::create(to).map_err(|e| e.to_string())?;
-            std::io::copy(&mut resp, &mut f).map_err(|e| format!("download of {url} broke off: {e}"))?;
-            Ok(())
-        })();
-        match r {
-            Ok(()) => return Ok(()),
-            Err(e) if e.contains(" answered 4") => return Err(e),
-            Err(e) => last = e,
-        }
+    download_with(url, to, &mut |_, _| {})
+}
+
+/// `on(so far, all of it)` with every piece (netget.rs). A line in the log when it was big or broke off: how long it took says whether it was the way there.
+pub fn download_with(url: &str, to: &Path, on: &mut dyn FnMut(u64, u64)) -> Result<(), String> {
+    let since = std::time::Instant::now();
+    let (bytes, broke) = crate::netget::to_file(&client(Some(crate::netget::QUIET))?, url, to, Duration::from_secs(2), on)?;
+    if bytes > 50 << 20 || broke > 0 {
+        log_line(&format!("download: {}", crate::netget::took(bytes, since, broke)));
     }
-    Err(last)
+    Ok(())
 }
 
 /// The Echo Cloud server: ECHO_CLOUD_API, else settings "ec_api", else echoclip.link

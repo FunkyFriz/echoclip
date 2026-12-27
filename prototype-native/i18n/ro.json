@@ -1,5 +1,5 @@
 {
- "version": 30,
+ "version": 32,
  "texts": {
   "not enough space on the clips drive": "nu este destul spațiu pe unitatea cu clipuri",
   "Favourites from Medal weren't marked, because Echo uploads your favourites by itself.": "Favoritele din Medal nu au fost marcate, pentru că Echo îți încarcă singur favoritele.",
@@ -908,7 +908,6 @@
   "Echo": "Echo",
   "Echo (administrator)": "Echo (administrator)",
   "Echo ({})": "Echo ({})",
-  "Echo - instant replays and clips": "Echo - reluări instant și clipuri",
   "Echo - update {} ready": "Echo - actualizarea {} e gata",
   "Echo Clip It": "Echo Clip It",
   "Echo Clip It test": "Test Echo Clip It",
@@ -4296,6 +4295,8 @@
   "Uploading 1 clip ({})": "Se încarcă 1 clip ({})",
   "Uploading {} clips ({})": "Clipuri care se încarcă: {} ({})",
   "Upload to the cloud": "Încarcă în cloud",
-  "Set up the cloud first (Settings → Cloud)": "Configurează mai întâi cloudul (Setări → Cloud)"
+  "Set up the cloud first (Settings → Cloud)": "Configurează mai întâi cloudul (Setări → Cloud)",
+  "Off (Free!)": "Oprit (Gratis!)",
+  "Arabic": "Arabă"
  }
 }

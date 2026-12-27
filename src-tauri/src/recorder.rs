@@ -175,6 +175,8 @@ mod askagain; // a broken capture asks for a new start, the second one within a 
 pub mod reopen; // a changed sound device: only that source is opened again, the buffer stays
 #[path = "recorder/micone.rs"] pub mod micone; // a microphone with one channel is cleaned once
 #[path = "recorder/gamelook.rs"] mod gamelook; // Linux: the running game, one look for both loops
+#[path = "recorder/mixfind.rs"] pub mod mixfind; // what a clip's mix is made of
+#[path = "recorder/nomusic.rs"] pub mod nomusic; // Echo Cloud copies: a second track without music
 #[path = "recorder/gamenow.rs"] pub mod gamenow; // is a game running: long jobs go behind it
 #[path = "recorder/callkeep.rs"]
 pub mod callkeep; // is a voice app still in a call, also muted
@@ -950,7 +952,7 @@ impl Recorder {
     /// The watermark APNG for a style ("link" = "echoclip.link" under the name / "echo"), written next to the settings once; None for "off".
     /// The old "By Kimbo" style was dropped on 30 Nov 2026: a saved "kimbo" gets the echoclip.link one.
     fn watermark_file(style: &str) -> Option<PathBuf> {
-        // animated (APNG, 1 s): the logo animates in, then the last frame stays for the rest of the video
+        // animated (APNG): nothing for 0.75 s, the logo animates in for 1.6 s, then the last frame stays for the rest of the video
         const ECHO: &[u8] = include_bytes!("watermark_echo.apng");
         const LINK: &[u8] = include_bytes!("watermark_link.apng");
         let (png, file) = match style {
@@ -972,7 +974,7 @@ impl Recorder {
         let p = Self::watermark_file(self.settings().watermark_style.as_str())?;
         let wh = wmark::height(h, self.settings().watermark_size, 20);
         let m = ((h as f64 * 0.025).round() as u32).max(6);
-        Some(format!("movie='{}':f=apng,format=rgba,scale=-1:{wh}[wmk{outl}];[{inl}][wmk{outl}]overlay=W-w-{m}:H-h-{m}:format=yuv420,{TV_YUV}[{outl}]", ff_path(&p)))
+        Some(wmark::graph(&p, inl, outl, wh, m))
     }
 
     /// Half-written files left by a crash or a closed app (imports, saves, shrinks, trims) older than an hour.

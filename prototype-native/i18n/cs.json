@@ -989,7 +989,6 @@
   "Echo": "Echo",
   "Echo (administrator)": "Echo (správce)",
   "Echo ({})": "Echo ({})",
-  "Echo - instant replays and clips": "Echo - okamžité záznamy a klipy",
   "Echo - update {} ready": "Echo - aktualizace {} připravena",
   "Echo Clip It": "Echo Clip It",
   "Echo Clip It test": "Test Echo Clip It",
@@ -4628,7 +4627,9 @@
   "Uploading 1 clip ({})": "Nahrává se 1 klip ({})",
   "Uploading {} clips ({})": "Počet nahrávaných klipů: {} ({})",
   "Upload to the cloud": "Nahrát do cloudu",
-  "Set up the cloud first (Settings → Cloud)": "Nejdřív nastav cloud (Nastavení → Cloud)"
+  "Set up the cloud first (Settings → Cloud)": "Nejdřív nastav cloud (Nastavení → Cloud)",
+  "Off (Free!)": "Vypnuto (Zdarma!)",
+  "Arabic": "Arabština"
  },
- "version": 44
+ "version": 46
 }

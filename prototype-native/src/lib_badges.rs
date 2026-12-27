@@ -29,7 +29,7 @@ fn picture(b: &Value) -> Option<String> {
 fn line(b: &Value, premium_since: i64, created: i64) -> String {
     crate::badge_when::sent(&b["when"]).unwrap_or_else(|| {
         crate::badge_when::when(b["id"].as_str().unwrap_or(""), b["at"].as_i64().unwrap_or(0), premium_since, created)
-            .map(|(text, at, day)| crate::i18n::tr(text).replace("{}", &crate::badge_when::date(at, day)))
+            .map(|(text, at, day)| crate::i18n::tr_with(text, &crate::badge_when::date(at, day)))
             .unwrap_or_default()
     })
 }

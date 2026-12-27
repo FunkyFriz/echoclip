@@ -140,6 +140,7 @@ fn english_name(code: &str) -> &'static str {
         "cs" => "Czech",
         "hu" => "Hungarian",
         "ro" => "Romanian",
+        "ar" => "Arabic",
         _ => "",
     }
 }
@@ -1274,13 +1275,16 @@ fn verify(file: &std::path::Path, sig_b64: &str) -> Result<(), String> {
 
 /// Download the update and check its signature; on Linux the new AppImage is in place afterwards. (a worker)
 pub fn fetch(u: &Update) -> Result<PathBuf, String> {
+    fetch_with(u, &mut |_, _| {})
+}
+fn fetch_with(u: &Update, on: &mut dyn FnMut(u64, u64)) -> Result<PathBuf, String> {
     let name = u.url.rsplit('/').next().unwrap_or("echo-update").split('?').next().unwrap_or("echo-update").to_string();
     let f = std::env::temp_dir().join(format!("echo-update-{}-{name}", u.version));
     // loaded before (a try that waited, or that went wrong): the signature says it's whole and this version
     if cfg!(windows) && f.is_file() && verify(&f, &u.signature).is_ok() {
         return Ok(f);
     }
-    crate::lib_net::download(&u.url, &f)?;
+    crate::lib_net::download_with(&u.url, &f, on)?;
     if let Err(e) = verify(&f, &u.signature) {
         let _ = std::fs::remove_file(&f);
         crate::lib_net::log_line(&format!("update: signature check failed: {e}"));
@@ -1437,7 +1441,7 @@ fn install_now(a: &AppWindow) {
     crate::prog_set(id, None, None, Some(-1.0));
     let (w, version) = (a.as_weak(), u.version.clone());
     crate::lib_net::bg(
-        move || fetch(&u),
+        move || fetch_with(&u, &mut crate::notes::follow(id)),
         move |r| {
             let Some(a) = w.upgrade() else { return };
             crate::prog_done(id, 400);

@@ -1,4 +1,4 @@
-//! Which sounds of a clip are in its mix, the track that plays (25 Dec 2026, for Trim > Audio). Recorded with "Only the apps below", the mix
+//! Which sounds of a clip are in its mix, the track that plays (25 Dec 2026, for Trim > Audio and nomusic.rs). Recorded with "Only the apps below", the mix
 //! leaves some programs out, and a new mix must not bring them in. The recorder adds the very samples that are on the tracks, so the mix can
 //! be taken apart: how much of each track is in it (least squares over the whole clip, at 4 kHz, which is enough and quick).
 //! What doesn't add up (a video from the editor with music or other clips, whose sound is only in the mix) can't be made anew from the
@@ -38,6 +38,25 @@ impl Made {
     }
 }
 
+/// The mix of a clip with Echo's seven tracks once more, without the sound of `drop`: (track, how loud). None = there is nothing of it in the
+/// mix, nothing else either, or it isn't known what the mix is made of. A program that has no track of its own is only on the desktop's and stays out
+pub fn without(ff: &Path, clip: &Path, drop: &[u32]) -> Option<Vec<(u32, f64)>> {
+    parts_without(&products(ff, clip, 7)?, drop)
+}
+fn parts_without(g: &[Vec<f64>], drop: &[u32]) -> Option<Vec<(u32, f64)>> {
+    let made = from(g);
+    let loud = (2..g.len()).filter(|&t| g[t][t] > g[0][0] * 1e-5).map(|t| t as u32);
+    let (gone, rest): (Vec<u32>, Vec<u32>) = loud.filter(|t| !made.out.contains(t)).partition(|t| drop.contains(t));
+    (!made.unsure && !gone.is_empty() && !rest.is_empty()).then(|| rest.into_iter().map(|t| (t, made.of(t))).collect())
+}
+
+/// ffmpeg for a job that takes long: behind a game that runs
+fn long_cmd(ff: &Path) -> std::process::Command {
+    let mut c = super::hidden(&ff.to_string_lossy());
+    super::gamenow::behind(&mut c);
+    c
+}
+
 /// Only clips with program tracks have a mix that differs from them.
 pub fn made(ff: &Path, clip: &Path, tracks: u32) -> Made {
     if tracks < 6 {
@@ -50,7 +69,7 @@ pub fn made(ff: &Path, clip: &Path, tracks: u32) -> Made {
 fn products(ff: &Path, clip: &Path, n: usize) -> Option<Vec<Vec<f64>>> {
     let each: String = (0..n).map(|t| format!("[0:a:{t}]aresample=4000,aformat=sample_fmts=s16:channel_layouts=mono[m{t}];")).collect();
     let ins: String = (0..n).map(|t| format!("[m{t}]")).collect();
-    let mut run = crate::edrender::long_cmd(ff).args(["-v", "error", "-nostdin", "-i"]).arg(clip)
+    let mut run = long_cmd(ff).args(["-v", "error", "-nostdin", "-i"]).arg(clip)
         .args(["-filter_complex", &format!("{each}{ins}amerge=inputs={n}[o]"), "-map", "[o]", "-f", "s16le", "-"])
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
     let mut out = std::io::BufReader::with_capacity(1 << 16, run.stdout.take()?);
@@ -148,6 +167,25 @@ fn shares(g: &[Vec<f64>], of: usize, cols: &[usize]) -> Option<(Vec<f64>, f64)> 
     let s: Vec<f64> = (0..n).map(|i| a[i][n] / a[i][i]).collect();
     let left = g[of][of] - cols.iter().zip(&s).map(|(&t, x)| g[t][of] * x).sum::<f64>();
     Some((s, left.max(0.0)))
+}
+
+/// The limiter gives everything 5 ms late, 239 samples at 48 kHz: next to the untouched tracks the mix wouldn't add up any more, and
+/// nothing here could tell what is in it. (Its own `latency` option isn't in every ffmpeg. The player plays without this.)
+pub const IN_TIME: &str = "aresample=48000,atrim=start_sample=239,asetpts=PTS-239/SR/TB";
+pub fn limited(parts: &[(u32, f64)]) -> bool {
+    parts.iter().any(|p| p.1 > 1.001)
+}
+
+/// a filter that adds the parts up; louder than recorded gets a limiter, so nothing crackles
+pub fn sum(parts: &[(u32, f64)], input: impl Fn(u32) -> String, name: &str) -> String {
+    let Some(first) = parts.first() else { return format!("{}volume=0[{name}]", input(0)) };
+    let end = if limited(parts) { ",alimiter=limit=0.97:level=0" } else { "" };
+    if parts.len() == 1 {
+        return format!("{}volume={:.3}{end}[{name}]", input(first.0), first.1);
+    }
+    let each: Vec<String> = parts.iter().map(|(t, v)| format!("{}volume={v:.3}[{name}p{t}]", input(*t))).collect();
+    let ins: String = parts.iter().map(|(t, _)| format!("[{name}p{t}]")).collect();
+    format!("{};{ins}amix=inputs={}:normalize=0:duration=longest{end}[{name}]", each.join(";"), parts.len())
 }
 
 #[cfg(test)]
@@ -262,5 +300,22 @@ mod tests {
         let desk = plus(&[(&loud, 1.0), (voice, 1.0)]);
         let m = from(&g(&[plus(&[(&desk, 1.0), (mic, 1.0)]), desk.clone(), mic.clone(), loud, beside, still.clone(), still]));
         assert_eq!(m, Made::default());
+    }
+    #[test]
+    fn the_mix_without_music_has_everything_else_that_was_in_it() {
+        let n: Vec<Vec<f64>> = (1..=6).map(|s| noise(s, 8000)).collect();
+        let (mic, game, voice, web, music) = (&n[0], &n[1], &n[2], &n[3], &n[4]);
+        let still = vec![0.0; 8000];
+        let desk = plus(&[(game, 1.0), (voice, 1.0), (web, 1.0), (music, 1.0)]);
+        let clip = |mix: Vec<f64>| g(&[mix, desk.clone(), mic.clone(), game.clone(), voice.clone(), web.clone(), music.clone()]);
+        let left = |g: Vec<Vec<f64>>| parts_without(&g, &[5, 6]).map(|v| v.iter().map(|p| p.0).collect::<Vec<_>>());
+        assert_eq!(left(clip(plus(&[(&desk, 1.0), (mic, 1.0)]))), Some(vec![2, 3, 4]));
+        assert_eq!(left(clip(desk.clone())), Some(vec![3, 4]), "a microphone that isn't in the mix stays out");
+        // "Only the apps below" without the two: they were never in it
+        assert_eq!(left(clip(plus(&[(game, 1.0), (voice, 1.0), (mic, 1.0)]))), None);
+        // no such sound, only such sound, and a mix nobody can explain
+        assert_eq!(left(g(&[plus(&[(game, 1.0), (mic, 1.0)]), game.clone(), mic.clone(), game.clone(), still.clone(), still.clone(), still.clone()])), None);
+        assert_eq!(left(g(&[music.clone(), music.clone(), still.clone(), still.clone(), still.clone(), still, music.clone()])), None);
+        assert_eq!(left(clip(plus(&[(&n[5], 1.0), (game, 1.0)]))), None);
     }
 }

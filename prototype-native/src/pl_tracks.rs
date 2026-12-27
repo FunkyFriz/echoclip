@@ -2,7 +2,7 @@
 //! opening the editor (25 Dec 2026). The list itself is in pl_cuts.rs (`sound`). mpv plays the change at once (`lavfi-complex`, like the editor's preview); Save copy and Replace take it
 //! along: the picture is copied and only the changed tracks are made anew. A muted voice is silent on its own track as well, not only in
 //! the mix. Nothing changed = the clip's own mix, untouched.
-use crate::mixfind::Made;
+use echo_core::recorder::mixfind::{limited, sum, Made, IN_TIME};
 use std::path::Path;
 
 /// one sound of the clip, in the order of the list
@@ -126,25 +126,6 @@ impl Mix {
         }
         [vec!["-filter_complex".to_string(), graph.join(";")], maps].concat()
     }
-}
-
-/// The limiter gives everything 5 ms late, 239 samples at 48 kHz: next to the untouched tracks the mix wouldn't add up any more, and
-/// mixfind.rs couldn't tell what is in it. (Its own `latency` option isn't in every ffmpeg. The player plays without this.)
-const IN_TIME: &str = "aresample=48000,atrim=start_sample=239,asetpts=PTS-239/SR/TB";
-fn limited(parts: &[(u32, f64)]) -> bool {
-    parts.iter().any(|p| p.1 > 1.001)
-}
-
-/// a filter that adds the parts up; louder than recorded gets a limiter, so nothing crackles
-fn sum(parts: &[(u32, f64)], input: impl Fn(u32) -> String, name: &str) -> String {
-    let Some(first) = parts.first() else { return format!("{}volume=0[{name}]", input(0)) };
-    let end = if limited(parts) { ",alimiter=limit=0.97:level=0" } else { "" };
-    if parts.len() == 1 {
-        return format!("{}volume={:.3}{end}[{name}]", input(first.0), first.1);
-    }
-    let each: Vec<String> = parts.iter().map(|(t, v)| format!("{}volume={v:.3}[{name}p{t}]", input(*t))).collect();
-    let ins: String = parts.iter().map(|(t, _)| format!("[{name}p{t}]")).collect();
-    format!("{};{ins}amix=inputs={}:normalize=0:duration=longest{end}[{name}]", each.join(";"), parts.len())
 }
 
 /// `src` with the new sound into `out`
@@ -324,7 +305,7 @@ mod tests {
             return;
         }
         let s = crate::ed_sound::of(ff, &clip, 7, &dir.join("x.json"));
-        let missing = |c: &Path| crate::mixfind::made(ff, c, 7);
+        let missing = |c: &Path| echo_core::recorder::mixfind::made(ff, c, 7);
         let mut mix = Mix::of(7, &s.levels, &s.apps, missing(&clip));
         assert_eq!(mix.rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["Game", "Discord", "Browser", "Music", "Mic"], "{s:?}");
         assert_eq!(missing(&clip), Made::default(), "all of them are in the mix");
