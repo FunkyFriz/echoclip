@@ -194,7 +194,7 @@ impl Store {
                     rows.push(R { key: "invites".into(), ..row });
                 }
                 if crate::cloud_live::can_be_invited() {
-                    rows.push(self.button("Did a friend invite you?", "Add their invite. You both get extra space once you really use Echo.", "Add the invite", "ecinvite"));
+                    rows.push(self.button("Did a friend invite you?", "Add their invite. If you keep using Echo, you both get extra space.", "Add the invite", "ecinvite"));
                 }
                 rows
             }

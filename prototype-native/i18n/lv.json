@@ -4703,7 +4703,18 @@
   "Shows the mouse pointer in clips, such as in menus and inventories. It isn't shown while the game hides it.": "Rāda klipos peles rādītāju, piemēram, izvēlnēs un inventāros. Tas nav redzams, kamēr spēle to slēpj.",
   "Echo is still working on this clip, one moment": "Echo vēl strādā ar šo klipu, mirklīti",
   "That clip isn't there any more": "Šī klipa vairs nav",
-  "far too big for one piece": "pārāk liels vienam gabalam"
+  "far too big for one piece": "pārāk liels vienam gabalam",
+  "If they keep using Echo, you both get 1 GB more in Echo Cloud.": "Ja viņš turpinās lietot Echo, jūs abi saņemsiet par 1 GB vairāk Echo Cloud.",
+  "If your friend keeps using Echo, you both get 1 GB more in Echo Cloud, up to 10 GB each": "Ja draugs turpinās lietot Echo, jūs abi saņemsiet par 1 GB vairāk Echo Cloud, līdz 10 GB katrs",
+  "Add their invite. If you keep using Echo, you both get extra space.": "Pievieno viņa ielūgumu. Ja turpināsi lietot Echo, jūs abi saņemsiet papildu vietu.",
+  "Editor": "Redaktors",
+  "CONTINUE EDITING": "TURPINĀT REDIĢĒŠANU",
+  "NEW EDIT": "JAUNA MONTĀŽA",
+  "They play in the order you click them.": "Tie tiek atskaņoti tādā secībā, kādā uz tiem noklikšķini.",
+  "Edit {} clips": "Rediģēt klipus: {}",
+  "Search to find older clips.": "Vecākus klipus atradīsi ar meklēšanu.",
+  "You and Settings": "Tu un iestatījumi",
+  "Your profile and signing in are on the left, all settings are behind the gear.": "Pa kreisi ir tavs profils un pierakstīšanās, visi iestatījumi ir aiz zobrata."
  },
  "version": 76
 }

@@ -720,6 +720,7 @@ fn together(a: &AppWindow, lib: &Rc<LibModel>) {
 /// edui.rs: the editor finished opening
 pub fn after_editor_open(a: &AppWindow) {
     crate::pl_actions::montage_after_open(a);
+    ed_home::opened(a);
     let rest = crate::ed_library::take_queue();
     if !rest.is_empty() {
         add_files(a, rest);
@@ -793,7 +794,7 @@ fn fill_clips(a: &AppWindow, lib: &LibModel) {
     // the card pictures, made small on a worker, eight rows at a time
     std::thread::spawn(move || {
         for chunk in missing.chunks(8) {
-            let done: Vec<_> = chunk.iter().filter_map(|(i, clip, jpg)| crate::ed_library::small_pic(jpg).map(|px| (*i, clip.clone(), px))).collect();
+            let done: Vec<_> = chunk.iter().filter_map(|(i, clip, jpg)| crate::ed_library::small_pic(jpg, 240).map(|px| (*i, clip.clone(), px))).collect();
             let gone = slint::invoke_from_event_loop(move || {
                 if CLIP_GEN.with(|x| x.get()) != gen {
                     return;
@@ -866,4 +867,268 @@ fn wire_clips(app: &AppWindow, lib: &Rc<LibModel>) {
             add_files(&a, vec![f]);
         }
     });
+}
+
+// ---------- the Editor page ----------
+
+/// The Editor page (ui/ed_home.slint): your edits to go on with, and clips to pick for a new one, in the order they should play.
+/// Only this part writes EdHome. The rules (which clips, the order) are in ed_library.rs, the editor itself opens like from
+/// the Library: the first clip, then the others through `ed_library::queue`.
+pub mod ed_home {
+    use crate::library::{Clip, LibModel};
+    use crate::{AppWindow, EdHome, EdLib};
+    use slint::{ComponentHandle, Model, ModelRc, VecModel};
+    use std::cell::{Cell, RefCell};
+    use std::collections::HashMap;
+    use std::path::{Path, PathBuf};
+    use std::rc::Rc;
+
+    /// how wide a card's picture is kept (a card is about 210 to 280 wide)
+    const PIC: u32 = 360;
+    /// clips on the page (their pictures take about 0.2 MB each); older ones come with the search
+    const SHOWN: usize = 60;
+    /// edits to go on with: one row, more never fit next to each other
+    const EDITS: usize = 12;
+
+    #[derive(Default)]
+    struct Page {
+        /// somebody can look at it: false on another page and while the window is hidden (nothing is loaded then)
+        on: bool,
+        edits: Vec<Rc<Clip>>,
+        rows: Vec<Rc<Clip>>,
+        /// the clips of the new edit in their order. They stay picked while you search for the next one, and until the editor is open
+        picks: Vec<PathBuf>,
+        pics: HashMap<PathBuf, slint::Image>,
+    }
+    thread_local! {
+        static PAGE: RefCell<Page> = RefCell::default();
+        /// a new list or a closed page: pictures still being made for the old one are dropped
+        static GEN: Cell<u64> = const { Cell::new(0) };
+    }
+
+    /// how long a clip is; None while nobody has measured it yet
+    fn secs(lib: &LibModel, c: &Clip) -> Option<f64> {
+        c.dur.or_else(|| lib.probed.borrow().get(&at(&c.path)?).copied()).filter(|d| *d > 0.0)
+    }
+
+    fn row(lib: &LibModel, c: &Clip, pics: &HashMap<PathBuf, slint::Image>) -> EdLib {
+        let pic = pics.get(&c.path).cloned();
+        EdLib {
+            name: c.shown.clone().into(),
+            game: crate::ed_library::game_line(&c.shown, &c.game).into(),
+            when: crate::library::ago(c.mtime).into(),
+            dur: secs(lib, c).map(crate::ed_library::dur_text).unwrap_or_default().into(),
+            has_pic: pic.is_some(),
+            pic: pic.unwrap_or_default(),
+        }
+    }
+
+    /// ECHO_PAGE=editor (pictures of a test copy)
+    pub fn at_start(a: &AppWindow) {
+        if std::env::var("ECHO_PAGE").is_ok_and(|p| p == "editor") {
+            open(a);
+        }
+    }
+
+    /// "Editor" at the top was clicked
+    pub fn open(a: &AppWindow) {
+        a.set_view("editor".into());
+        fill(a);
+        crate::focus::back(a);
+    }
+
+    /// the window came back from the tray
+    pub fn shown(a: &AppWindow) {
+        if a.get_view() == "editor" {
+            fill(a);
+        }
+    }
+
+    /// the clips changed
+    pub fn again(a: &AppWindow) {
+        if PAGE.with(|p| p.borrow().on) {
+            fill(a);
+        }
+    }
+
+    fn fill(a: &AppWindow) {
+        let Some(lib) = crate::LIB.with(|l| l.borrow().clone()) else { return };
+        let g = a.global::<EdHome>();
+        // a folder or tag that is gone meanwhile: all clips again
+        if !a.get_nav().iter().any(|n| n.id == g.get_list()) {
+            g.set_list("all".into());
+        }
+        let all = lib.all();
+        let here = lib.in_list(g.get_list().as_str());
+        let mut rows = crate::ed_library::rows_for(here.clone(), None, g.get_query().as_str());
+        g.set_more(rows.len() > SHOWN);
+        rows.truncate(SHOWN);
+        let edits: Vec<_> = crate::ed_library::rows_for(here, None, "").into_iter().filter(|c| c.edited && crate::edui::find_project(&c.path).is_some()).take(EDITS).collect();
+        PAGE.with(|p| {
+            let p = &mut *p.borrow_mut();
+            p.on = true;
+            p.picks.retain(|f| all.iter().any(|c| c.path == *f));
+            g.set_edits(ModelRc::new(VecModel::from(edits.iter().map(|c| row(&lib, c, &p.pics)).collect::<Vec<_>>())));
+            g.set_rows(ModelRc::new(VecModel::from(rows.iter().map(|c| row(&lib, c, &p.pics)).collect::<Vec<_>>())));
+            // pictures and lengths nobody made yet, asked from the last to the first: the worker takes the newest request first
+            for c in rows.iter().chain(&edits).rev().filter(|c| secs(&lib, c).is_none() || !c.thumb().is_file()) {
+                if let Some(i) = at(&c.path) {
+                    crate::lib_thumbs::missing(i, &c.path, &c.thumbs);
+                }
+            }
+            (p.edits, p.rows) = (edits, rows);
+        });
+        marks(a);
+        pictures(a);
+    }
+
+    /// the numbers on the cards, how many are picked and how long they are together
+    fn marks(a: &AppWindow) {
+        let Some(lib) = crate::LIB.with(|l| l.borrow().clone()) else { return };
+        let g = a.global::<EdHome>();
+        PAGE.with(|p| {
+            let p = p.borrow();
+            g.set_places(ModelRc::new(VecModel::from(p.rows.iter().map(|c| crate::ed_library::place_of(&p.picks, &c.path)).collect::<Vec<_>>())));
+            g.set_picked(p.picks.len() as i32);
+            let all: f64 = lib.all().iter().filter(|c| p.picks.contains(&c.path)).filter_map(|c| secs(&lib, c)).sum();
+            g.set_length(if all > 0.0 { crate::ed_library::dur_text(all).into() } else { Default::default() });
+        });
+    }
+
+    /// lib_thumbs.rs made a missing picture or measured a length: this clip's card follows
+    pub fn made(clip: &Path) {
+        let Some(a) = crate::UI.with(|u| u.borrow().as_ref().and_then(|w| w.upgrade())) else { return };
+        if PAGE.with(|p| p.borrow().edits.iter().chain(&p.borrow().rows).any(|c| c.path == clip)) {
+            cards(&a, clip);
+            marks(&a);
+            pictures(&a);
+        }
+    }
+
+    /// draws the cards of this clip anew
+    fn cards(a: &AppWindow, clip: &Path) {
+        let Some(lib) = crate::LIB.with(|l| l.borrow().clone()) else { return };
+        let g = a.global::<EdHome>();
+        PAGE.with(|p| {
+            let p = p.borrow();
+            for (clips, model) in [(&p.edits, g.get_edits()), (&p.rows, g.get_rows())] {
+                if let Some(i) = clips.iter().position(|c| c.path == clip) {
+                    model.set_row_data(i, row(&lib, &clips[i], &p.pics));
+                }
+            }
+        });
+    }
+
+    /// the pictures that aren't there yet, made small on a worker, eight at a time
+    fn pictures(a: &AppWindow) {
+        let gen = GEN.with(|x| {
+            x.set(x.get() + 1);
+            x.get()
+        });
+        let missing: Vec<(PathBuf, PathBuf)> = PAGE.with(|p| {
+            let p = p.borrow();
+            p.edits.iter().chain(&p.rows).filter(|c| !p.pics.contains_key(&c.path)).map(|c| (c.path.clone(), c.thumb())).collect()
+        });
+        if missing.is_empty() {
+            return;
+        }
+        let w = a.as_weak();
+        std::thread::spawn(move || {
+            for some in missing.chunks(8) {
+                let done: Vec<_> = some.iter().filter_map(|(clip, jpg)| crate::ed_library::small_pic(jpg, PIC).map(|px| (clip.clone(), px))).collect();
+                let w = w.clone();
+                let shown = slint::invoke_from_event_loop(move || {
+                    let Some(a) = w.upgrade().filter(|_| GEN.with(|x| x.get()) == gen) else { return };
+                    for (clip, px) in done {
+                        PAGE.with(|p| p.borrow_mut().pics.insert(clip.clone(), slint::Image::from_rgb8(px)));
+                        cards(&a, &clip);
+                    }
+                });
+                if shown.is_err() {
+                    break;
+                }
+            }
+        });
+    }
+
+    /// another page is open, or the window hides: the lists and pictures go, the picked clips stay
+    pub fn away(a: &AppWindow) {
+        GEN.with(|x| x.set(x.get() + 1));
+        PAGE.with(|p| {
+            let p = &mut *p.borrow_mut();
+            *p = Page { picks: std::mem::take(&mut p.picks), ..Page::default() };
+        });
+        let g = a.global::<EdHome>();
+        g.set_edits(ModelRc::default());
+        g.set_rows(ModelRc::default());
+    }
+
+    /// an editor is open: the picked clips are in it
+    pub fn opened(a: &AppWindow) {
+        clear(a);
+    }
+
+    fn clear(a: &AppWindow) {
+        PAGE.with(|p| p.borrow_mut().picks.clear());
+        marks(a);
+    }
+
+    /// where this clip is in the library, None = it's gone
+    fn at(file: &Path) -> Option<usize> {
+        crate::LIB.with(|l| l.borrow().as_ref().and_then(|l| l.index_of_path(file)))
+    }
+
+    fn start(a: &AppWindow) {
+        let picks = PAGE.with(|p| p.borrow().picks.clone());
+        let Some((first, rest)) = picks.split_first() else { return };
+        match at(first) {
+            Some(i) => {
+                crate::ed_library::queue(rest.to_vec());
+                crate::ed_session::STRAIGHT.with(|s| s.set((!rest.is_empty()).then_some(false)));
+                crate::open_editor(i);
+            }
+            None => fill(a),
+        }
+    }
+
+    pub fn setup(app: &AppWindow) {
+        let g = app.global::<EdHome>();
+        let on = |f: fn(&AppWindow)| {
+            let w = app.as_weak();
+            move || {
+                if let Some(a) = w.upgrade() {
+                    f(&a);
+                }
+            }
+        };
+        g.on_search(on(fill));
+        g.on_start(on(start));
+        let w = app.as_weak();
+        g.on_show(move |list| {
+            if let Some(a) = w.upgrade() {
+                a.global::<EdHome>().set_list(list);
+                fill(&a);
+            }
+        });
+        g.on_clear(on(clear));
+        let w = app.as_weak();
+        g.on_pick(move |i| {
+            PAGE.with(|p| {
+                let p = &mut *p.borrow_mut();
+                if let Some(c) = p.rows.get(i.max(0) as usize) {
+                    crate::ed_library::toggle(&mut p.picks, &c.path);
+                }
+            });
+            if let Some(a) = w.upgrade() {
+                marks(&a);
+            }
+        });
+        g.on_go_on(|i| {
+            let file = PAGE.with(|p| p.borrow().edits.get(i.max(0) as usize).map(|c| c.path.clone()));
+            if let Some(i) = file.and_then(|f| at(&f)) {
+                crate::ed_session::STRAIGHT.with(|s| s.set(Some(true)));
+                crate::open_editor(i);
+            }
+        });
+    }
 }

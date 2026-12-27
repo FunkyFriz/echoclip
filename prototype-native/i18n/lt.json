@@ -4703,7 +4703,18 @@
   "Shows the mouse pointer in clips, such as in menus and inventories. It isn't shown while the game hides it.": "Rodo klipuose pelės žymeklį, pavyzdžiui, meniu ir inventoriuose. Jo nesimato, kol žaidimas jį slepia.",
   "Echo is still working on this clip, one moment": "Echo dar dirba su šiuo klipu, akimirką",
   "That clip isn't there any more": "To klipo nebėra",
-  "far too big for one piece": "per didelis vienam gabalui"
+  "far too big for one piece": "per didelis vienam gabalui",
+  "If they keep using Echo, you both get 1 GB more in Echo Cloud.": "Jei jis toliau naudosis „Echo“, abu gausite po 1 GB daugiau „Echo Cloud“.",
+  "If your friend keeps using Echo, you both get 1 GB more in Echo Cloud, up to 10 GB each": "Jei draugas toliau naudosis „Echo“, abu gausite po 1 GB daugiau „Echo Cloud“, iki 10 GB kiekvienas",
+  "Add their invite. If you keep using Echo, you both get extra space.": "Pridėk jo kvietimą. Jei toliau naudosiesi Echo, abu gausite papildomos vietos.",
+  "Editor": "Redaktorius",
+  "CONTINUE EDITING": "TĘSTI REDAGAVIMĄ",
+  "NEW EDIT": "NAUJAS MONTAŽAS",
+  "They play in the order you click them.": "Jie rodomi ta tvarka, kuria juos spusteli.",
+  "Edit {} clips": "Redaguoti klipus: {}",
+  "Search to find older clips.": "Senesnius klipus rasi paieškoje.",
+  "You and Settings": "Tu ir nustatymai",
+  "Your profile and signing in are on the left, all settings are behind the gear.": "Kairėje yra tavo profilis ir prisijungimas, visi nustatymai – po krumpliaračiu."
  },
  "version": 77
 }

@@ -4703,7 +4703,18 @@
   "Shows the mouse pointer in clips, such as in menus and inventories. It isn't shown while the game hides it.": "Toont de muisaanwijzer in clips, zoals in menu's en inventarissen. Hij is niet te zien zolang de game hem verbergt.",
   "Echo is still working on this clip, one moment": "Echo is nog bezig met deze clip, een ogenblik",
   "That clip isn't there any more": "Die clip bestaat niet meer",
-  "far too big for one piece": "veel te groot voor één stuk"
+  "far too big for one piece": "veel te groot voor één stuk",
+  "If they keep using Echo, you both get 1 GB more in Echo Cloud.": "Als die Echo blijft gebruiken, krijgen jullie allebei 1 GB meer in Echo Cloud.",
+  "If your friend keeps using Echo, you both get 1 GB more in Echo Cloud, up to 10 GB each": "Als je vriend Echo blijft gebruiken, krijgen jullie allebei 1 GB meer in Echo Cloud, tot 10 GB per persoon",
+  "Add their invite. If you keep using Echo, you both get extra space.": "Voeg de uitnodiging van een vriend toe. Als je Echo blijft gebruiken, krijgen jullie allebei extra ruimte.",
+  "Editor": "Editor",
+  "CONTINUE EDITING": "VERDER BEWERKEN",
+  "NEW EDIT": "NIEUWE BEWERKING",
+  "They play in the order you click them.": "Ze worden afgespeeld in de volgorde waarin je erop klikt.",
+  "Edit {} clips": "{} clips bewerken",
+  "Search to find older clips.": "Zoek om oudere clips te vinden.",
+  "You and Settings": "Jij en de instellingen",
+  "Your profile and signing in are on the left, all settings are behind the gear.": "Links staan je profiel en het inloggen, alle instellingen zitten achter het tandwiel."
  },
  "version": 75
 }

@@ -4602,7 +4602,18 @@
   "Shows the mouse pointer in clips, such as in menus and inventories. It isn't shown while the game hides it.": "Ukazuje v klipech kurzor myši, třeba v menu a inventářích. Není vidět, dokud ho hra skrývá.",
   "Echo is still working on this clip, one moment": "Echo na tomto klipu ještě pracuje, chvilku strpení",
   "That clip isn't there any more": "Ten klip už tam není",
-  "far too big for one piece": "moc velké na jeden kousek"
+  "far too big for one piece": "moc velké na jeden kousek",
+  "If they keep using Echo, you both get 1 GB more in Echo Cloud.": "Když u Echo zůstane, dostanete oba o 1 GB víc v Echo Cloud.",
+  "If your friend keeps using Echo, you both get 1 GB more in Echo Cloud, up to 10 GB each": "Když tvůj kamarád u Echo zůstane, dostanete oba o 1 GB víc v Echo Cloud, nejvýš 10 GB každý",
+  "Add their invite. If you keep using Echo, you both get extra space.": "Přidej jeho pozvánku. Když u Echo zůstaneš, dostanete oba místo navíc.",
+  "Editor": "Editor",
+  "CONTINUE EDITING": "POKRAČOVAT V ÚPRAVÁCH",
+  "NEW EDIT": "NOVÁ ÚPRAVA",
+  "They play in the order you click them.": "Přehrají se v pořadí, v jakém na ně klikneš.",
+  "Edit {} clips": "Upravit klipy: {}",
+  "Search to find older clips.": "Starší klipy najdeš hledáním.",
+  "You and Settings": "Ty a nastavení",
+  "Your profile and signing in are on the left, all settings are behind the gear.": "Vlevo je tvůj profil a přihlášení, všechna nastavení jsou pod ozubeným kolem."
  },
  "version": 41
 }

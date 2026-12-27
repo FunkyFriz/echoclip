@@ -35,6 +35,7 @@ mod savewait; // 16 Dec 2026: Quit and Restart wait for a clip being saved
 mod updswap; mod updrun; mod updback; // an update that looks like a restart (Windows)
 mod weblink;
 mod folders;
+mod foxmark; // the logo at the top left, in the theme's colours
 mod clipsdir;
 mod cloudtext;
 mod edmath;
@@ -625,6 +626,7 @@ fn apply_theme(a: &AppWindow, st: &settings::Store) {
     t.set_on_accent(p.on_accent);
     t.set_hi_text(p.hi_text);
     t.set_accent_text(p.accent_text);
+    lib_color::logo(a, &p);
 }
 
 fn open_url(u: &str) {
@@ -1060,6 +1062,7 @@ fn main() {
             a.set_list_name(name.into());
             home_fill(&a, &lib);
             storage::lib_changed(&a, &lib);
+            lib_cards::ed_home::again(&a);
         })
     };
     app.global::<Play>().set_show_stats(std::env::var("ECHO_STATS").is_ok());
@@ -1071,6 +1074,7 @@ fn main() {
     }
     UI_SYNC.with(|f| *f.borrow_mut() = Some(sync.clone()));
     lib_cards::wire(&app, lib.clone(), sync.clone());
+    lib_cards::ed_home::setup(&app);
     lib_prefs::wire(&app, &lib, sync.clone());
     lib_shots::wire(&app, clips_dir.clone());
 
@@ -1733,6 +1737,7 @@ fn main() {
                     page.into_iter().for_each(|y| copy::home::show(&a, y));
                     return;
                 }
+                if p == "Editor" { return lib_cards::ed_home::open(&a); }
                 if p == "Settings" {
                     a.set_view("settings".into());
                     sref();
@@ -2373,20 +2378,13 @@ fn main() {
             storage::open_pc(&a);
         });
     }
-    // sidebar status card's Echo Profile row (Echo's #acctrow): click = Settings > Cloud (goCloudSettings), x = hide
+    // me at the bottom left with Community off: the sign-in and the profile are a page in Settings
     {
         let w = app.as_weak();
-        app.on_acct_act(move |k| {
+        app.on_acct_open(move || {
             let Some(a) = w.upgrade() else { return };
-            if k == "hide" {
-                rec_core::set_acct_hidden(true);
-                a.set_acct_on(false);
-                toast(&a, "Hidden - sign in any time under Settings → Echo Profile");
-            } else {
-                // the sign-in and the profile live on their own page since the Settings menu split them out
-                a.invoke_page("Settings".into());
-                a.global::<S>().invoke_pick("profile".into());
-            }
+            a.invoke_page("Settings".into());
+            a.global::<S>().invoke_pick("profile".into());
         });
     }
     // ---------- editor: edui.rs ----------
@@ -3797,6 +3795,7 @@ fn main() {
         });
     }
 
+    lib_cards::ed_home::at_start(&app);
     // test hook: ECHO_PAGE=settings:<section> (or settings:?<search>) opens the Settings page at start
     if let Ok(pg) = std::env::var("ECHO_PAGE") {
         if let Some(sec) = pg.strip_prefix("settings:") {

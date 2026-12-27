@@ -4703,7 +4703,18 @@
   "Shows the mouse pointer in clips, such as in menus and inventories. It isn't shown while the game hides it.": "メニューやインベントリなどで、クリップにマウスポインターを表示します。ゲームがポインターを隠している間は表示されません。",
   "Echo is still working on this clip, one moment": "Echoがまだこのクリップを処理中です。少々お待ちください",
   "That clip isn't there any more": "そのクリップはもうありません",
-  "far too big for one piece": "1つの断片としては大きすぎます"
+  "far too big for one piece": "1つの断片としては大きすぎます",
+  "If they keep using Echo, you both get 1 GB more in Echo Cloud.": "友だちが Echo を使い続けると、2人とも Echo Cloud が 1 GB 増えます。",
+  "If your friend keeps using Echo, you both get 1 GB more in Echo Cloud, up to 10 GB each": "友だちが Echo を使い続けると、2人とも Echo Cloud が 1 GB 増えます (1人 10 GB まで)",
+  "Add their invite. If you keep using Echo, you both get extra space.": "友だちの招待を追加します。Echo を使い続けると、2人とも容量が増えます。",
+  "Editor": "エディター",
+  "CONTINUE EDITING": "編集を続ける",
+  "NEW EDIT": "新しい編集",
+  "They play in the order you click them.": "クリックした順に再生されます。",
+  "Edit {} clips": "{}件のクリップを編集",
+  "Search to find older clips.": "古いクリップは検索で見つかります。",
+  "You and Settings": "あなたと設定",
+  "Your profile and signing in are on the left, all settings are behind the gear.": "左側にプロフィールとサインイン、歯車の中にすべての設定があります。"
  },
  "version": 77
 }

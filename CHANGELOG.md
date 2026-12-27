@@ -5,16 +5,20 @@ internal builds). Release builds since the open-source switch come from this rep
 
 ## Next version
 ### New
+- Echo has a new logo: a sleeping fox. Top left in the window it takes your theme's colours
+- Editor page next to Home and Library: go on with an edit you made, or click clips in the order you want them and edit them as one video
 - Import: Echo also finds the clips of the NVIDIA App, AMD Adrenalin, Xbox Game Bar, Segra and OBS replays
 - Import from Medal: your clips keep their titles, favourites, tags and bookmarks, and the separate sounds become Echo's Game, Voice chat and Mic tracks
 - Import: clips on the same drive show up at once and take no extra space
 - Games you imported get their icon in the Library too, when Echo knows the game
 - The recording display at the top and the "Clip saved" popup show more games' icons, for example Minecraft's on Windows
 ### Changed
+- Settings opens with the gear at the bottom left now. Your profile picture moved there too, from the top right
 - The replay buffer stays when the recorder has to start again, for example after you pick another microphone: your next clip still goes back all the way. The few seconds in between are missing
 - Settings are in a new order: Sharing, Notifications and Help are pages of their own, what belongs together shares a row, and settings that do nothing right now are hidden. Search still finds everything, also by the old names
-- Settings: shorter, clearer texts and new switches. Each game has one switch, and a button for the folder its clips go to
+- Settings: shorter, clearer texts. Each game has one switch, and a button for the folder its clips go to
 - Settings > Quality says about how much memory the replay buffer takes at your quality and for your longest clip key
+- "Edit the project?" has a Cancel button
 ### Fixed
 - Trim > Replace works right after you typed a new name for the clip. It said "No such file or directory"
 - Renaming, moving or deleting a clip waits while Echo is still copying, trimming or making a GIF of it

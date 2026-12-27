@@ -11,6 +11,12 @@ thread_local! {
     static SESSION: Cell<u64> = const { Cell::new(0) };
 }
 
+thread_local! {
+    /// the Editor page knows already what the next clip opens as: true = its project (Continue editing), false = the video itself
+    /// (the first of several). None = "Edit the project?" is asked
+    pub static STRAIGHT: Cell<Option<bool>> = const { Cell::new(None) };
+}
+
 /// an export runs (started in this editor or in an earlier one)
 pub fn exporting() -> bool {
     EXPORTING.with(|x| x.get())

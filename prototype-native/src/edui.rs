@@ -100,7 +100,7 @@ fn old_proj_dir() -> PathBuf {
     std::env::temp_dir().join("echo-proto-projects")
 }
 
-fn find_project(clip: &Path) -> Option<serde_json::Value> {
+pub fn find_project(clip: &Path) -> Option<serde_json::Value> {
     let echo = clip.ancestors().map(|d| d.join(".thumbs")).find(|d| d.is_dir()).map(|d| crate::editor::project_path(&d, clip));
     [Some(crate::editor::project_path(&proj_dir(), clip)), echo, Some(crate::editor::project_path(&old_proj_dir(), clip))]
         .into_iter().flatten().find_map(|p| std::fs::read_to_string(p).ok()).and_then(|s| serde_json::from_str(&s).ok())
@@ -577,21 +577,28 @@ pub fn overlay_frame(a: &AppWindow, m: &crate::mpv::Mpv) {
 pub fn open(a: &AppWindow, p: &Rc<RefCell<Player>>, idx: usize, play: &Rc<dyn Fn(i32)>, ask_project: bool) {
     let Some(lib) = LIB.with(|l| l.borrow().clone()) else { return };
     let c = lib.clip(idx);
+    let straight = crate::ed_session::STRAIGHT.with(|s| s.take());
     // an exported video made in the editor: offer to continue its project (Esc = cancel)
-    if ask_project {
+    if ask_project && straight != Some(false) {
         if let Some(pj) = find_project(&c.path) {
             let orig = pj.get("clip").and_then(|v| v.as_str()).map(PathBuf::from);
             let oidx = orig.as_ref().and_then(|o| lib.index_moved(o));
             if let Some(oi) = oidx.filter(|&oi| oi != idx) {
+                if straight == Some(true) {
+                    return open_with(a, p, oi, play, Some(pj));
+                }
                 let (w, p2, play2) = (a.as_weak(), p.clone(), play.clone());
                 crate::ask(a, "Edit the project?", &format!("\"{}\" was made in the editor. Open its project to change the pieces, texts and captions again - or edit the exported video as it is.", c.shown),
-                    &[("Edit the video", "video", ""), ("Open project", "proj", "delb")], None, "proj", move |a, v, _| {
+                    &[("Cancel", "", ""), ("Edit the video", "video", ""), ("Open project", "proj", "primary")], None, "proj", move |a, v, _| {
                         let _ = &w;
                         match v.as_str() {
                             "proj" => open_with(a, &p2, oi, &play2, Some(pj)),
                             "video" => open_with(a, &p2, idx, &play2, None),
-                            // cancelled: a waiting Home "Add captions" goes too
-                            _ => PENDING.with(|p| *p.borrow_mut() = None),
+                            // cancelled: a waiting Home "Add captions" goes too, and the clips that were to come after this one
+                            _ => {
+                                PENDING.with(|p| *p.borrow_mut() = None);
+                                crate::ed_library::forget();
+                            }
                         }
                     });
                 return;

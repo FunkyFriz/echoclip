@@ -4703,7 +4703,18 @@
   "Shows the mouse pointer in clips, such as in menus and inventories. It isn't shown while the game hides it.": "Показує вказівник миші в кліпах, наприклад у меню та інвентарі. Його не видно, поки гра його ховає.",
   "Echo is still working on this clip, one moment": "Echo ще працює з цим кліпом, хвилинку",
   "That clip isn't there any more": "Цього кліпу вже немає",
-  "far too big for one piece": "занадто великий для одного шматка"
+  "far too big for one piece": "занадто великий для одного шматка",
+  "If they keep using Echo, you both get 1 GB more in Echo Cloud.": "Якщо він і далі користуватиметься Echo, ви обоє отримаєте на 1 ГБ більше в Echo Cloud.",
+  "If your friend keeps using Echo, you both get 1 GB more in Echo Cloud, up to 10 GB each": "Якщо друг і далі користуватиметься Echo, ви обоє отримаєте на 1 ГБ більше в Echo Cloud, до 10 ГБ кожен",
+  "Add their invite. If you keep using Echo, you both get extra space.": "Додай запрошення друга. Якщо ти й далі користуватимешся Echo, ви обоє отримаєте додаткове місце.",
+  "Editor": "Редактор",
+  "CONTINUE EDITING": "ПРОДОВЖИТИ МОНТАЖ",
+  "NEW EDIT": "НОВИЙ МОНТАЖ",
+  "They play in the order you click them.": "Вони йдуть у тому порядку, у якому ви на них натискаєте.",
+  "Edit {} clips": "Редагувати кліпи: {}",
+  "Search to find older clips.": "Старіші кліпи можна знайти через пошук.",
+  "You and Settings": "Ви та налаштування",
+  "Your profile and signing in are on the left, all settings are behind the gear.": "Ліворуч ваш профіль і вхід, а всі налаштування — за шестернею."
  },
  "version": 75
 }

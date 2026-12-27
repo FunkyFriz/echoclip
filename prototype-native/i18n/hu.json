@@ -4662,7 +4662,18 @@
   "Shows the mouse pointer in clips, such as in menus and inventories. It isn't shown while the game hides it.": "Mutatja az egérmutatót a klipekben, például menükben és tárgylistákban. Nem látszik, amíg a játék elrejti.",
   "Echo is still working on this clip, one moment": "Az Echo még dolgozik ezen a klipen, egy pillanat",
   "That clip isn't there any more": "Az a klip már nincs ott",
-  "far too big for one piece": "túl nagy egyetlen darabhoz"
+  "far too big for one piece": "túl nagy egyetlen darabhoz",
+  "If they keep using Echo, you both get 1 GB more in Echo Cloud.": "Ha továbbra is használja az Echót, mindketten 1 GB-tal többet kaptok az Echo Cloudban.",
+  "If your friend keeps using Echo, you both get 1 GB more in Echo Cloud, up to 10 GB each": "Ha a barátod továbbra is használja az Echót, mindketten 1 GB-tal többet kaptok az Echo Cloudban, fejenként legfeljebb 10 GB-ot",
+  "Add their invite. If you keep using Echo, you both get extra space.": "Add hozzá a meghívását. Ha továbbra is használod az Echót, mindketten plusz tárhelyet kaptok.",
+  "Editor": "Szerkesztő",
+  "CONTINUE EDITING": "SZERKESZTÉS FOLYTATÁSA",
+  "NEW EDIT": "ÚJ SZERKESZTÉS",
+  "They play in the order you click them.": "Abban a sorrendben játszódnak le, ahogy rájuk kattintasz.",
+  "Edit {} clips": "{} klip szerkesztése",
+  "Search to find older clips.": "A régebbi klipeket kereséssel találod meg.",
+  "You and Settings": "Te és a beállítások",
+  "Your profile and signing in are on the left, all settings are behind the gear.": "Balra a profilod és a bejelentkezés, minden beállítás a fogaskerék mögött van."
  },
  "version": 58
 }

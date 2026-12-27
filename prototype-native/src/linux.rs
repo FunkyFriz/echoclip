@@ -178,6 +178,23 @@ pub fn no_inherit_fds() {
     }
 }
 
+/// The icon's name in the menu entry. KDE's running panel keeps the picture it has for a name until the next login, a changed
+/// file doesn't matter to it (27 Dec 2026, tried with KIconLoader 6.32): a new picture needs a new name here.
+const ICON: &str = "link.echoclip.Echo-fox";
+
+/// the icon under its own name, and under the plain one for the entries that ask for that (autostart, the Flatpak's, older copies)
+fn put_icons(data: &std::path::Path) {
+    let dir = data.join("icons/hicolor/256x256/apps");
+    let png: &[u8] = include_bytes!("../../src-tauri/icons/icon.png");
+    for name in [ICON, "link.echoclip.Echo"] {
+        let f = dir.join(format!("{name}.png"));
+        if std::fs::read(&f).map_or(true, |b| b != png) {
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = std::fs::write(&f, png);
+        }
+    }
+}
+
 /// Port of src-tauri main.rs linux_desktop_entry(): the app menu entry + icon in your own folders,
 /// rewritten only when they change. The old Tauri app wrote StartupWMClass=link.echoclip.Echo; the native window's
 /// id is "echo" (popup.rs), so after the auto-update from Tauri KDE showed a generic taskbar icon. Same file name
@@ -189,14 +206,7 @@ fn desktop_entry() {
     }
     let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()).map(PathBuf::from) else { return };
     let data = std::env::var_os("XDG_DATA_HOME").filter(|d| !d.is_empty()).map(PathBuf::from).unwrap_or_else(|| home.join(".local/share"));
-    let icon = data.join("icons/hicolor/256x256/apps/link.echoclip.Echo.png");
-    let png: &[u8] = include_bytes!("../../src-tauri/icons/icon.png");
-    if std::fs::read(&icon).map_or(true, |b| b != png) {
-        if let Some(d) = icon.parent() {
-            let _ = std::fs::create_dir_all(d);
-        }
-        let _ = std::fs::write(&icon, png);
-    }
+    put_icons(&data);
     let appimage = own_appimage().map(|p| p.to_string_lossy().to_string());
     let exe = appimage.clone().unwrap_or_else(|| std::env::current_exe().map(|p| p.to_string_lossy().to_string()).unwrap_or_default());
     if exe.is_empty() {
@@ -205,7 +215,7 @@ fn desktop_entry() {
     // 10 Nov 2026: never hidden (NoDisplay) - KDE's Alt+Tab / task switcher only takes the window's icon from a
     // visible entry, so the tar.gz and hand builds showed no icon there
     let entry = format!(
-        "[Desktop Entry]\nType=Application\nName=Echo\nComment=Game clips and instant replays\nExec=\"{exe}\"\nIcon=link.echoclip.Echo\nStartupWMClass=link.echoclip.Echo\nCategories=AudioVideo;Video;Game;\nTerminal=false\n"
+        "[Desktop Entry]\nType=Application\nName=Echo\nComment=Game clips and instant replays\nExec=\"{exe}\"\nIcon={ICON}\nStartupWMClass=link.echoclip.Echo\nCategories=AudioVideo;Video;Game;\nTerminal=false\n"
     );
     // 17 Nov 2026: with the Flatpak Echo also installed, our file of the same name hid the Flatpak's own entry
     // (the menu started the AppImage). Then this copy gets its own file + name; KWin still finds the icon
@@ -538,6 +548,19 @@ fn command_box(w: &slint::Weak<AppWindow>, title: &'static str, msg: &'static st
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_menu_icon_has_a_name_of_its_own_and_the_old_name_gets_the_new_picture() {
+        let d = std::env::temp_dir().join(format!("echo-icons-{}", std::process::id()));
+        let apps = d.join("icons/hicolor/256x256/apps");
+        std::fs::create_dir_all(&apps).unwrap();
+        std::fs::write(apps.join("link.echoclip.Echo.png"), b"the old logo").unwrap();
+        put_icons(&d);
+        let (own, plain) = (std::fs::read(apps.join(format!("{ICON}.png"))).unwrap(), std::fs::read(apps.join("link.echoclip.Echo.png")).unwrap());
+        let _ = std::fs::remove_dir_all(&d);
+        assert_ne!(ICON, "link.echoclip.Echo");
+        assert!(own.starts_with(b"\x89PNG") && own == plain);
+    }
 
     #[test]
     fn appimage_is_only_ours_when_echo_runs_from_it() {

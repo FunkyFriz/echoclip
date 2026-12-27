@@ -1193,6 +1193,12 @@ impl LibModel {
         }
     }
 
+    /// the clips of one list in the sidebar (the Editor page shows them on itself)
+    pub fn in_list(&self, list: &str) -> Vec<Rc<Clip>> {
+        let d0 = day_start();
+        self.all().into_iter().filter(|c| self.nav_ok(c, list, d0)).collect()
+    }
+
     fn nav_ok(&self, c: &Clip, nav: &str, d0: i64) -> bool {
         match nav {
             "today" => c.secs >= d0,

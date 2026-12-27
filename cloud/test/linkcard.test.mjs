@@ -59,7 +59,7 @@ test("nobody's own colour = the deeper violet, also with a profile that never pi
   const c = cardOf({ ...C, who: "", page: "", face: "", strip: "", color: "" }).component;
   sound(c);
   assert.deepEqual(c.components[2].components.map((b) => b.label), ["Get Echo"]);
-  assert.match(c.components[0].accessory.media.url, /echo-card\.png$/);
+  assert.match(c.components[0].accessory.media.url, /echo-card\.png\?v=2$/);
 });
 
 test("people's words stay words: no links, mentions, headings, lists or tags", () => {

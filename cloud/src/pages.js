@@ -24,13 +24,13 @@ a{color:#efefef;text-decoration:underline;text-underline-offset:3px;text-decorat
 .top{height:72px;border-bottom:1px solid #ffffff1f}
 .bar{height:100%;display:flex;align-items:center;gap:64px}
 .brand{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:500;font-size:22px;line-height:1;letter-spacing:-.02em;text-decoration:none;flex:none}
-.logo{width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#8b6cff 0%,#6a4cf5 55%,#4f7bff 100%);box-shadow:0 6px 22px #7c5cff54;display:grid;place-items:center;flex:none}.logo svg{width:30px;height:30px}
+.logo{width:38px;height:38px;border-radius:10px;background:linear-gradient(149deg,#9072ff 7%,#6447e6 93%);box-shadow:0 6px 22px rgba(124,92,255,.33);display:grid;flex:none;overflow:hidden}.logo svg{width:100%;height:100%}
 .bar nav{display:flex;gap:4px}.bar nav a{position:relative;display:inline-flex;align-items:center;height:36px;padding:0 12px;font-size:15px;font-weight:500;text-decoration:none;white-space:nowrap}
 .bar nav a::before{content:"";position:absolute;left:12px;right:12px;bottom:-2px;height:2px;border-radius:2px;background:currentColor;transform:scaleX(0);transform-origin:right;transition:transform .2s cubic-bezier(.2,.8,.2,1)}.bar nav a:hover::before,.bar nav a:focus-visible::before{transform:scaleX(1);transform-origin:left}
 .bar .btn{margin-left:auto;padding:0 24px;border-radius:999px;font-size:15px;flex:none}.bar .btn svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 @media(max-width:1279px){.bar{gap:32px}.bar nav{gap:0}.bar nav a{padding:0 8px}.bar nav a::before{left:8px;right:8px}}
 @media(max-width:1023px){.top{height:56px}.bar nav{display:none}}
-@media(max-width:639px){.brand{font-size:20px}.logo{width:32px;height:32px}.logo svg{width:25px;height:25px}}
+@media(max-width:639px){.brand{font-size:20px}.logo{width:32px;height:32px}}
 main{flex:1;padding-top:64px;padding-bottom:72px}main:has(>.two){display:grid;grid-template-columns:minmax(0,1fr);align-content:center}
 .two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:40px 64px;align-items:center}
 h1{font-weight:500;font-size:clamp(38px,3vw + 22px,60px);line-height:1.04;letter-spacing:-.04em;text-wrap:balance}
@@ -79,7 +79,7 @@ export function shell(title, main, { status = 200, css = "", script = "", inline
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><meta name="theme-color" content="#0a0a0a"><title>${esc(title)} - Echo</title>
 ${card ? `<meta name="description" content="${esc(card.about)}"><meta property="og:type" content="website"><meta property="og:site_name" content="Echo"><meta property="og:title" content="${esc(card.title)}"><meta property="og:description" content="${esc(card.about)}"><meta property="og:url" content="${esc(card.url)}"><meta property="og:image" content="${esc(card.image)}"><meta name="twitter:card" content="summary_large_image">${card.discord || ""}` : ""}
-<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml"><style>${CSS}${css}</style>${say ? '<script src="/say.js"></script>' : ""}</head><body>
+<link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml"><style>${CSS}${css}</style>${say ? '<script src="/say.js"></script>' : ""}</head><body>
 ${BAR}
 <main class="w">${main}</main>
 <div class="w"><footer><span>Echo, a free clip recorder for Windows and Linux</span><a href="/guidelines">Guidelines</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/status">Status</a></footer></div>

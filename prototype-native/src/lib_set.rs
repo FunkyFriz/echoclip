@@ -4,7 +4,7 @@
 //! - storage limit: picking a smaller limit removes the oldest clips right away (the recorder enforces it after
 //!   every save, like Echo) - never favourites; its notes (what went, with Undo; a heads-up at 90 %) at the end
 //! - sound previews + your own .wav per sound (Choose / Reset)
-//! - Sort clips into game folders, the Echo Profile box again, Send feedback, Send log (Echo's server, lib_net).
+//! - Sort clips into game folders, Send feedback, Send log (Echo's server, lib_net).
 //! - Settings > Games > Add a game: its two dialogs (the logic is add_game.rs).
 //! - Settings > Audio > Add an app: its two dialogs (the logic is add_app.rs).
 use crate::settings::Store;
@@ -114,10 +114,6 @@ pub fn act(a: &AppWindow, store: &Rc<RefCell<Store>>, r: &Refresh, act: &str) ->
                 lib_changed(&a);
                 crate::toast(&a, done_text(n, due, err, "clip{s} moved into game folders", "Nothing to sort"));
             });
-        }
-        "hometips" => {
-            crate::rec_core::set_acct_hidden(false);
-            crate::toast(a, "The Echo Profile box is back in the sidebar");
         }
         "feedback" => feedback(a, &store.borrow().s("ec_email")),
         // Settings > Help > Rules for shared clips

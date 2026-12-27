@@ -46,7 +46,7 @@ export async function albumPage(req, env, id) {
   const top = clips.find((c) => c.id === a.head && c.thumb), pic = top || clips.find((c) => c.thumb), at = `${u.origin}/a/${a.id}`;
   // a password: the page isn't kept anywhere, and a preview in a chat never gets here
   const og = `<meta property="og:site_name" content="Echo"><meta property="og:type" content="website"><meta property="og:url" content="${esc(at)}"><meta property="og:title" content="${esc(name)}"><meta property="og:description" content="${esc(line)}">
-<meta property="og:image" content="${pic ? `${u.origin}/s/${esc(pic.id)}.jpg` : `${u.origin}/og-card.jpg?v=3`}"><meta name="twitter:card" content="summary_large_image">${isDiscord(req) ? await clipsCard(env, u.origin, { title: name, line, rows: clips, path: `/a/${a.id}` }) : ""}`;
+<meta property="og:image" content="${pic ? `${u.origin}/s/${esc(pic.id)}.jpg` : `${u.origin}/og-card.jpg?v=4`}"><meta name="twitter:card" content="summary_large_image">${isDiscord(req) ? await clipsCard(env, u.origin, { title: name, line, rows: clips, path: `/a/${a.id}` }) : ""}`;
   const main = `${pic ? `<div class="al-bk" aria-hidden="true"><img src="/s/${esc(pic.id)}.jpg" alt=""></div>` : ""}<div class="wrap">
 ${top ? `<img class="al-head" src="/s/${esc(top.id)}.jpg" alt="">` : ""}<div class="al-top"><div><h1${a.name ? " data-raw" : ""}>${esc(name)}</h1><p class="al-by"><span>${line}</span>${by ? ` · <span>made by</span> <a data-raw href="/u/${esc(by.handle)}"${nm(by)}>${esc(by.name || by.handle)}</a>` : ""}</p></div>
 <div class="al-go"><button class="al-b" type="button" data-a="add">${ic(PLUS)}Add your clips</button><button class="al-b s" type="button" data-a="copy">${ic(LINK)}Copy link</button><button class="al-b s" type="button" data-a="edit" hidden>${ic(PEN)}Edit</button></div></div>
@@ -56,7 +56,7 @@ ${clips.length ? `<div class="al-grid">${clips.map((c) => `<div class="al-c" dat
 <html lang="en" data-type="software" data-radius="round" data-ground="sage" data-buttons="arrow" data-motion><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(name)} - Echo</title><meta name="description" content="${esc(line)}"><meta name="robots" content="noindex"><meta name="theme-color" content="#7c5cff">
 ${og}
-<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml">
 ${HEAD}
 <script src="/say.js"></script>
 <style>${CARD_CSS}${CSS}</style></head><body>

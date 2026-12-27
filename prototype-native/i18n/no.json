@@ -4703,7 +4703,18 @@
   "Shows the mouse pointer in clips, such as in menus and inventories. It isn't shown while the game hides it.": "Viser musepekeren i klipp, for eksempel i menyer og inventar. Den vises ikke mens spillet skjuler den.",
   "Echo is still working on this clip, one moment": "Echo jobber fortsatt med dette klippet, et øyeblikk",
   "That clip isn't there any more": "Det klippet finnes ikke lenger",
-  "far too big for one piece": "altfor stort for ett stykke"
+  "far too big for one piece": "altfor stort for ett stykke",
+  "If they keep using Echo, you both get 1 GB more in Echo Cloud.": "Hvis de fortsetter å bruke Echo, får dere begge 1 GB mer i Echo Cloud.",
+  "If your friend keeps using Echo, you both get 1 GB more in Echo Cloud, up to 10 GB each": "Hvis vennen din fortsetter å bruke Echo, får dere begge 1 GB mer i Echo Cloud, opptil 10 GB hver",
+  "Add their invite. If you keep using Echo, you both get extra space.": "Legg til invitasjonen fra vennen din. Hvis du fortsetter å bruke Echo, får dere begge ekstra plass.",
+  "Editor": "Editor",
+  "CONTINUE EDITING": "FORTSETT Å REDIGERE",
+  "NEW EDIT": "NY REDIGERING",
+  "They play in the order you click them.": "De spilles av i den rekkefølgen du klikker på dem.",
+  "Edit {} clips": "Rediger {} klipp",
+  "Search to find older clips.": "Søk for å finne eldre klipp.",
+  "You and Settings": "Deg og innstillinger",
+  "Your profile and signing in are on the left, all settings are behind the gear.": "Profilen din og innlogging er til venstre, alle innstillinger er bak tannhjulet."
  },
  "version": 76
 }

@@ -4703,7 +4703,18 @@
   "Shows the mouse pointer in clips, such as in menus and inventories. It isn't shown while the game hides it.": "Hiện con trỏ chuột trong clip, chẳng hạn trong menu và kho đồ. Con trỏ không hiện khi game ẩn nó.",
   "Echo is still working on this clip, one moment": "Echo vẫn đang xử lý clip này, chờ một chút",
   "That clip isn't there any more": "Clip đó không còn ở đó nữa",
-  "far too big for one piece": "quá lớn cho một đoạn"
+  "far too big for one piece": "quá lớn cho một đoạn",
+  "If they keep using Echo, you both get 1 GB more in Echo Cloud.": "Nếu họ tiếp tục dùng Echo, cả hai được thêm 1 GB trong Echo Cloud.",
+  "If your friend keeps using Echo, you both get 1 GB more in Echo Cloud, up to 10 GB each": "Nếu bạn của bạn tiếp tục dùng Echo, cả hai được thêm 1 GB trong Echo Cloud, tối đa 10 GB mỗi người",
+  "Add their invite. If you keep using Echo, you both get extra space.": "Thêm lời mời của họ. Nếu bạn tiếp tục dùng Echo, cả hai được thêm dung lượng.",
+  "Editor": "Trình sửa",
+  "CONTINUE EDITING": "SỬA TIẾP",
+  "NEW EDIT": "BẢN SỬA MỚI",
+  "They play in the order you click them.": "Clip sẽ phát theo thứ tự bạn bấm.",
+  "Edit {} clips": "Sửa {} clip",
+  "Search to find older clips.": "Tìm kiếm để thấy các clip cũ hơn.",
+  "You and Settings": "Bạn và cài đặt",
+  "Your profile and signing in are on the left, all settings are behind the gear.": "Hồ sơ và đăng nhập ở bên trái, mọi cài đặt nằm sau biểu tượng bánh răng."
  },
  "version": 72
 }

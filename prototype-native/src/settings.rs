@@ -1281,7 +1281,7 @@ pub struct Palette {
 }
 
 /// WCAG relative luminance of a #rrggbb colour (0 = black, 1 = white)
-fn rel_lum(h: &str) -> f32 {
+pub(crate) fn rel_lum(h: &str) -> f32 {
     let (r, g, b) = parse_hex(h).unwrap_or((0.0, 0.0, 0.0));
     let lin = |c: f32| {
         let c = c / 255.0;
@@ -1322,7 +1322,7 @@ pub fn on_colour(fill: &str) -> &'static str {
     }
 }
 
-const THEMES: [(&str, &str, &str, &str, [&str; 3], &str); 23] = [
+pub(crate) const THEMES: [(&str, &str, &str, &str, [&str; 3], &str); 23] = [
     ("", "Violet", "#7c5cff", "#9d85ff", ["#8b6cff", "#6a4cf5", "#4f7bff"], "#0d0d10"),
     ("ocean", "Ocean", "#2fa8e0", "#7cc9f0", ["#4cc3f0", "#2f8fe0", "#3b5cf0"], "#0b0e12"),
     ("ember", "Ember", "#f07a1a", "#ffa154", ["#ffa154", "#f07a1a", "#e0484a"], "#100d0b"),
@@ -1352,7 +1352,7 @@ const THEMES: [(&str, &str, &str, &str, [&str; 3], &str); 23] = [
     ("system", "Match system", "", "", ["", "", ""], ""),
 ];
 
-fn parse_hex(h: &str) -> Option<(f32, f32, f32)> {
+pub(crate) fn parse_hex(h: &str) -> Option<(f32, f32, f32)> {
     let h = h.trim().trim_start_matches('#');
     if h.len() != 6 || !h.chars().all(|c| c.is_ascii_hexdigit()) {
         return None;
@@ -1363,7 +1363,7 @@ fn parse_hex(h: &str) -> Option<(f32, f32, f32)> {
 fn hex((r, g, b): (f32, f32, f32)) -> String {
     format!("#{:02x}{:02x}{:02x}", r.round().clamp(0.0, 255.0) as u8, g.round().clamp(0.0, 255.0) as u8, b.round().clamp(0.0, 255.0) as u8)
 }
-fn mix(a: &str, b: &str, t: f32) -> String {
+pub(crate) fn mix(a: &str, b: &str, t: f32) -> String {
     let (x, y) = (parse_hex(a).unwrap_or((0.0, 0.0, 0.0)), parse_hex(b).unwrap_or((0.0, 0.0, 0.0)));
     hex((x.0 + (y.0 - x.0) * t, x.1 + (y.1 - x.1) * t, x.2 + (y.2 - x.2) * t))
 }

@@ -4703,7 +4703,18 @@
   "Shows the mouse pointer in clips, such as in menus and inventories. It isn't shown while the game hides it.": "Fare imlecini kliplerde gösterir, örneğin menülerde ve envanterlerde. Oyun onu gizlerken görünmez.",
   "Echo is still working on this clip, one moment": "Echo hâlâ bu klip üzerinde çalışıyor, bir saniye",
   "That clip isn't there any more": "O klip artık yok",
-  "far too big for one piece": "tek parça için fazla büyük"
+  "far too big for one piece": "tek parça için fazla büyük",
+  "If they keep using Echo, you both get 1 GB more in Echo Cloud.": "Echo'yu kullanmaya devam ederse ikiniz de Echo Cloud'da 1 GB fazla alan kazanırsınız.",
+  "If your friend keeps using Echo, you both get 1 GB more in Echo Cloud, up to 10 GB each": "Arkadaşın Echo'yu kullanmaya devam ederse ikiniz de Echo Cloud'da 1 GB fazla alan kazanırsınız, kişi başı en fazla 10 GB",
+  "Add their invite. If you keep using Echo, you both get extra space.": "Arkadaşının davetini ekle. Echo'yu kullanmaya devam edersen ikiniz de fazladan alan kazanırsınız.",
+  "Editor": "Editör",
+  "CONTINUE EDITING": "DÜZENLEMEYE DEVAM ET",
+  "NEW EDIT": "YENİ DÜZENLEME",
+  "They play in the order you click them.": "Tıkladığın sırayla oynatılırlar.",
+  "Edit {} clips": "{} klibi düzenle",
+  "Search to find older clips.": "Daha eski klipler için arama yap.",
+  "You and Settings": "Sen ve ayarlar",
+  "Your profile and signing in are on the left, all settings are behind the gear.": "Solda profilin ve oturum açma var, tüm ayarlar dişlinin arkasında."
  },
  "version": 75
 }

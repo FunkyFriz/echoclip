@@ -18,7 +18,11 @@ test("the same words, in the same order, to the same pages", () => {
 test("the same logo: drawing, size, colours and glow", () => {
   assert.ok(page.includes(HEADER.match(/<span class="ec-logo">(<svg.*?<\/svg>)/s)[1]));
   const tight = (s) => s.replace(/\s*([:;,{}])\s*/g, "$1").replace(/;}/g, "}");
-  const site = tight(css.match(/^\.nav__logo \.ec-logo \{([^}]+)\}/m)[1]).split(";").map((x) => x.trim()), here = tight(page.match(/\.logo\{([^}]+)\}/)[1]);
+  // echo.css says it in two rules (every logo, then the bar's) and with the theme's colours: these pages have violet's
+  const plain = css.replace(/var\(--accent-rgb\)/g, css.match(/^:root \{.*--accent-rgb: ([\d,]+)/m)[1]).replace(/var\(--fx-\w, (#\w+)\)/g, "$1");
+  const rules = (name) => tight(plain.match(new RegExp(`^${name} \\{([^}]+)\\}`, "m"))[1]).split(";").map((x) => x.trim()), here = tight(page.match(/\.logo\{([^}]+)\}/)[1]);
+  const site = [...rules("\\.ec-logo").filter((r) => /^(background|border-radius|overflow):/.test(r)), ...rules("\\.nav__logo \\.ec-logo")];
+  assert.equal(site.filter(Boolean).length, 6);
   for (const rule of site.filter(Boolean)) assert.ok(here.includes(rule), rule);
 });
 

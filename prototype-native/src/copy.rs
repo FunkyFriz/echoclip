@@ -727,11 +727,6 @@ pub mod home {
         a.global::<Co>().set_on(mode::shows("side"));
         a.global::<Co>().set_face(mode::shows("face"));
         a.global::<crate::S>().set_nav(crate::settings::nav());
-        if mode::shows("row") {
-            a.set_acct_on(false);
-        } else {
-            crate::rec_core::sync_soon();
-        }
         if on {
             side(a);
             beat(a);

@@ -4,11 +4,11 @@
 //! Every place in Echo that differs has a key here and a row in the table of on and off; check.sh compares the two.
 use serde_json::Value;
 
-/// the places that differ. `side` = the sidebar on Home, `button` = Post under Share link on Home, `face` = the picture in the top
-/// bar, `row` = Echo Profile at the bottom left, `prof` = the page in Settings, `set` = Settings > Community, `post` = the
+/// the places that differ. `side` = the sidebar on Home, `button` = Post under Share link on Home, `face` = my picture and
+/// its menu at the bottom left (off: a plain person that opens Settings > Echo Profile), `prof` = the page in Settings, `set` = Settings > Community, `post` = the
 /// posting window, `hint` = the note after a share link, `done` = the note after posting, `link` = where a person's page
 /// opens, `net` = what the server is asked, `mem` = what stays in memory
-pub const KEYS: [&str; 12] = ["side", "button", "face", "row", "prof", "set", "post", "hint", "done", "link", "net", "mem"];
+pub const KEYS: [&str; 11] = ["side", "button", "face", "prof", "set", "post", "hint", "done", "link", "net", "mem"];
 
 /// Small things of Community that somebody may not want, each with its switch in Settings > Community: key, name, what it does.
 /// A missing one counts as on.

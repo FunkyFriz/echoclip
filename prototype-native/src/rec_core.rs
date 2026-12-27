@@ -554,6 +554,7 @@ fn open_maximized(a: &AppWindow) {
 /// maximized (open_maximized).
 pub fn show_window(a: &AppWindow) {
     open_maximized(a);
+    crate::lib_cards::ed_home::shown(a);
     let _ = a.show();
     #[cfg(windows)]
     {
@@ -688,24 +689,6 @@ fn drop_wayland_ghost(app: &AppWindow) {
             }
         });
     });
-}
-
-thread_local! {
-    /// the sidebar's Echo Profile row was hidden with its x (native_ui.json "acct_hide"; read once)
-    static ACCT_HIDE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-}
-fn acct_hidden() -> bool {
-    ACCT_HIDE.with(|h| {
-        if h.get().is_none() {
-            h.set(Some(crate::lib_fx::ui_get("acct_hide").as_bool() == Some(true)));
-        }
-        h.get() == Some(true)
-    })
-}
-/// x on the row (true) / Settings > Help > Echo Profile box > Show again (false)
-pub fn set_acct_hidden(on: bool) {
-    ACCT_HIDE.with(|h| h.set(Some(on)));
-    crate::lib_fx::ui_set("acct_hide", if on { serde_json::json!(true) } else { serde_json::Value::Null });
 }
 
 fn draw_status(a: &AppWindow) {
@@ -876,10 +859,8 @@ fn draw_status(a: &AppWindow) {
             a.set_rail_health(out.into_iter().map(|o| crate::i18n::tr(&o.1)).collect::<Vec<_>>().join("\n").into());
         }
     }
-    // Echo's #acctrow: "Signed in ✓" / "Get started →" (hidden with its x until Settings > Help > Echo Profile box > Show again)
-    let signed = cfg.cloud_accounts.iter().any(|x| x.provider == "echocloud");
-    a.set_acct_signed(signed);
-    a.set_acct_on((signed || !acct_hidden()) && !crate::community::mode::shows("row"));
+    // the last row at the bottom left says "Sign in" or not
+    a.set_acct_signed(cfg.cloud_accounts.iter().any(|x| x.provider == "echocloud"));
     crate::hdr_home::first_auto(a, cfg.auto_record);
     crate::hdr_home::first_mic(a, cfg.mic, cfg.push_to_talk, cfg.mic_volume);
     match r.session_secs() {
@@ -1685,6 +1666,7 @@ pub fn hide_hook(a: &AppWindow) {
     if a.get_player_open() && !a.global::<crate::Ed>().get_open() {
         a.global::<crate::Play>().invoke_close();
     }
+    crate::lib_cards::ed_home::away(a);
     crate::lib_profile::page::close(a); // a person's page too: its song, pictures and files
 }
 /// the theme's accent colours (popup icon gradient)

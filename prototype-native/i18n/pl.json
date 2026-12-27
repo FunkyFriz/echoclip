@@ -4703,7 +4703,18 @@
   "Shows the mouse pointer in clips, such as in menus and inventories. It isn't shown while the game hides it.": "Pokazuje wskaźnik myszy w klipach, na przykład w menu i ekwipunku. Nie widać go, gdy gra go ukrywa.",
   "Echo is still working on this clip, one moment": "Echo jeszcze pracuje nad tym klipem, chwileczkę",
   "That clip isn't there any more": "Tego klipu już tam nie ma",
-  "far too big for one piece": "o wiele za duże jak na jeden kawałek"
+  "far too big for one piece": "o wiele za duże jak na jeden kawałek",
+  "If they keep using Echo, you both get 1 GB more in Echo Cloud.": "Jeśli zostanie przy Echo, oboje dostaniecie o 1 GB więcej w Echo Cloud.",
+  "If your friend keeps using Echo, you both get 1 GB more in Echo Cloud, up to 10 GB each": "Jeśli znajomy zostanie przy Echo, oboje dostaniecie o 1 GB więcej w Echo Cloud, do 10 GB na osobę",
+  "Add their invite. If you keep using Echo, you both get extra space.": "Dodaj zaproszenie od znajomego. Jeśli zostaniesz przy Echo, oboje dostaniecie dodatkowe miejsce.",
+  "Editor": "Edytor",
+  "CONTINUE EDITING": "KONTYNUUJ EDYCJĘ",
+  "NEW EDIT": "NOWA EDYCJA",
+  "They play in the order you click them.": "Odtwarzają się w kolejności, w jakiej je klikasz.",
+  "Edit {} clips": "Edytuj klipy: {}",
+  "Search to find older clips.": "Starsze klipy znajdziesz przez wyszukiwanie.",
+  "You and Settings": "Ty i ustawienia",
+  "Your profile and signing in are on the left, all settings are behind the gear.": "Po lewej jest Twój profil i logowanie, wszystkie ustawienia są pod zębatką."
  },
  "version": 78
 }

@@ -4703,7 +4703,18 @@
   "Shows the mouse pointer in clips, such as in menus and inventories. It isn't shown while the game hides it.": "Vísir músarvísaran í klippum, til dømis í valmyndum og inventari. Hann sæst ikki, meðan spælið fjalir hann.",
   "Echo is still working on this clip, one moment": "Echo arbeiðir enn við hesum klippinum, eitt bil",
   "That clip isn't there any more": "Klippið er ikki har longur",
-  "far too big for one piece": "alt ov stórt til eitt petti"
+  "far too big for one piece": "alt ov stórt til eitt petti",
+  "If they keep using Echo, you both get 1 GB more in Echo Cloud.": "Um viðkomandi heldur fram at brúka Echo, fáa tit bæði 1 GB meira í Echo Cloud.",
+  "If your friend keeps using Echo, you both get 1 GB more in Echo Cloud, up to 10 GB each": "Um vinur tín heldur fram at brúka Echo, fáa tit bæði 1 GB meira í Echo Cloud, upp til 10 GB hvør",
+  "Add their invite. If you keep using Echo, you both get extra space.": "Legg innbjóðingina frá einum vini afturat. Um tú heldur fram at brúka Echo, fáa tit bæði eyka pláss.",
+  "Editor": "Editor",
+  "CONTINUE EDITING": "HALD FRAM AT REDIGERA",
+  "NEW EDIT": "NÝGG REDIGERING",
+  "They play in the order you click them.": "Tey verða spæld í teirri raðfylgju, tú klikkir á tey.",
+  "Edit {} clips": "Redigera {} klipp",
+  "Search to find older clips.": "Leita fyri at finna eldri klipp.",
+  "You and Settings": "Tú og stillingar",
+  "Your profile and signing in are on the left, all settings are behind the gear.": "Vangi tín og innritan eru til vinstru, allar stillingar eru aftan fyri tannhjólið."
  },
  "version": 75
 }
