@@ -4176,7 +4176,9 @@
   "Basic": "シンプル",
   "Best so far": "これまでのベスト",
   "Best this month": "今月のベスト",
+  "Best of the last 30 days": "過去30日間のベスト",
   "Best this week": "今週のベスト",
+  "Best of the last 7 days": "過去7日間のベスト",
   "Clipping lately": "最近クリップした人",
   "Did a friend invite you?": "友だちに招待されましたか?",
   "Frames and glow": "フレームとグロー",
@@ -4730,7 +4732,10 @@
   "Uploading 1 clip ({})": "1件のクリップをアップロード中 ({})",
   "Uploading {} clips ({})": "{}件のクリップをアップロード中 ({})",
   "Off (Free!)": "オフ（無料！）",
-  "Arabic": "アラビア語"
+  "Arabic": "アラビア語",
+  "Change icon…": "アイコンを変更…",
+  "Remove your icon": "設定したアイコンを削除",
+  "That picture can't be read": "この画像は読み込めません"
  },
- "version": 83
+ "version": 84
 }

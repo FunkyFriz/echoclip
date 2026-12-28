@@ -1331,7 +1331,7 @@ pub mod gamepick {
         g.set_rows(ModelRc::new(VecModel::from(
             list.into_iter()
                 .map(|p| {
-                    let own = Some(&p.mine).filter(|m| !m.is_empty()).and_then(|m| crate::library::LibModel::game_icon_path(m)).and_then(|f| Image::load_from_path(&f).ok());
+                    let own = Some(&p.mine).filter(|m| !m.is_empty()).and_then(|m| crate::foldicon::of_game(m)).and_then(|f| Image::load_from_path(&f).ok());
                     let pic = if own.is_none() && !p.icon.is_empty() { pics::at(&p.icon, 64, 0.0) } else { -1 };
                     let n = if p.n > 0 { crate::pagelook::counted(p.n, "{} clip", "{} clips") } else { String::new() };
                     GameRow { name: p.name.into(), n: n.into(), has: own.is_some(), icon: own.unwrap_or_default(), pic }

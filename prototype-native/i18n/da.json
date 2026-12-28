@@ -4176,7 +4176,9 @@
   "Basic": "Enkel",
   "Best so far": "Bedste indtil nu",
   "Best this month": "Bedste i denne måned",
+  "Best of the last 30 days": "Bedste i de sidste 30 dage",
   "Best this week": "Bedste i denne uge",
+  "Best of the last 7 days": "Bedste i de sidste 7 dage",
   "Clipping lately": "Aktive for nylig",
   "Did a friend invite you?": "Har en ven inviteret dig?",
   "Frames and glow": "Rammer og glød",
@@ -4730,7 +4732,10 @@
   "Uploading 1 clip ({})": "Uploader 1 clip ({})",
   "Uploading {} clips ({})": "Uploader {} clips ({})",
   "Off (Free!)": "Fra (Gratis!)",
-  "Arabic": "Arabisk"
+  "Arabic": "Arabisk",
+  "Change icon…": "Skift ikon…",
+  "Remove your icon": "Fjern dit ikon",
+  "That picture can't be read": "Billedet kan ikke læses"
  },
- "version": 81
+ "version": 82
 }

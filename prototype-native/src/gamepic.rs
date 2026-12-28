@@ -24,7 +24,7 @@ struct List {
 static LIST: Mutex<Option<List>> = Mutex::new(None);
 
 /// letters and numbers only, small: "SCP: Secret Laboratory" = "SCP Secret Laboratory"
-fn key(name: &str) -> String {
+pub fn key(name: &str) -> String {
     name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 
@@ -72,7 +72,7 @@ fn at(dir: &Path, key: &str) -> PathBuf {
 /// goes up when pictures arrived: whoever showed a letter looks again
 pub static CAME: AtomicU32 = AtomicU32::new(0);
 
-/// A folder has no icon: is its game on the website's list? Once per folder and run, in the background; the sidebar is drawn again when
+/// A folder has no icon: is its game on the website's list, or did Steam install it here? Once per folder and run, in the background; the sidebar is drawn again when
 /// the pictures are here.
 pub fn missing(folder: &str) {
     static ASKED: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -111,7 +111,7 @@ fn fetch(k: &str, file: &Path) -> bool {
     let load = |name: &str| echo_core::net::get_json(&format!("{AT}{name}")).map_err(|e| echo_core::recorder::log_line(&format!("game icons: {e}"))).ok();
     let icons = &*list.get_or_insert_with(|| load("list.json").map(|v| read(&v)).unwrap_or_default());
     if !icons.contains_key(k) {
-        return false;
+        return steam(k, file);
     }
     if !file.is_file() {
         let (Some(all), Some(dir)) = (load("small.json"), file.parent()) else { return false };
@@ -119,6 +119,17 @@ fn fetch(k: &str, file: &Path) -> bool {
         echo_core::recorder::log_line(&format!("game icons: {n} from the website"));
     }
     file.is_file()
+}
+
+/// not on the list: a game Steam installed here has its icon in Steam's folder
+fn steam(k: &str, file: &Path) -> bool {
+    let (Some(png), Some(dir)) = (crate::steampic::find(k), file.parent()) else { return false };
+    let tmp = file.with_extension("tmp");
+    let there = std::fs::create_dir_all(dir).and_then(|_| std::fs::write(&tmp, png)).and_then(|_| std::fs::rename(&tmp, file)).is_ok();
+    if there {
+        echo_core::recorder::log_line("game icons: one from Steam");
+    }
+    there
 }
 
 /// small.json's pictures as files, one for each name in the list

@@ -586,8 +586,8 @@ fn reg_text(key: &str, name: &str) -> Option<String> {
     (r == 0).then(|| String::from_utf16_lossy(&buf[..(len as usize / 2).saturating_sub(1)]))
 }
 
-/// Every Steam library's steamapps/common/<game> that exists.
-pub fn steam_game(dir: &str) -> Option<std::path::PathBuf> {
+/// The steamapps folder of every Steam library (the first one can be in it twice).
+pub fn steam_libs() -> Vec<std::path::PathBuf> {
     let mut libs = vec![];
     for r in steam_roots() {
         libs.push(r.join("steamapps"));
@@ -595,7 +595,12 @@ pub fn steam_game(dir: &str) -> Option<std::path::PathBuf> {
             libs.extend(vdf_paths(&t).into_iter().map(|p| std::path::PathBuf::from(p).join("steamapps")));
         }
     }
-    libs.into_iter().map(|l| l.join("common").join(dir)).find(|p| p.is_dir())
+    libs
+}
+
+/// Every Steam library's steamapps/common/<game> that exists.
+pub fn steam_game(dir: &str) -> Option<std::path::PathBuf> {
+    steam_libs().into_iter().map(|l| l.join("common").join(dir)).find(|p| p.is_dir())
 }
 
 fn vdf_paths(t: &str) -> Vec<String> {

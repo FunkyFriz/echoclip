@@ -220,14 +220,12 @@ pub fn start(cb: Box<dyn Fn(u32) + Send + Sync>) {
     let _ = CB.set(cb);
     // only a device with letter keys counts: a user outside the 'input' group may still read a game controller or a
     // mouse (logind gives the seat those), and Echo then listened there and never heard a key all session (15 Dec 2026)
-    let (mut readable, mut keyboards) = (0, 0);
-    for e in std::fs::read_dir("/dev/input").into_iter().flatten().flatten() {
+    let devices: Vec<(Device, bool)> = std::fs::read_dir("/dev/input").into_iter().flatten().flatten().filter_map(|e| {
         let name = e.file_name().to_string_lossy().into_owned();
-        if !name.starts_with("event") || std::fs::File::open(e.path()).is_err() { continue; }
-        readable += 1;
-        let caps = std::fs::read_to_string(format!("/sys/class/input/{name}/device/capabilities/key")).unwrap_or_default();
-        if has_letter_keys(&caps) { keyboards += 1; }
-    }
+        name.starts_with("event").then(|| (device(&name), std::fs::File::open(e.path()).is_ok()))
+    }).collect();
+    let mut readable = devices.iter().filter(|d| d.1 && d.0 != Device::Token).count();
+    let mut keyboards = keyboards(&devices);
     // test hook: ECHO_NO_EVDEV=1 acts as a PC without /dev/input (the Flatpak)
     if std::env::var_os("ECHO_NO_EVDEV").is_some() {
         (readable, keyboards) = (0, 0);
@@ -298,11 +296,50 @@ fn portal_failed(e: String, last: &mut String) {
     crate::linuxutil::set_shortcuts_settled("no shortcut dialog on this desktop");
 }
 
+/// what an input device is for the hotkeys
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Device {
+    Keyboard,
+    /// letter keys and mouse buttons in one: a wireless keyboard with a touchpad, or a mouse that only says it has letters
+    Both,
+    /// a security key (YubiKey): it types one-time passwords, so it says it's a keyboard
+    Token,
+    Other,
+}
+
+/// `vendor` as in sysfs, `marked` = udev calls it a security key
+fn device_of(caps: &str, vendor: &str, marked: bool) -> Device {
+    const YUBICO: &str = "1050";
+    if marked || vendor.trim() == YUBICO { return Device::Token; }
+    match (has_letter_keys(caps), has_key(caps, 272)) { // 272 = BTN_LEFT
+        (true, false) => Device::Keyboard,
+        (true, true) => Device::Both,
+        _ => Device::Other,
+    }
+}
+
+/// /dev/input/`name`: sysfs and udev's notes can be read for a device that can't be opened too
+fn device(name: &str) -> Device {
+    let read = |f: &str| std::fs::read_to_string(format!("/sys/class/input/{name}/{f}")).unwrap_or_default();
+    let notes = std::fs::read_to_string(format!("/run/udev/data/c{}", read("dev").trim())).unwrap_or_default();
+    device_of(&read("device/capabilities/key"), &read("device/id/vendor"), notes.lines().any(|l| l == "E:ID_SECURITY_TOKEN=1"))
+}
+
+/// How many of the devices Echo can open are keyboards (`.1` = it can). A desktop gives its user the security key, and some mice, but not
+/// the keyboard: Echo then listened to those and never heard a key. So a security key never counts, and one that is both only as
+/// long as no real keyboard is closed to Echo.
+fn keyboards(devices: &[(Device, bool)]) -> usize {
+    let n = |d: Device, open: bool| devices.iter().filter(|x| **x == (d, open)).count();
+    let real = n(Device::Keyboard, true);
+    if real == 0 && n(Device::Keyboard, false) > 0 { 0 } else { real + n(Device::Both, true) }
+}
+
 /// a device's key bitmap from sysfs (".../capabilities/key": hex words, the last one = keys 0-63) has A, Z and Space
 fn has_letter_keys(caps: &str) -> bool {
-    let words: Vec<u64> = caps.split_whitespace().rev().map(|w| u64::from_str_radix(w, 16).unwrap_or(0)).collect();
-    let has = |k: usize| words.get(k / 64).is_some_and(|w| w >> (k % 64) & 1 == 1);
-    has(30) && has(44) && has(57) // KEY_A, KEY_Z, KEY_SPACE
+    [30, 44, 57].iter().all(|&k| has_key(caps, k)) // KEY_A, KEY_Z, KEY_SPACE
+}
+fn has_key(caps: &str, k: usize) -> bool {
+    caps.split_whitespace().rev().nth(k / 64).is_some_and(|w| u64::from_str_radix(w, 16).unwrap_or(0) >> (k % 64) & 1 == 1)
 }
 
 // ---------------- evdev ----------------
@@ -321,6 +358,8 @@ fn evdev_loop() {
                 let p = e.path();
                 if !e.file_name().to_string_lossy().starts_with("event") || open.lock().unwrap_or_else(|e| e.into_inner()).contains(&p) { continue; }
                 if let Ok(f) = std::fs::File::open(&p) {
+                    // a security key's one-time passwords are none of Echo's business. Its path isn't noted: a keyboard may get it next
+                    if device(&e.file_name().to_string_lossy()) == Device::Token { continue; }
                     open.lock().unwrap_or_else(|e| e.into_inner()).insert(p.clone());
                     let open = open.clone();
                     std::thread::spawn(move || reader(f, &p, &open));
@@ -806,6 +845,28 @@ mod tests {
         assert!(!super::has_letter_keys(""));
         // a game controller: buttons (BTN_SOUTH ... 0x130-0x13e) only
         assert!(!super::has_letter_keys("7fdb000000000000 0 0 0 0"));
+    }
+    #[test]
+    fn a_security_key_or_a_mouse_is_no_keyboard() {
+        use super::{device_of, keyboards, Device::*};
+        // read from sysfs: a keyboard, and a mouse whose receiver says it has every key
+        let board = "1000000000007 ff980000000007ff febeffdfffefffff fffffffffffffffe";
+        let mouse = "3f00733fff 0 0 483ffff17aff32d bfd4444600000000 ffff0001 130ff38b17d007 ffe77bfad9415fed fdbeffdf77cfffff fffffffffffffffe";
+        assert_eq!(device_of(board, "31e3\n", false), Keyboard);
+        assert_eq!(device_of(mouse, "046d\n", false), Both);
+        assert_eq!(device_of("1f0000 0 0 0 0", "31e3\n", false), Other);
+        // a security key says it has a keyboard's keys
+        assert_eq!(device_of(board, "1050\n", false), Token);
+        assert_eq!(device_of(board, "20a0\n", true), Token);
+
+        assert_eq!(keyboards(&[(Token, true), (Keyboard, false)]), 0, "the desktop's shortcuts then");
+        assert_eq!(keyboards(&[(Token, true)]), 0);
+        assert_eq!(keyboards(&[(Both, true), (Keyboard, false)]), 0, "only the mouse is open");
+        // everybody else stays where they were
+        assert_eq!(keyboards(&[(Both, true), (Other, true)]), 1, "a keyboard with a touchpad, the only one");
+        assert_eq!(keyboards(&[(Both, true), (Keyboard, true), (Token, true)]), 2);
+        assert_eq!(keyboards(&[(Keyboard, true), (Keyboard, false)]), 1, "one keyboard is open, a laptop's own isn't");
+        assert_eq!(keyboards(&[(Other, true), (Other, false)]), 0);
     }
     #[test]
     fn only_the_app_id_refusal_registers() {

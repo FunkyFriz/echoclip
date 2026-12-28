@@ -266,7 +266,14 @@ pub(super) fn window_game(instance: &str, class: &str, title: &str, fullscreen: 
 
 #[cfg(test)]
 mod one_name_tests {
-    use super::{game_name_raw, icon_files, same_game, seen_as, Path};
+    use super::{first_try, game_name_raw, icon_files, is_java, same_game, seen_as, Path};
+
+    #[test]
+    fn java_s_picture_is_no_game_s_and_each_game_is_tried_once() {
+        assert!(is_java(r"C:\Program Files\Java\bin\javaw.exe") && is_java("java"));
+        assert!(!is_java(r"D:\Games\VRChat\VRChat.exe") && !is_java(r"C:\javaw\Game.exe"));
+        assert!(first_try("icon test") && !first_try("icon test") && first_try("icon test 2") && !first_try(""));
+    }
 
     #[test]
     fn a_game_without_an_icon_of_its_own_takes_the_account_s_or_the_website_s() {
@@ -501,10 +508,12 @@ pub fn remember_game_pid(name: &str, exe: &str, pid: u32) {
     let stem = exe_stem(exe);
     let bare: Vec<String> = m.iter().filter(|(k, e)| *e == exe && !k.eq_ignore_ascii_case(name) && k.eq_ignore_ascii_case(tidy_stem(&stem)) && same_game(k, name)).map(|(k, _)| k.clone()).collect();
     if bare.is_empty() && m.get(name).map_or(false, |e| e == exe) {
-        // Linux: a game seen before still without an icon gets another try (once per run)
-        #[cfg(target_os = "linux")]
+        // a game seen before still without an icon gets another try (once per run)
         if super::streamed::own_icon(exe) {
+            #[cfg(target_os = "linux")]
             linux_game_icon(name, exe, pid, &icon);
+            #[cfg(windows)]
+            windows_game_icon(name, exe, &icon);
         }
         return;
     }
@@ -520,19 +529,43 @@ pub fn remember_game_pid(name: &str, exe: &str, pid: u32) {
     }
     #[cfg(target_os = "linux")]
     linux_game_icon(name, exe, pid, &icon);
-    // exe icon -> png (once)
-    if !exe.is_empty() && !icon.exists() {
-        let _ = fs::create_dir_all(app_dir().join("icons"));
-        #[cfg(windows)]
-        if let Some(px) = crate::winutil::exe_icon_bgra(exe, 64) {
-            // raw pixels -> PNG with ffmpeg
-            let raw = std::env::temp_dir().join("echo_icon.raw");
-            if fs::write(&raw, &px).is_ok() {
-                let _ = ffmpeg().args(["-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", "64x64", "-i"])
-                    .arg(&raw).args(["-frames:v", "1"]).arg(&icon).stdout(Stdio::null()).stderr(Stdio::null()).status();
-                let _ = fs::remove_file(&raw);
-            }
-        }
+    #[cfg(windows)]
+    windows_game_icon(name, exe, &icon);
+}
+
+/// Each game is tried once per run: true = now, by whoever asked first
+fn first_try(name: &str) -> bool {
+    static TRIED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    let Ok(mut t) = TRIED.lock() else { return false };
+    let new = !name.is_empty() && !t.iter().any(|x| x == name);
+    if new {
+        t.push(name.to_string());
+    }
+    new
+}
+
+/// Java's own program: its picture is the coffee cup, never the game's (Minecraft has one on the website's list)
+#[cfg(any(windows, test))]
+fn is_java(exe: &str) -> bool {
+    matches!(exe_stem(exe).to_lowercase().as_str(), "java" | "javaw")
+}
+
+/// Windows: the icon in the game's .exe. It was only tried when a game was seen for the very first time (28 Dec 2026): an update that
+/// had the file open, or no ffmpeg yet, and the game kept its letter for good.
+#[cfg(windows)]
+fn windows_game_icon(name: &str, exe: &str, icon: &Path) {
+    if exe.is_empty() || is_java(exe) || icon.exists() || !first_try(name) { return; }
+    let _ = fs::create_dir_all(app_dir().join("icons"));
+    let Some(px) = crate::winutil::exe_icon_bgra(exe, 64) else {
+        log_line(&format!("game icon: {name} - none in its program"));
+        return;
+    };
+    // raw pixels -> PNG with ffmpeg
+    let raw = std::env::temp_dir().join(format!("echo_icon-{}.raw", safe_name(name)));
+    if fs::write(&raw, &px).is_ok() {
+        let _ = ffmpeg().args(["-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", "64x64", "-i"])
+            .arg(&raw).args(["-frames:v", "1"]).arg(icon).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        let _ = fs::remove_file(&raw);
     }
 }
 
@@ -540,12 +573,7 @@ pub fn remember_game_pid(name: &str, exe: &str, pid: u32) {
 /// Each game is tried once per run; nothing found = the folder keeps its letter.
 #[cfg(target_os = "linux")]
 fn linux_game_icon(name: &str, exe: &str, pid: u32, icon: &Path) {
-    static TRIED: Mutex<Vec<String>> = Mutex::new(Vec::new());
-    if icon.exists() || name.is_empty() { return; }
-    match TRIED.lock() {
-        Ok(mut t) if !t.iter().any(|x| x == name) => t.push(name.to_string()),
-        _ => return,
-    }
+    if icon.exists() || !first_try(name) { return; }
     let _ = fs::create_dir_all(app_dir().join("icons"));
     // in the background: a search through Wine prefixes can take a moment (the library picks the file up when it's there)
     let (name, exe, icon) = (name.to_string(), exe.to_string(), icon.to_path_buf());
@@ -555,14 +583,18 @@ fn linux_game_icon(name: &str, exe: &str, pid: u32, icon: &Path) {
     });
 }
 
-/// Start-up (Linux): games in games.json without an icon get one, in the background (once per run).
+/// Start-up: games in games.json without an icon get one, in the background (once per run).
 pub fn backfill_game_icons() {
+    let games = games_seen();
+    let all = games.into_iter().filter(|(_, e)| super::streamed::own_icon(e)).map(|(n, e)| (app_dir().join("icons").join(format!("{}.png", safe_name(&n))), n, e));
     #[cfg(target_os = "linux")]
+    for (icon, name, exe) in all {
+        linux_game_icon(&name, &exe, 0, &icon);
+    }
+    #[cfg(windows)]
     {
-        let games: std::collections::BTreeMap<String, String> = games_seen();
-        for (name, exe) in games.iter().filter(|(_, e)| super::streamed::own_icon(e)) {
-            linux_game_icon(name, exe, 0, &app_dir().join("icons").join(format!("{}.png", safe_name(name))));
-        }
+        let all: Vec<_> = all.filter(|(icon, _, exe)| !icon.exists() && Path::new(exe).is_file()).collect();
+        std::thread::spawn(move || all.iter().for_each(|(icon, name, exe)| windows_game_icon(name, exe, icon)));
     }
 }
 

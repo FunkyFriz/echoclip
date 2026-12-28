@@ -4134,7 +4134,9 @@
   "Basic": "Egyszerű",
   "Best so far": "Az eddigi legjobbak",
   "Best this month": "A hónap legjobbjai",
+  "Best of the last 30 days": "Az elmúlt 30 nap legjobbjai",
   "Best this week": "A hét legjobbjai",
+  "Best of the last 7 days": "Az elmúlt 7 nap legjobbjai",
   "Clipping lately": "Aktívak mostanában",
   "Did a friend invite you?": "Egy barátod hívott meg?",
   "Frames and glow": "Keretek és ragyogás",
@@ -4690,7 +4692,10 @@
   "Uploading {} clips ({})": "{} klip feltöltése ({})",
   "Upload to the cloud": "Feltöltés a felhőbe",
   "Off (Free!)": "Ki (Ingyen!)",
-  "Arabic": "Arab"
+  "Arabic": "Arab",
+  "Change icon…": "Ikon módosítása…",
+  "Remove your icon": "Saját ikon eltávolítása",
+  "That picture can't be read": "Ez a kép nem olvasható"
  },
- "version": 64
+ "version": 65
 }

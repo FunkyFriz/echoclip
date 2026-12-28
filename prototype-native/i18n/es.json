@@ -4176,7 +4176,9 @@
   "Basic": "Básica",
   "Best so far": "Lo mejor hasta ahora",
   "Best this month": "Lo mejor de este mes",
+  "Best of the last 30 days": "Lo mejor de los últimos 30 días",
   "Best this week": "Lo mejor de esta semana",
+  "Best of the last 7 days": "Lo mejor de los últimos 7 días",
   "Clipping lately": "Activos últimamente",
   "Did a friend invite you?": "¿Te ha invitado un amigo?",
   "Frames and glow": "Marcos y brillo",
@@ -4730,7 +4732,10 @@
   "Uploading 1 clip ({})": "Subiendo 1 clip ({})",
   "Uploading {} clips ({})": "Subiendo {} clips ({})",
   "Off (Free!)": "Desactivado (¡Gratis!)",
-  "Arabic": "Árabe"
+  "Arabic": "Árabe",
+  "Change icon…": "Cambiar icono…",
+  "Remove your icon": "Quitar tu icono",
+  "That picture can't be read": "No se puede leer esa imagen"
  },
- "version": 83
+ "version": 84
 }

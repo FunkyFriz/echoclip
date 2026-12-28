@@ -4176,7 +4176,9 @@
   "Basic": "Eenvoudig",
   "Best so far": "Beste tot nu toe",
   "Best this month": "Beste van deze maand",
+  "Best of the last 30 days": "Beste van de laatste 30 dagen",
   "Best this week": "Beste van deze week",
+  "Best of the last 7 days": "Beste van de laatste 7 dagen",
   "Clipping lately": "Onlangs actief",
   "Did a friend invite you?": "Heeft een vriend je uitgenodigd?",
   "Frames and glow": "Randen en gloed",
@@ -4730,7 +4732,10 @@
   "Uploading 1 clip ({})": "1 clip uploaden ({})",
   "Uploading {} clips ({})": "{} clips uploaden ({})",
   "Off (Free!)": "Uit (Gratis!)",
-  "Arabic": "Arabisch"
+  "Arabic": "Arabisch",
+  "Change icon…": "Pictogram wijzigen…",
+  "Remove your icon": "Eigen pictogram verwijderen",
+  "That picture can't be read": "Die afbeelding kan niet worden gelezen"
  },
- "version": 81
+ "version": 82
 }

@@ -15,6 +15,8 @@ use windows_sys::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHan
 use windows_sys::Win32::System::Threading::{CreateEventW, GetCurrentProcess, OpenProcess, SetEvent, Sleep, TerminateProcess, WaitForSingleObject, INFINITE, PROCESS_TERMINATE};
 
 const LAST_MS: u32 = 3000;
+/// starts a line that says what was going on: what the encoder was doing, and where the memory was that couldn't be used
+const DOING: &str = "@";
 
 struct Ready {
     exe: PathBuf,
@@ -26,6 +28,8 @@ static READY: OnceLock<Ready> = OnceLock::new();
 static BEFORE: OnceLock<LPTOP_LEVEL_EXCEPTION_FILTER> = OnceLock::new();
 static CODE: AtomicI32 = AtomicI32::new(0);
 static AT: AtomicUsize = AtomicUsize::new(0);
+/// the address an access violation asked for
+static WANTED: AtomicUsize = AtomicUsize::new(usize::MAX);
 /// the broken thread's state: its stack stays as it is while the filter waits
 static STATE: AtomicUsize = AtomicUsize::new(0);
 static STARTED: AtomicBool = AtomicBool::new(false);
@@ -61,10 +65,13 @@ fn helper() {
         unsafe { SetEvent(r.done as HANDLE) };
         return;
     }
+    let doing = echo_core::encshut::moment(); // before anything here takes time
     if ARMED.load(SeqCst) {
         STARTED.store(start(), SeqCst);
     }
-    let broke = format!("{:x} {}", CODE.load(SeqCst), place(AT.load(SeqCst)));
+    let doing = doing.map(|m| format!("\n{DOING}{m}")).unwrap_or_default();
+    let wanted = near_zero(CODE.load(SeqCst), WANTED.load(SeqCst)).map(|m| format!("\n{DOING}{m}")).unwrap_or_default();
+    let broke = format!("{:x} {}{wanted}{doing}", CODE.load(SeqCst), place(AT.load(SeqCst)));
     let _ = std::fs::write(&r.code, broke);
     DEALT.store(true, SeqCst);
     // only now: a stack that is broken itself can end this thread too, and then everything above is done
@@ -88,6 +95,9 @@ unsafe extern "system" fn filter(p: *const EXCEPTION_POINTERS) -> i32 {
             if let Some(e) = p.as_ref().and_then(|p| p.ExceptionRecord.as_ref()) {
                 CODE.store(e.ExceptionCode, SeqCst);
                 AT.store(e.ExceptionAddress as usize, SeqCst);
+                if e.NumberParameters >= 2 {
+                    WANTED.store(e.ExceptionInformation[1], SeqCst);
+                }
             }
             STATE.store(p.as_ref().map_or(0, |p| p.ContextRecord as usize), SeqCst);
             SetEvent(r.wake as HANDLE);
@@ -107,6 +117,12 @@ unsafe extern "system" fn filter(p: *const EXCEPTION_POINTERS) -> i32 {
     }
     // SAFETY: the filter that was there before me, with what Windows gave me.
     BEFORE.get().copied().flatten().map_or(0, |f| unsafe { f(p) })
+}
+
+/// An access violation close to 0 means a thing that isn't there (yet, or any more); far from it, memory that was given back. The address
+/// itself only says something in the first case.
+fn near_zero(code: i32, wanted: usize) -> Option<String> {
+    (code == 0xc0000005_u32 as i32 && wanted != usize::MAX).then(|| if wanted < 0x10000 { format!("memory 0x{wanted:x}") } else { "memory far off".into() }) // English for everybody
 }
 
 /// "atio6axx.dll +0x1234": the file an address belongs to
@@ -174,13 +190,16 @@ pub fn desktop_there() -> bool {
     true
 }
 
-/// "0xc0000005 in ntdll.dll +0x1234, called from nvoglv64.dll, Echo" out of what the helper wrote down
+/// "0xc0000005 in ntdll.dll +0x1234, called from nvoglv64.dll, Echo, while an encoder ran" out of what the helper wrote down
 pub fn words(text: &str) -> Option<String> {
     let mut l = text.trim().lines();
     let (code, at) = l.next()?.split_once(' ')?;
-    let from = callers::files(at, &l.map(String::from).collect::<Vec<_>>());
+    let (doing, way): (Vec<&str>, Vec<&str>) = l.partition(|l| l.starts_with(DOING));
+    let from = callers::files(at, &way.into_iter().map(String::from).collect::<Vec<_>>());
     let from = if from.is_empty() { String::new() } else { format!(", called from {}", from.join(", ")) }; // English for everybody
-    Some(format!("0x{:08x} in {at}{from}", u32::from_str_radix(code, 16).ok()?)) // English for everybody
+    let doing: String = doing.iter().map(|d| format!(", {}", &d[DOING.len()..])).collect();
+    // the callers last: a report is cut at 140 letters
+    Some(format!("0x{:08x} in {at}{doing}{from}", u32::from_str_radix(code, 16).ok()?)) // English for everybody
 }
 
 #[cfg(test)]
@@ -191,6 +210,12 @@ mod tests {
     fn names_the_file_a_crash_happened_in() {
         assert_eq!(words("c0000005 atio6axx.dll +0x1234\n").as_deref(), Some("0xc0000005 in atio6axx.dll +0x1234"));
         assert_eq!(words("c0000005 ntdll.dll +0x1a12d\nntdll.dll +0x20\nnvoglv64.dll +0x7\nEcho +0x9").as_deref(), Some("0xc0000005 in ntdll.dll +0x1a12d, called from nvoglv64.dll, Echo"));
+        assert_eq!(words("c0000005 ntdll.dll +0x1\n@while an encoder ran\nnvEncMFTH264x.dll +0x7").as_deref(), Some("0xc0000005 in ntdll.dll +0x1, while an encoder ran, called from nvEncMFTH264x.dll"));
+        assert_eq!(words("c0000005 ntdll.dll +0x1\n@while an encoder ran").as_deref(), Some("0xc0000005 in ntdll.dll +0x1, while an encoder ran"));
+        assert_eq!(words("c0000005 ntdll.dll +0x1\n@memory 0x28\n@while an encoder ran\nx.dll +0x7").as_deref(), Some("0xc0000005 in ntdll.dll +0x1, memory 0x28, while an encoder ran, called from x.dll"));
+        assert_eq!(near_zero(0xc0000005_u32 as i32, 0x28).as_deref(), Some("memory 0x28"));
+        assert!(near_zero(0xc0000005_u32 as i32, 0x7ff0_1234_5678).is_some_and(|t| !t.contains("7ff0")), "no address of this PC in a report");
+        assert!(near_zero(0xc0000094_u32 as i32, 0x28).is_none() && near_zero(0xc0000005_u32 as i32, usize::MAX).is_none());
         assert_eq!(words(""), None);
         assert!(place(place as fn(usize) -> String as usize).starts_with("Echo +0x"));
         assert_eq!((place(8).as_str(), place(0).as_str()), ("an unknown place", "an unknown place"));

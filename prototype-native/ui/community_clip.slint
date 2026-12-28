@@ -468,7 +468,7 @@ component Screen inherits Rectangle {
                 interval: 100ms;
                 // never while somebody is writing: the next clip would take the words along
                 running: !Cc.held && !nt.has-hover && !xt.has-hover && Cc.draft == "" && Cc.answer == "";
-                triggered => { Cc.next-in += 0.02; if (Cc.next-in >= 1) { Cc.held = true; Cc.act("next", ""); } }
+                triggered => { Cc.next-in += 0.02; if (Cc.next-in >= 1) { Cc.held = true; Cc.act("next", "auto"); } }
             }
             nc := Rectangle {
                 x: 0;

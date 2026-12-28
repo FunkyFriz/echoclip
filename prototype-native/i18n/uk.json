@@ -4176,7 +4176,9 @@
   "Basic": "Проста",
   "Best so far": "Найкраще за весь час",
   "Best this month": "Найкраще за місяць",
+  "Best of the last 30 days": "Найкраще за останні 30 днів",
   "Best this week": "Найкраще за тиждень",
+  "Best of the last 7 days": "Найкраще за останні 7 днів",
   "Clipping lately": "Активні останнім часом",
   "Did a friend invite you?": "Тебе запросив друг?",
   "Frames and glow": "Рамки та сяйво",
@@ -4730,7 +4732,10 @@
   "Uploading 1 clip ({})": "Завантажується 1 кліп ({})",
   "Uploading {} clips ({})": "Завантажується кліпів: {} ({})",
   "Off (Free!)": "Вимк. (Безкоштовно!)",
-  "Arabic": "Арабська"
+  "Arabic": "Арабська",
+  "Change icon…": "Змінити значок…",
+  "Remove your icon": "Видалити свій значок",
+  "That picture can't be read": "Не вдається прочитати це зображення"
  },
- "version": 81
+ "version": 82
 }

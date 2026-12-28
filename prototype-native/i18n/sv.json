@@ -4176,7 +4176,9 @@
   "Basic": "Enkel",
   "Best so far": "Bäst hittills",
   "Best this month": "Bäst den här månaden",
+  "Best of the last 30 days": "Bäst de senaste 30 dagarna",
   "Best this week": "Bäst den här veckan",
+  "Best of the last 7 days": "Bäst de senaste 7 dagarna",
   "Clipping lately": "Aktiva på sistone",
   "Did a friend invite you?": "Har en vän bjudit in dig?",
   "Frames and glow": "Ramar och glöd",
@@ -4730,7 +4732,10 @@
   "Uploading 1 clip ({})": "Laddar upp 1 klipp ({})",
   "Uploading {} clips ({})": "Laddar upp {} klipp ({})",
   "Off (Free!)": "Av (Gratis!)",
-  "Arabic": "Arabiska"
+  "Arabic": "Arabiska",
+  "Change icon…": "Byt ikon…",
+  "Remove your icon": "Ta bort din ikon",
+  "That picture can't be read": "Bilden kan inte läsas"
  },
- "version": 82
+ "version": 83
 }

@@ -410,7 +410,9 @@
   "Best of the month": "أفضل ما في الشهر",
   "Best so far": "الأفضل حتى الآن",
   "Best this month": "الأفضل هذا الشهر",
+  "Best of the last 30 days": "الأفضل في آخر 30 يومًا",
   "Best this week": "الأفضل هذا الأسبوع",
+  "Best of the last 7 days": "الأفضل في آخر 7 أيام",
   "Beta": "Beta",
   "Beta gets new versions a little earlier than everyone else.": "تصل الإصدارات الجديدة إلى Beta قبل غيرها بقليل.",
   "Biggest first": "الأكبر أولًا",
@@ -3854,7 +3856,10 @@
   "✓ Healthy": "✓ سليم",
   "✓ Healthy · {} free": "✓ سليم · المتاح {}",
   "✓ Heard \"{}\". Echo Clip It works.": "✓ سمع Echo «{}». الأمر Echo Clip It يعمل.",
-  "✓ Your mic works (loudest {} dB).": "✓ الميكروفون يعمل (الأعلى {} dB)."
+  "✓ Your mic works (loudest {} dB).": "✓ الميكروفون يعمل (الأعلى {} dB).",
+  "Change icon…": "تغيير الأيقونة…",
+  "Remove your icon": "إزالة أيقونتك",
+  "That picture can't be read": "تعذّرت قراءة هذه الصورة"
  },
- "version": 2
+ "version": 3
 }

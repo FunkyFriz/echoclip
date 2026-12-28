@@ -4176,7 +4176,9 @@
   "Basic": "Vienkārša",
   "Best so far": "Līdz šim labākie",
   "Best this month": "Šī mēneša labākie",
+  "Best of the last 30 days": "Pēdējo 30 dienu labākie",
   "Best this week": "Šīs nedēļas labākie",
+  "Best of the last 7 days": "Pēdējo 7 dienu labākie",
   "Clipping lately": "Aktīvi pēdējā laikā",
   "Did a friend invite you?": "Vai tevi uzaicināja draugs?",
   "Frames and glow": "Rāmji un mirdzums",
@@ -4730,7 +4732,10 @@
   "Uploading 1 clip ({})": "Augšupielādē 1 klipu ({})",
   "Uploading {} clips ({})": "Augšupielādējamie klipi: {} ({})",
   "Off (Free!)": "Izslēgts (Bez maksas!)",
-  "Arabic": "Arābu"
+  "Arabic": "Arābu",
+  "Change icon…": "Mainīt ikonu…",
+  "Remove your icon": "Noņemt savu ikonu",
+  "That picture can't be read": "Šo attēlu nevar nolasīt"
  },
- "version": 82
+ "version": 83
 }

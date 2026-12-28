@@ -880,5 +880,7 @@
  "CONTINUE EDITING",
  "NEW EDIT",
  "Exact",
- "Frame-exact start (re-encodes, a bit slower)"
+ "Frame-exact start (re-encodes, a bit slower)",
+ "Best this week",
+ "Best this month"
 ]

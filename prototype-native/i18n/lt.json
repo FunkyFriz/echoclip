@@ -4176,7 +4176,9 @@
   "Basic": "Paprasta",
   "Best so far": "Geriausi iki šiol",
   "Best this month": "Geriausi šį mėnesį",
+  "Best of the last 30 days": "Geriausi per pastarąsias 30 dienų",
   "Best this week": "Geriausi šią savaitę",
+  "Best of the last 7 days": "Geriausi per pastarąsias 7 dienas",
   "Clipping lately": "Aktyvūs pastaruoju metu",
   "Did a friend invite you?": "Tave pakvietė draugas?",
   "Frames and glow": "Rėmeliai ir švytėjimas",
@@ -4730,7 +4732,10 @@
   "Uploading 1 clip ({})": "Įkeliamas 1 klipas ({})",
   "Uploading {} clips ({})": "Įkeliama klipų: {} ({})",
   "Off (Free!)": "Išjungta (Nemokamai!)",
-  "Arabic": "Arabų"
+  "Arabic": "Arabų",
+  "Change icon…": "Keisti piktogramą…",
+  "Remove your icon": "Pašalinti savo piktogramą",
+  "That picture can't be read": "Šio paveikslėlio nepavyksta perskaityti"
  },
- "version": 83
+ "version": 84
 }

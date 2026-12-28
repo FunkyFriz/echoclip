@@ -20,17 +20,36 @@ const STAMP: &str = "-use_wallclock_as_timestamps";
 /// ffmpeg reads the pictures and the sound in step: a picture that is ahead waits in the pipe until its sound is there, up to 75 ms. The
 /// kernel's own 64 KB are 17 ms at 30 Mbit/s, and while the pipe is full gpu-screen-recorder makes no pictures: 2.0.65 lost a quarter of
 /// them at 120 fps. This is the most a program gets without root rights, room for 75 ms at 110 Mbit/s and enough up to 130 when tried.
-#[cfg(target_os = "linux")]
 const ROOM: i32 = 1 << 20;
 /// Above this even that is too small, so those recordings keep the old way: there the sound is ahead, and no picture waits
 const MOST_KBPS: u32 = 120_000;
 
 /// The recorder ffmpeg's options for the pipe the pictures come through
 pub(super) fn input(container: &str, pipe: &str, fps: u32, kbps: u32) -> Vec<String> {
-    if kbps > MOST_KBPS {
-        crate::recorder::log_line(&format!("gsr: {} Mbit/s is too much for the pictures' own times, the time of day is used", kbps / 1000));
+    let room = room();
+    let small = too_small(kbps, room);
+    if small {
+        crate::recorder::log_line(&format!("gsr: {} Mbit/s is too much for the pictures' own times in a pipe of {} KB, the time of day is used", kbps / 1000, room / 1024));
     }
-    args(container, pipe, fps, OFF.load(Ordering::Relaxed) || kbps > MOST_KBPS)
+    args(container, pipe, fps, OFF.load(Ordering::Relaxed) || small)
+}
+
+/// a smaller pipe holds the same moment of a smaller bitrate
+fn too_small(kbps: u32, room: i32) -> bool {
+    i64::from(kbps) * i64::from(ROOM) > i64::from(MOST_KBPS) * i64::from(room)
+}
+
+/// How much room a pipe gets on this PC right now. Linux gives all programs of one person 64 MB together, and a Windows game counts there:
+/// with 943 pipes of Wine's open (28 Dec 2026) the kernel refused every bigger one, Echo kept its 64 KB and lost pictures. Asked with a
+/// pipe of its own: gpu-screen-recorder may already wait for a reader at the real one, and would end when that reader goes away again.
+#[cfg(target_os = "linux")]
+fn room() -> i32 {
+    const PLAIN: i32 = 64 << 10;
+    std::io::pipe().ok().and_then(|(r, _w)| widen(&File::from(std::os::fd::OwnedFd::from(r))).ok()).unwrap_or(PLAIN)
+}
+#[cfg(not(target_os = "linux"))]
+fn room() -> i32 {
+    ROOM
 }
 
 fn args(container: &str, pipe: &str, fps: u32, by_day: bool) -> Vec<String> {
@@ -251,13 +270,27 @@ mod tests {
         let mut held = 0;
         while let Ok(n) = w.write(&[0u8; 4096]) { held += n; }
         let _ = std::fs::remove_file(&pipe);
-        assert!(reader.is_ok() && held >= 200_000, "{held} bytes");
+        // a PC with many pipes in use gives no bigger one (Wine alone can do that): then the recorder must not count on it
+        let small = args_of(30_000).contains(&STAMP.to_string());
+        assert!(reader.is_ok() && (held >= 200_000 || small), "{held} bytes");
+    }
+
+    fn args_of(kbps: u32) -> Vec<String> {
+        input("mpegts", "/run/p", 60, kbps)
+    }
+
+    #[test]
+    fn a_pipe_that_stays_small_keeps_the_old_way() {
+        assert!(!too_small(MOST_KBPS, ROOM) && too_small(MOST_KBPS + 1, ROOM));
+        assert!(!too_small(30_000, ROOM / 4) && too_small(50_000, ROOM / 4), "a quarter was enough for 30 Mbit/s when tried");
+        assert!(too_small(8_000, 64 << 10) && too_small(30_000, 64 << 10), "what the kernel gives by itself");
     }
 
     #[test]
     fn a_bitrate_the_pipe_has_no_room_for_keeps_the_old_way() {
-        let own = |kbps| !input("mpegts", "/run/p", 60, kbps).contains(&STAMP.to_string());
-        assert!(own(30_000) && own(MOST_KBPS) && !own(MOST_KBPS + 1) && !own(500_000));
+        let own = |kbps| !args_of(kbps).contains(&STAMP.to_string());
+        assert!(!own(MOST_KBPS + 1) && !own(500_000));
+        assert!(room() < ROOM || own(30_000) && own(MOST_KBPS));
     }
 
     /// ffmpeg read the first bytes before Echo looked

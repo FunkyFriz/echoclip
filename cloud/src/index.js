@@ -3390,7 +3390,7 @@ const app = {
         if (url.searchParams.has("m")) await count(() => countPerf(req, env, url, um[1], um[3]));
         if (url.searchParams.get("first") === "1") await count(() => countInstall(req, env, um[1], um[3], who));
         // 7 Dec 2026: Echo 2.0.48+ sends cr=1 once after it crashed (crashmark.rs) - the crash-free rate per version
-        if (url.searchParams.get("cr") === "1") await count(() => countCrash(req, env, um[1], um[3], { bump, allow, netOf }));
+        if (url.searchParams.get("cr") === "1") await count(() => countCrash(req, env, um[1], url.searchParams.get("cv") || um[3], { bump, allow, netOf })); // cv = an update came after the crash
         await count(() => noteChoice(env, req, url, who, { sha256 }));   // com=: is Community on there
         await count(() => noteDayOne(env, req, url, who, { sha256, allow }));   // did a new PC save a clip on a later day, do clips save
         const res = await update(env, um[1], um[3], ch);

@@ -98,6 +98,11 @@
 
   <!-- ci/build.yml adds a <release> for every publish to the public repo's copy of this file (newest first) -->
   <releases>
+    <release version="2.0.69" date="2026-12-28">
+      <description>
+        <p>Folders can have your own icon: right-click one in the Library and choose Change icon. Select several clips by dragging a box over them. Windows with an NVIDIA card: a fix for Echo crashing when recording stops or a setting changes, and the graphics driver can't change a recording's contrast or colours any more. Linux: clips stay smooth when recording starts next to a Windows game, and the clip keys work with a YubiKey plugged in. More games get their icon by themselves.</p>
+      </description>
+    </release>
     <release version="2.0.68" date="2026-12-28">
       <description>
         <p>Echo is in Arabic now, under Settings &gt; Appearance &gt; Language. Upload several clips at once: select them in the Library and click Upload. Updates show how far the download is and go on where they stopped if your internet drops, and the ones after this load faster right after a release. Every trim starts exactly where you set it, so the Exact box is gone. Windows with an NVIDIA card: Echo shouldn't crash any more when recording stops or starts. Linux: the new logo stays in the taskbar, and the Flatpak finds Counter-Strike 2 and Dota 2 from Steam.</p>
@@ -241,11 +246,6 @@
     <release version="2.0.40" date="2026-12-05">
       <description>
         <p>Smoother clips on Windows: no more hitches every second or so on AMD and NVIDIA cards, and on 60 Hz monitors every frame the game draws is caught. New: Record whole games (Record starts when a game opens and saves when it closes, and your clip keys keep working during it), and a When you shout auto-clip.</p>
-      </description>
-    </release>
-    <release version="2.0.39" date="2026-12-04">
-      <description>
-        <p>Fixes: saving a clip no longer throws games in exclusive fullscreen back to the desktop, Echo's window no longer comes back from the taskbar with Windows' own title bar and dead clicks, and Echo now warns you when your drive is too full to keep recording (before, clips just quietly stopped saving). Linux: ultrawide screens record at the height you picked.</p>
       </description>
     </release>
   </releases>

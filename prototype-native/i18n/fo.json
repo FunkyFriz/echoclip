@@ -4176,7 +4176,9 @@
   "Basic": "Einfalt",
   "Best so far": "Best higartil",
   "Best this month": "Best henda mánaðin",
+  "Best of the last 30 days": "Best seinastu 30 dagarnar",
   "Best this week": "Best hesa vikuna",
+  "Best of the last 7 days": "Best seinastu 7 dagarnar",
   "Clipping lately": "Virkin í seinastuni",
   "Did a friend invite you?": "Hevur ein vinur boðið tær?",
   "Frames and glow": "Rammur og glóð",
@@ -4730,7 +4732,10 @@
   "Uploading 1 clip ({})": "Leggur 1 klipp upp ({})",
   "Uploading {} clips ({})": "Leggur {} klipp upp ({})",
   "Off (Free!)": "Sløkt (Ókeypis!)",
-  "Arabic": "Arabiskt"
+  "Arabic": "Arabiskt",
+  "Change icon…": "Skift ikon…",
+  "Remove your icon": "Tak títt ikon burtur",
+  "That picture can't be read": "Myndin kann ikki lesast"
  },
- "version": 81
+ "version": 82
 }

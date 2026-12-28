@@ -456,7 +456,7 @@ fn snap_hook(app: &AppWindow) {
                 let t0 = std::time::Instant::now();
                 win.dispatch_event(E::PointerReleased { position, button });
                 eprintln!("click {x} {y}: {:.1} ms", t0.elapsed().as_secs_f64() * 1000.0);
-            } else if let ("drag", [x, y, x2, y2]) = (verb, &v[..]) {
+            } else if let ("drag" | "hold", [x, y, x2, y2]) = (verb, &v[..]) {
                 use slint::platform::{PointerEventButton as B, WindowEvent as E};
                 let at = |k: f32| slint::LogicalPosition::new(x + (x2 - x) * k, y + (y2 - y) * k);
                 win.dispatch_event(E::PointerMoved { position: at(0.0) });
@@ -464,7 +464,11 @@ fn snap_hook(app: &AppWindow) {
                 for i in 1..=10 {
                     win.dispatch_event(E::PointerMoved { position: at(i as f32 / 10.0) });
                 }
-                win.dispatch_event(E::PointerReleased { position: at(1.0), button: B::Left });
+                // "hold" = still held at the end, "letgo x y" lets go
+                if verb == "drag" { win.dispatch_event(E::PointerReleased { position: at(1.0), button: B::Left }); }
+            } else if let ("letgo", [x, y]) = (verb, &v[..]) {
+                let (position, button) = (slint::LogicalPosition::new(*x, *y), slint::platform::PointerEventButton::Left);
+                win.dispatch_event(slint::platform::WindowEvent::PointerReleased { position, button });
             } else if let ("clickshot", [x, y, ms]) = (verb, &v[..]) {
                 // 7 Dec 2026: "clickshot x y ms" = a click, then a picture exactly ms later into shot-<ms>.png
                 // (what shows in the moment after a click - the 1.5 s pictures miss it)
@@ -543,6 +547,35 @@ fn wire_bar(app: &AppWindow) {
     g.on_row_at(move |p, card, gap| w.upgrade().map_or(0, |a| crate::lib_bar::row_at(a.get_rows().iter(), p, card, gap) as i32));
 }
 
+/// a box dragged over the list picks clips (dragbox.rs). While it is pulled only the cards and the bar change, the rest follows at the end
+fn wire_box(app: &AppWindow, lib: &Rc<LibModel>, sync: Rc<dyn Fn(bool)>) {
+    use slint::Model;
+    let g = app.global::<crate::DragBox>();
+    let pulled: Rc<RefCell<crate::dragbox::Pulled>> = Rc::default();
+    let (w, p) = (app.as_weak(), pulled.clone());
+    g.on_start(move || {
+        *p.borrow_mut() = Default::default();
+        if let Some(a) = w.upgrade() {
+            crate::hover_vid::stop(&a);
+        }
+    });
+    let (w, l) = (app.as_weak(), lib.clone());
+    g.on_pull(move |x0, y0, x1, y1, card, h, gap| {
+        let Some(a) = w.upgrade() else { return };
+        let rows = a.get_rows();
+        let rows = rows.iter().map(|r| crate::dragbox::Row { high: crate::lib_bar::high(&r, h, gap), first: r.first as usize, n: r.n as usize, saving: r.saving as usize });
+        let at = crate::dragbox::touched(rows, (x0, y0), (x1, y1), crate::dragbox::Card { w: card, h, gap });
+        let at = at.into_iter().filter_map(|r| l.index_at(r)).collect();
+        let changed = pulled.borrow_mut().now(&at, &mut l.picked.borrow_mut());
+        if changed.is_empty() { return; }
+        changed.iter().for_each(|(i, _)| l.changed(*i));
+        let n = l.picked.borrow().len() as i32;
+        a.set_picked_n(n);
+        a.global::<Lib>().set_picking(n > 0);
+    });
+    g.on_end(move || sync(false));
+}
+
 /// A start into the tray asks once somebody sees the window: the answer is only for menus, and it starts up to six programs (24 Dec 2026)
 fn ask_av1(w: slint::Weak<AppWindow>) {
     slint::Timer::single_shot(Duration::from_secs(15), move || {
@@ -561,6 +594,7 @@ fn ask_av1(w: slint::Weak<AppWindow>) {
 pub fn wire(app: &AppWindow, lib: Rc<LibModel>, sync: Rc<dyn Fn(bool)>) {
     snap_hook(app);
     wire_bar(app);
+    wire_box(app, &lib, sync.clone());
     wire_clips(app, &lib);
     // Echo's av1_support, 15 s after start like Echo: does this PC's graphics card encode AV1? (a tiny test encode,
     // once) - only then the menus offer "Convert to AV1". rec_core sets AV1_PLAYS (mpv decodes it in hardware).

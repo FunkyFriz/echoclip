@@ -24,6 +24,7 @@ fn list() -> Vec<(&'static str, &'static AtomicBool)> {
         ("drive_check", &r::drivestop::OFF),            // times the drive while ffmpeg stands still
         ("drive_wait", &r::drivewait::OFF),             // the recorder waits for a drive that stands still
         ("encoder_shutdown", &echo_core::encshut::OFF), // the graphics encoder is only let go of (encshut.rs)
+        ("encoder_drain", &echo_core::encshut::DRAIN_OFF), // NVIDIA's ends like the others, its work isn't finished first (encshut.rs)
         ("picture_queue", &echo_core::picqueue::OFF),   // pictures wait while ffmpeg stalls
         ("enc_skip", &r::ENC_SKIP_OFF),                 // a dead backup encoder is left out
         ("gpu_again", &r::gpuagain::OFF),               // back to the graphics card after a driver update

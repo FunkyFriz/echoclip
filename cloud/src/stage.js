@@ -17,8 +17,8 @@ export const gameTabs = (items) => tabRow(items, "board", "Order");
 /// an empty place for the visitor's own clip. The link goes to My links; with JavaScript a list opens (showclip.js)
 export const slot = () => `<a class="cl-you" href="/links" data-show>${svg("plus")}<b>Your clip here</b><span>Pick one of your share links</span></a>`;
 const howTo = `<a class="cl-you" href="/guides/clip-on-pc"><b>No share link yet?</b><span>In Echo, pick a clip and press Share link</span></a>`;
-/// what the first three are the best of (frontclips.js)
-const SPAN = { week: "Best this week", month: "Best this month", all: "Best so far" };
+/// what the first three are the best of (frontclips.js): the days that count are the last ones, not since Monday
+const SPAN = { week: "Best of the last 7 days", month: "Best of the last 30 days", all: "Best so far" };
 /// the first three clips, under a line that says from when. With fewer than three clips nobody gets a place, and the free
 /// spots say how to fill them
 export const stage = (best, ranked, span) => {

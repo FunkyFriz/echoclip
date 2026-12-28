@@ -14,6 +14,9 @@ permissions:
   contents: write
 env:
   CHANNEL: ${{ github.ref_name == 'beta' && 'beta' || github.ref_name == 'dev' && 'dev' || 'stable' }}
+  # "yes" = the dev channel's Windows build draws with Skia (sharper text) and then needs Microsoft's C++ runtime on the PC. Not now: this
+  # dev build also goes to a player who only tests a fix, and it has to start on every PC
+  DEV_SKIA: "no"
   RELEASE_TAG: ${{ github.ref_name == 'beta' && 'beta' || github.ref_name == 'dev' && 'dev' || 'latest' }}
 # one publish at a time: two runs side by side both delete + re-create the "latest" release and the last one to
 # finish wins ("# AppImage update info" overtook "Light themes" and 1.0.68 was never offered). Queued, not cancelled.
@@ -78,7 +81,7 @@ jobs:
           cp dl/libmpv-2.dll src-tauri/libmpv-2.dll
           # 23 Dec 2026: the dev channel gets the second drawing engine with sharper text (prototype-native/src/engine.rs)
           FEAT=""
-          if [ "$CHANNEL" = dev ]; then
+          if [ "$CHANNEL" = dev ] && [ "$DEV_SKIA" = yes ]; then
             S=$(bash ci/skia.sh windows); eval "$S"; FEAT="$SKIA_ARGS"   # S first: eval "$(...)" would go on after an error
             # That build asks for Microsoft's C++ runtime (ci/skia.sh says why). It must not lie in the setup: the GPL lets a program use
             # it as a part of the system only as long as it isn't shipped along (gnu.org, GPL FAQ, WindowsRuntimeAndGPL). So this
