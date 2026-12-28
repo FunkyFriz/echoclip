@@ -158,7 +158,8 @@ fn real_recordings_are_joined() {
     for src in std::env::split_paths(&clips) {
         let codec = lines(&src, &["-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0"]).concat();
         let (all, (was, _)) = (times(&src), pictures(&src));
-        for (s0, s1) in [(3.31, 9.0), (0.5, 4.2), (6.99, 7.9)] {
+        for (s0, s1) in [(3.31_f64, 9.0_f64), (0.5, 4.2), (6.99, 7.9), (2.0, 7.3), (4.77, 8.5), (1.234, 6.1)] {
+            let s1 = all.last().map_or(s1, |&t| s1.min(t)); // a short clip ends before it
             let out = dir.join(format!("{codec}-{s0}.mp4"));
             if let Err(e) = join(Path::new("ffmpeg"), &src, s0, s1, &out, &run) {
                 println!("{codec} {s0}-{s1}: the old way ({e})");

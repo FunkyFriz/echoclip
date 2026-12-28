@@ -50,7 +50,7 @@ pub fn newest_card(fps: u32) -> (String, String, String, String) {
     let mut new: Vec<_> = all.iter().filter(|c| !c.gone.get() && !c.rec).collect();
     new.sort_unstable_by_key(|c| std::cmp::Reverse(c.mtime)); // only the newest ones are looked for on the disk, not a whole library
     let Some(c) = new.into_iter().take(30).find(|c| c.thumb().is_file()) else { return Default::default() };
-    (c.shown.clone(), c.game.clone(), c.dur.map(|d| crate::community::clip::clock(d) + &if fps >= 90 { " · ".to_string() + &crate::i18n::tr("{} fps").replace("{}", &fps.to_string()) } else { String::new() }).unwrap_or_default(), c.thumb().to_string_lossy().into_owned())
+    (c.shown.clone(), c.game.clone(), c.dur.map(|d| crate::community::clip::clock(d) + &if fps >= 90 { " · ".to_string() + &crate::i18n::tr_with("{} fps", &fps.to_string()) } else { String::new() }).unwrap_or_default(), c.thumb().to_string_lossy().into_owned())
 }
 
 impl Clip {

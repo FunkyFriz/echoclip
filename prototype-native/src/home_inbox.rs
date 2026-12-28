@@ -366,9 +366,9 @@ fn details(a: &AppWindow, lib: &LibModel, idx: usize) {
     h.set_det_v(so(&rows_v));
     h.set_det_sl(ss(&short_l));
     h.set_det_sv(so(&short_v));
-    // "FiveM · 32 min ago" under the title
+    // "FiveM · 32 min ago" under the title. The age by itself: as one text "{} hours ago" took the game's name with it ("vor FiveM · 3 Std.")
     let game = c.game.split('/').next().unwrap_or("").to_string();
-    h.set_hero_meta([game, library::ago(c.mtime)].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ").into());
+    h.set_hero_meta([game, crate::i18n::tr(&library::ago(c.mtime))].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ").into());
 }
 
 ///: ffprobe's AVERAGE frame rate of a 60 fps recording is often 59.6-59.9 (uneven frames): show the usual rate
@@ -1106,7 +1106,7 @@ pub mod clip {
                 });
                 let who = with(|s| s.watch.chat.as_ref().and_then(|c| c.said.iter().find(|s| s.id == n)).map(|s| s.by.name.clone())).unwrap_or_default();
                 g.set_reply("".into());
-                g.set_answer_hint(tr("Answer {}").replace("{}", &who).into());
+                g.set_answer_hint(crate::i18n::tr_with("Answer {}", &who).into());
                 g.set_answer(if shut { String::new() } else { n.to_string() }.into());
                 if shut {
                     crate::focus::back(a);
@@ -1121,7 +1121,7 @@ pub mod clip {
                 });
             }
             Press::Block(h) => {
-                let title = tr("Block {}?").replace("{}", &format!("@{h}"));
+                let title = crate::i18n::tr_with("Block {}?", &format!("@{h}"));
                 crate::confirm_box(a, &title, "They can't like or comment on your clips or your wall anymore and stop following you. You can undo it on their profile page.", "Block", move |a| {
                     write(a, "/block".into(), json!({ "handle": h.clone(), "on": true }), move |a, r| {
                         if r.is_ok() {
@@ -1512,8 +1512,8 @@ pub mod suggest {
                 let sub = if c.game.is_empty() { c.by.name.to_string() } else { format!("{} · {}", c.by.name, c.game) };
                 SugRow { k: "clip".into(), id: c.id, title: c.title, sub: sub.into(), pic: c.pic, ..base }
             }
-            Row::All(q) => SugRow { k: "all".into(), title: tr("See everything for “{}”").replace("{}", &q).into(), id: q.into(), ..base },
-            Row::None(q) => SugRow { k: "none".into(), title: tr("Nothing found for “{}”.").replace("{}", &q).into(), ..base },
+            Row::All(q) => SugRow { k: "all".into(), title: crate::i18n::tr_with("See everything for “{}”", &q).into(), id: q.into(), ..base },
+            Row::None(q) => SugRow { k: "none".into(), title: crate::i18n::tr_with("Nothing found for “{}”.", &q).into(), ..base },
         }
     }
 }

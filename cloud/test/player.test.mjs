@@ -66,3 +66,21 @@ test("three tries, then the button; a press tries again where it stood, and play
   p.v.fail();
   assert.equal(p.waits[0][1], 700, "from the first try again");
 });
+
+test("the logo moves again each time the clip plays from its start, and only then", () => {
+  const start = vm.runInContext(src.match(/const fromStart = (\(\(v, go\) => \{[\s\S]*?\n {2}\}\));/)[1], vm.createContext({}));
+  const { v } = video();
+  let moved = 0;
+  start(v, () => moved++);
+  const at = (t, k = "timeupdate") => { v.currentTime = t; v.say(k); };
+  at(0.1, "playing"); at(0.3); at(2); at(9);
+  assert.equal(moved, 0, "the first time it moves by itself");
+  at(0, "seeked"); at(0.2); at(0.4);
+  assert.equal(moved, 1, "Replay or a loop: once");
+  at(5); at(3, "seeked");
+  assert.equal(moved, 1, "back to the middle");
+  v.pause(); at(0, "seeked");
+  assert.equal(moved, 1, "pulled to 0 while paused: not yet");
+  v.paused = false; v.say("playing");
+  assert.equal(moved, 2, "now it plays");
+});

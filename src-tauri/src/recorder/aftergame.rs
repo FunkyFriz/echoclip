@@ -5,6 +5,7 @@
 //! - Only after a pause because the game or its window is gone. Privacy mode, a break and a game that isn't recorded end it at once.
 //! - A new start ends it too, also the self-test's: the buffer holds something else then.
 //! - What an Echo from before left in the folder doesn't count: this one has to have recorded.
+//!
 //! Server switch `off:after_game`.
 
 use super::{membuf, Recorder, REC_STARTED_MS};

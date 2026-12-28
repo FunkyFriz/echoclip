@@ -62,7 +62,7 @@ export component UpdCard inherits Rectangle {
         padding-bottom: 12px;
         spacing: 6px;
         Text {
-            text: Upd.title;
+            text: Tr.t(Upd.title);
             font-size: T.fs-s;
             font-weight: 700 + T.fw;
             color: T.text;
@@ -71,7 +71,7 @@ export component UpdCard inherits Rectangle {
         ut := Text {
             property <length> four: 4 * (self.font-metrics.ascent - self.font-metrics.descent) * 1.15 + 1px; // 4 lines (line gap ~15%)
             property <bool> cut: self.preferred-height > self.four;
-            text: Upd.text;
+            text: Tr.t(Upd.text);
             font-size: T.fs-s;
             color: T.muted;
             wrap: word-wrap;
@@ -89,7 +89,7 @@ export component UpdCard inherits Rectangle {
         }
         // #updmore: max-height clamp(54px, 100vh - 600px, 190px), scrolls
         if Upd.more != "" && !Upd.older-on: UpdLink {
-            text: Upd.more;
+            text: Tr.t(Upd.more);
             clicked => { Upd.older-on = true; }
         }
         if Upd.older-on: Rectangle {
@@ -122,7 +122,7 @@ export component UpdCard inherits Rectangle {
             Btn {
                 width: root.width - 26px;
                 height: 32px;
-                text: Upd.btn;
+                text: Tr.t(Upd.btn);
                 primary: Upd.primary;
                 clicked => {
                     if (!Upd.busy) {

@@ -907,7 +907,6 @@
   "Echo": "Echo",
   "Echo (administrator)": "Echo (administratör)",
   "Echo ({})": "Echo ({})",
-  "Echo - instant replays and clips": "Echo – direkt-repriser och klipp",
   "Echo - update {} ready": "Echo – uppdatering {} är redo",
   "Echo Clip It": "Echo Clip It",
   "Echo Clip It test": "Testa Echo Clip It",
@@ -4718,7 +4717,20 @@
   "Continue editing": "Fortsätt redigera",
   "New edit": "Ny redigering",
   "Show less": "Visa färre",
-  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "Echos ffmpeg.exe är skadad. Installera Echo igen (os error {})"
+  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "Echos ffmpeg.exe är skadad. Installera Echo igen (os error {})",
+  "Caption language": "Språk i bildtexter",
+  "No cloud yet": "Inget moln än",
+  "Open settings": "Öppna inställningar",
+  "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Logga in på Echo Cloud, eller anslut ett eget moln eller en egen server.",
+  "These clips are already in the cloud": "De här klippen finns redan i molnet",
+  "The update didn't finish downloading. Check your internet and try again.": "Uppdateringen laddades inte ner klart. Kolla ditt internet och försök igen.",
+  "Only MP4 clips can go to the cloud": "Bara MP4-klipp kan läggas i molnet",
+  "Upload": "Ladda upp",
+  "Upload the selected clips to your cloud": "Ladda upp de markerade klippen till ditt moln",
+  "Uploading 1 clip ({})": "Laddar upp 1 klipp ({})",
+  "Uploading {} clips ({})": "Laddar upp {} klipp ({})",
+  "Off (Free!)": "Av (Gratis!)",
+  "Arabic": "Arabiska"
  },
- "version": 77
+ "version": 82
 }

@@ -907,7 +907,6 @@
   "Echo": "Echo",
   "Echo (administrator)": "Echo (quản trị viên)",
   "Echo ({})": "Echo ({})",
-  "Echo - instant replays and clips": "Echo - phát lại tức thì và clip",
   "Echo - update {} ready": "Echo - bản cập nhật {} đã sẵn sàng",
   "Echo Clip It": "Echo Clip It",
   "Echo Clip It test": "Thử Echo Clip It",
@@ -4718,7 +4717,20 @@
   "Continue editing": "Sửa tiếp",
   "New edit": "Bản sửa mới",
   "Show less": "Hiện ít hơn",
-  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "ffmpeg.exe của Echo bị hỏng. Hãy cài lại Echo (os error {})"
+  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "ffmpeg.exe của Echo bị hỏng. Hãy cài lại Echo (os error {})",
+  "Caption language": "Ngôn ngữ phụ đề",
+  "No cloud yet": "Chưa có cloud",
+  "Open settings": "Mở cài đặt",
+  "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Đăng nhập Echo Cloud, hoặc kết nối cloud hay máy chủ của riêng bạn.",
+  "These clips are already in the cloud": "Các clip này đã có trên cloud",
+  "The update didn't finish downloading. Check your internet and try again.": "Bản cập nhật chưa tải xong. Hãy kiểm tra internet rồi thử lại.",
+  "Only MP4 clips can go to the cloud": "Chỉ clip MP4 mới có thể tải lên cloud",
+  "Upload": "Tải lên",
+  "Upload the selected clips to your cloud": "Tải các clip đã chọn lên cloud của bạn",
+  "Uploading 1 clip ({})": "Đang tải lên 1 clip ({})",
+  "Uploading {} clips ({})": "Đang tải lên {} clip ({})",
+  "Off (Free!)": "Tắt (Miễn phí!)",
+  "Arabic": "Tiếng Ả Rập"
  },
- "version": 73
+ "version": 78
 }

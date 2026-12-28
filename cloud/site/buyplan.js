@@ -109,6 +109,7 @@ function start() {
     if (!token) discordReady();
     const m = token ? await ask("GET", "/me").catch((e) => ({ no: e.status })) : null;
     me = m && !m.no ? m : null; known = !m || !m.no || m.no === 401;
+    if (me && me.own) look("own");   // the maker's own visit
     // the page opens on what they pay now, unless they or the address already picked something
     if (me && me.every && !prices.picked() && !want) prices.pick(me.every);
     draw();

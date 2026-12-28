@@ -1,5 +1,5 @@
 {
- "version": 28,
+ "version": 33,
  "texts": {
   "not enough space on the clips drive": "nu este destul spațiu pe unitatea cu clipuri",
   "Favourites from Medal weren't marked, because Echo uploads your favourites by itself.": "Favoritele din Medal nu au fost marcate, pentru că Echo îți încarcă singur favoritele.",
@@ -908,7 +908,6 @@
   "Echo": "Echo",
   "Echo (administrator)": "Echo (administrator)",
   "Echo ({})": "Echo ({})",
-  "Echo - instant replays and clips": "Echo - reluări instant și clipuri",
   "Echo - update {} ready": "Echo - actualizarea {} e gata",
   "Echo Clip It": "Echo Clip It",
   "Echo Clip It test": "Test Echo Clip It",
@@ -4285,6 +4284,21 @@
   "Continue editing": "Continuă editarea",
   "New edit": "Editare nouă",
   "Show less": "Arată mai puține",
-  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "ffmpeg.exe-ul Echo este deteriorat. Instalează Echo din nou (os error {})"
+  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "ffmpeg.exe-ul Echo este deteriorat. Instalează Echo din nou (os error {})",
+  "Caption language": "Limba subtitrărilor",
+  "No cloud yet": "Încă niciun cloud",
+  "Open settings": "Deschide setările",
+  "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Conectează-te la Echo Cloud sau leagă un cloud ori un server al tău.",
+  "These clips are already in the cloud": "Aceste clipuri sunt deja în cloud",
+  "The update didn't finish downloading. Check your internet and try again.": "Actualizarea nu s-a descărcat complet. Verifică internetul și încearcă din nou.",
+  "Only MP4 clips can go to the cloud": "Doar clipurile MP4 pot fi urcate în cloud",
+  "Upload": "Încarcă",
+  "Upload the selected clips to your cloud": "Încarcă clipurile selectate în cloudul tău",
+  "Uploading 1 clip ({})": "Se încarcă 1 clip ({})",
+  "Uploading {} clips ({})": "Clipuri care se încarcă: {} ({})",
+  "Upload to the cloud": "Încarcă în cloud",
+  "Set up the cloud first (Settings → Cloud)": "Configurează mai întâi cloudul (Setări → Cloud)",
+  "Off (Free!)": "Oprit (Gratis!)",
+  "Arabic": "Arabă"
  }
 }

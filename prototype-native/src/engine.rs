@@ -26,9 +26,9 @@ fn name() -> Option<&'static str> {
     pick(asked.as_deref(), cfg!(feature = "skia"), crate::crashmark::off("skia") || !crate::engback::may_try())
 }
 
-/// Letters smoothed in colour? Only when Windows does it for every other program too (ClearType on, red first): on a screen
+/// Letters smoothed in colour? Only when the system does it for every other program too (red first): on a screen
 /// that is turned or has its colours in another order they'd get coloured edges. ECHO_LETTERS=colour / grey for a comparison.
-/// `system` = what this PC's own setting says; None on Linux, where a window can be scaled after it was drawn
+/// `system` = what this PC's own setting says (Windows: ClearType, Linux: fontconfig), None = it doesn't say
 fn coloured(asked: Option<&str>, system: Option<bool>) -> bool {
     match asked {
         Some("colour") => true,
@@ -48,9 +48,31 @@ fn system_letters() -> Option<bool> {
     };
     Some(ask(SPI_GETFONTSMOOTHING)? != 0 && ask(SPI_GETCLEARTYPE)? != 0 && ask(SPI_GETFONTSMOOTHINGORIENTATION)? == FE_FONTSMOOTHINGORIENTATIONRGB)
 }
+/// Linux: what the desktop's font settings hand to every program through fontconfig. A PC without fc-match, or one that takes longer
+/// than half a second for it, gets grey letters: Echo's start doesn't wait for this
 #[cfg(not(windows))]
 fn system_letters() -> Option<bool> {
+    use std::process::{Command, Stdio};
+    let mut c = Command::new("fc-match").args(["-f", "%{antialias} %{rgba}", "sans"]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    for _ in 0..50 {
+        if c.try_wait().ok()?.is_some() {
+            let mut said = String::new();
+            std::io::Read::read_to_string(&mut c.stdout.take()?, &mut said).ok()?;
+            return red_first(&said);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let _ = c.kill();
+    let _ = c.wait();
     None
+}
+
+/// fontconfig's answer, "True 1": are letters smoothed at all, and the order of the colours on the screen (0 = not known, 1 = red first,
+/// 2 = blue first, 3 and 4 = one above the other, 5 = no colours)
+#[cfg(not(windows))]
+fn red_first(said: &str) -> Option<bool> {
+    let (smooth, order) = said.trim().split_once(' ')?;
+    Some(smooth == "True" && order == "1")
 }
 
 /// first thing in main(), before a window or another thread is there: which engine, and how it draws letters
@@ -203,10 +225,20 @@ mod tests {
         }
     }
 
+    #[cfg(not(windows))]
+    #[test]
+    fn fontconfig_says_whether_letters_get_colours() {
+        assert_eq!(red_first("True 1"), Some(true));
+        for no in ["True 0", "True 2", "True 3", "True 5", "False 1"] {
+            assert_eq!(red_first(no), Some(false), "{no}");
+        }
+        assert_eq!((red_first(""), red_first("True ")), (None, None), "it doesn't say");
+    }
+
     #[test]
     fn coloured_letters_only_where_the_system_has_them() {
         assert!(coloured(None, Some(true)));
-        // ClearType off or another order of colours, and Linux
+        // switched off or another order of colours, and a system that doesn't say
         assert!(!coloured(None, Some(false)));
         assert!(!coloured(None, None));
         assert!(coloured(Some("colour"), None));

@@ -260,7 +260,7 @@ fn fill(a: &AppWindow, v: &Value, keep: bool) {
         }
         p.set_since(match pr["created"].as_i64().unwrap_or(0) {
             0 => String::new(),
-            t => chrono::DateTime::from_timestamp(t, 0).map(|d| crate::i18n::tr("here since {}").replace("{}", &crate::badge_when::in_lang(&d.with_timezone(&chrono::Local), false))).unwrap_or_default(),
+            t => chrono::DateTime::from_timestamp(t, 0).map(|d| crate::i18n::tr_with("here since {}", &crate::badge_when::in_lang(&d.with_timezone(&chrono::Local), false))).unwrap_or_default(),
         }.into());
         // a server without these numbers yet shows only the followers
         let mut numbers = vec![short(v["followers"].as_u64().unwrap_or(0))];
@@ -486,7 +486,7 @@ fn link_tags(x: &Value) -> String {
     if let Some(n) = x["name"].as_str().filter(|n| !n.is_empty()) { t.push(n.to_string()); }
     if x["password"].as_bool().unwrap_or(false) { t.push(crate::i18n::tr("Password")); }
     if let Some(n) = x["views_left"].as_u64() {
-        t.push(if n == 1 { crate::i18n::tr("1 view left") } else { crate::i18n::tr("{} views left").replace("{}", &n.to_string()) });
+        t.push(if n == 1 { crate::i18n::tr("1 view left") } else { crate::i18n::tr(&format!("{} views left", n)) });
     }
     match x["public"].as_i64().unwrap_or(0) {
         1 => t.push(crate::i18n::tr("On the Community page")),
@@ -880,7 +880,7 @@ pub mod page {
         crate::community::state::with(|s| s.names.insert(h["handle"].as_str().unwrap_or("").into(), name.clone()));
         g.set_name(name.into());
         g.set_bio(h["bio"].as_str().unwrap_or("").chars().filter(|c| !c.is_control() || *c == '\n').take(400).collect::<String>().into());
-        g.set_since(crate::i18n::tr("here since {}").replace("{}", &crate::badge_when::date(made, true)).into());
+        g.set_since(crate::i18n::tr_with("here since {}", &crate::badge_when::date(made, true)).into());
         badges(&g, &h, made);
         g.set_counts(h["counts"].is_object());
         let n = |k: &str| crate::lib_profile::short(h["counts"][k].as_u64().unwrap_or(0));
@@ -1340,7 +1340,7 @@ pub mod page {
             });
         };
         if on {
-            let title = crate::i18n::tr("Block {}?").replace("{}", &format!("@{u}"));
+            let title = crate::i18n::tr_with("Block {}?", &format!("@{u}"));
             crate::confirm_box(a, &title, "They can't like or comment on your clips or your wall anymore and stop following you. You can undo it here.", "Block", send);
         } else {
             send(a);
@@ -1379,7 +1379,7 @@ pub mod page {
                         (true, _) => crate::i18n::tr("Their followers chose not to be shown."),
                         (false, 1) => crate::i18n::tr("And 1 more who keeps it private."),
                         (false, 0) => String::new(),
-                        (false, n) => crate::i18n::tr("And {} more who keep it private.").replace("{}", &n.to_string()),
+                        (false, n) => crate::i18n::tr(&format!("And {} more who keep it private.", n)),
                     }.into());
                     g.set_people(model(people));
                 }

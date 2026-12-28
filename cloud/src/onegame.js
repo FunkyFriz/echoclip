@@ -7,6 +7,10 @@ const rows = async (q) => (await q.all()).results || [];
 /// what's left of a name to compare it by; "" when it has no letter or digit
 export const sameKey = (name) => String(name || "").normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
+/// Short names people type or call a folder, and what Echo calls the game. Only ones that mean a single game
+const SHORT = { cs2: "Counter-Strike 2", ow2: "Overwatch 2", gta5: "GTA V", gtav: "GTA V", r6: "Rainbow Six Siege", r6s: "Rainbow Six Siege", rdr2: "Red Dead Redemption 2", bf6: "Battlefield 6" };
+export const fullGame = (name) => (Object.hasOwn(SHORT, sameKey(name)) ? SHORT[sameKey(name)] : name);
+
 /// [{ game, n }] of one game -> the name it gets
 export const bestName = (list) => [...list].sort((a, b) => b.n - a.n || b.game.length - a.game.length || (a.game < b.game ? -1 : 1))[0]?.game || "";
 
@@ -15,8 +19,8 @@ const names = (env, but = "") => rows(env.DB.prepare("SELECT game, COUNT(*) AS n
 /// How the other public clips write this game, "" = nobody has it. `but` = the clip that is being changed: its own old name doesn't count, or
 /// the only one with a game couldn't correct it
 export async function knownGame(env, game, but = "") {
-  const key = sameKey(game);
-  return key ? bestName((await names(env, but)).filter((g) => sameKey(g.game) === key)) : "";
+  const full = fullGame(game), key = sameKey(full);
+  return key ? bestName((await names(env, but)).filter((g) => sameKey(g.game) === key)) || (full === game ? "" : full) : "";
 }
 
 /// The game a page is asked for: a link with a spelling nobody has any more opens the game as it's written now
@@ -28,10 +32,10 @@ export async function pageGame(env, game) {
 /// Every night: games that stand there under two names get one. Returns how many names went.
 export async function oneNameEach(env) {
   const by = new Map(), save = [];
-  for (const g of await names(env)) { const k = sameKey(g.game); if (k) by.set(k, [...(by.get(k) || []), g]); }
+  for (const g of await names(env)) { const k = sameKey(fullGame(g.game)); if (k) by.set(k, [...(by.get(k) || []), g]); }
   for (const list of by.values()) {
-    if (list.length < 2) continue;
-    const to = bestName(list);
+    // a short name never wins, however many clips have it
+    const to = bestName(list.filter((g) => fullGame(g.game) === g.game)) || fullGame(list[0].game);
     for (const g of list) if (g.game !== to) save.push(env.DB.prepare("UPDATE shares SET game = ? WHERE public = 1 AND game = ?").bind(to, g.game));
   }
   for (let i = 0; i < save.length; i += 50) await env.DB.batch(save.slice(i, i + 50));

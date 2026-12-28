@@ -43,7 +43,7 @@ function reportCard(o) {
   const mine = o.taken && o.taken === me.name;
   const acts = !o.exists ? `<button data-a="dismiss">Close</button>`
     : o.kind === "c" ? `${o.hidden ? `<button data-a="showc">Bring back</button>` : `<button class="danger" data-a="hidec">Hide comment</button>`}<button data-a="dismiss">Nothing wrong</button>`
-    : o.kind === "s" ? `${o.hidden ? `<button data-a="restore">Bring back</button>` : `<button class="danger" data-a="hide">Hide link</button>`}${full() ? `<button data-a="rmshare">Remove for good</button>` : ""}<button data-a="dismiss">Nothing wrong</button>`
+    : o.kind === "s" ? `${o.hidden ? `<button data-a="restore">Bring back</button>` : `<button class="danger" data-a="hide">Hide link</button>`}${o.type === "image" ? "" : `${o.quiet && (me.staff || me.level === "admin") ? `<button data-a="loud">Restore ${o.quiet === 2 ? "music" : "sound"}</button>` : ""}${o.quiet ? "" : `<button data-a="music">Music off</button>`}${o.quiet === 1 ? "" : `<button data-a="quiet">Sound off</button>`}`}${full() ? `<button data-a="rmshare">Remove for good</button>` : ""}<button data-a="dismiss">Nothing wrong</button>`
     : o.kind === "a" ? `${o.hidden ? `<button data-a="showa">Bring back</button>` : `<button class="danger" data-a="hidea">Take down</button>`}<button data-a="dismiss">Nothing wrong</button>`
     : `<button class="danger" data-a="clean">Clear parts</button>${full() ? `<button data-a="rename">Change @name</button><button data-a="rmprof">Remove profile</button>` : ""}<button data-a="dismiss">Nothing wrong</button>`;
   return `<div class="rep${o.urgent ? " urgent" : ""}" data-k="${o.kind}" data-t="${esc(o.target)}">

@@ -3,6 +3,7 @@
 // (a new language picked, a live pack arrived) redraws all texts in the new language without a restart.
 export global Tr {
     in property <int> rev;
+    in property <string> font: "Cantarell"; // for all text but times and sizes (i18n.rs `font`)
     pure callback raw(string) -> string;
     public pure function t(s: string) -> string {
         return rev >= 0 ? raw(s) : s;

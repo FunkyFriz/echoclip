@@ -95,11 +95,14 @@
 <div class="ec-phead">
 <div>
 <h1>Echo Premium</h1>
-<p class="sub">プランでは、リンクに名前やパスワードを付けて 1 日ごとの再生数を見たり、プロフィールページを自分らしい見た目にしたりでき、Echo Cloud の容量も増えます。どのアカウントも 5 GB 無料から始まります。クリップをバックアップし、どの PC でも使え、Discord でそのまま再生されるリンクを共有できます。</p>
+<!-- 27 Dec 2026: who comes from Community or a profile came for the looks (echo-head.js, html.from-look): another first line, and the picture where the tip stands -->
+<p class="sub ph-look">自分のページを自分らしく。クリップを使った背景、バナー、動くプロフィール画像、フレーム、光の効果、好きな曲。どのプランでもすべて使えて、Echo Cloudの容量も増えます。</p>
+<p class="sub ph-any">プランでは、リンクに名前やパスワードを付けて 1 日ごとの再生数を見たり、プロフィールページを自分らしい見た目にしたりでき、Echo Cloud の容量も増えます。どのアカウントも 5 GB 無料から始まります。クリップをバックアップし、どの PC でも使え、Discord でそのまま再生されるリンクを共有できます。</p>
 <p class="sub">ほとんどの人には必要ありません。追加機能を使いたいとき、5 GBがいっぱいになったとき、またはEchoを応援したいときにどうぞ。</p>
 </div>
 <!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
-<div class="ec-tipcard">
+<a aria-label="すべての有料プランに付くもの" class="ph-look ph-pic" data-look="look-pic" href="#extras"><img alt="" height="840" loading="lazy" src="/img/premium-page.webp" width="1179"/></a>
+<div class="ec-tipcard ph-any">
 <b><span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>Echoを応援したいだけなら</b>
 <p>好きな金額のチップを贈ると、プロフィールにTipped Echoバッジがつきます。</p>
 <a class="btn btn--primary" data-look="tip-top" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">チップを贈る</a>
@@ -123,20 +126,20 @@
            3-month plans for sale it also takes "3 months", 50 GB and the line for more space away again -->
 <div class="plan" data-gb="50" data-look="plan-50"><div class="tag"></div><h3>50 GB</h3>
 <div class="price" data-quarter="€6.95"><small>3か月ごとに</small> €6.95<span class="per">月額 €2.32</span></div>
-<ul><li>無料プランの機能すべて</li><li>約28時間分のクリップ</li><li>下の特典すべて</li><li>いつでも解約OK</li></ul>
+<ul><li>下の特典すべて</li><li>約28時間分のクリップ</li><li>無料プランの機能すべて</li><li>いつでも解約OK</li></ul>
 <a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D50-quarter">50 GBにする</a></div>
 <div class="plan best" data-gb="250" data-look="plan-250"><div class="tag">いちばん人気</div><h3>250 GB</h3>
 <div class="price" data-month="€4.95" data-quarter="€13.95" data-year="€47.95"><small>3か月ごとに</small> €13.95<span class="per">月額 €4.65</span></div>
-<ul><li>無料プランの機能すべて</li><li>約140時間分のクリップ</li><li>下の特典すべて</li><li>いつでも解約OK</li></ul>
+<ul><li>下の特典すべて</li><li>約140時間分のクリップ</li><li>無料プランの機能すべて</li><li>いつでも解約OK</li></ul>
 <a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-quarter">250 GBにする</a></div>
 <div class="plan" data-gb="500" data-look="plan-500"><div class="tag"></div><h3>500 GB</h3>
 <div class="price" data-month="€9.95" data-quarter="€27.95" data-year="€95.95"><small>3か月ごとに</small> €27.95<span class="per">月額 €9.32</span></div>
-<ul><li>無料プランの機能すべて</li><li>約280時間分のクリップ</li><li>下の特典すべて</li><li>いつでも解約OK</li></ul>
+<ul><li>下の特典すべて</li><li>約280時間分のクリップ</li><li>無料プランの機能すべて</li><li>いつでも解約OK</li></ul>
 <a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-quarter">500 GBにする</a></div>
 <button aria-controls="plan-1000" aria-expanded="false" class="ec-room" data-look="room" type="button">もっと容量が必要ですか？ <svg aria-hidden="true" class="chev" viewbox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></button>
 <div class="plan" data-gb="1000" data-look="plan-1000" hidden="" id="plan-1000"><div class="tag"></div><h3>1 TB</h3>
 <div class="price" data-month="€19" data-quarter="€53.95" data-year="€189"><small>3か月ごとに</small> €53.95<span class="per">月額 €17.98</span></div>
-<ul><li>無料プランの機能すべて</li><li>約560時間分のクリップ</li><li>下の特典すべて</li><li>いつでも解約OK</li></ul>
+<ul><li>下の特典すべて</li><li>約560時間分のクリップ</li><li>無料プランの機能すべて</li><li>いつでも解約OK</li></ul>
 <a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-quarter">1 TBにする</a></div>
 </div>
 <!-- the badge as it looks on a profile (badges.js). planprice.js takes the line away once the day is over -->
@@ -146,6 +149,7 @@
       Discordで再生できる共有リンク以外はすべて使えます。<a href="/ja/#storage">選択肢を見る</a>。</p>
 <p class="fine" data-look="how">お支払いは正式な販売元の<a href="https://polar.sh" rel="noopener">Polar</a>が処理します。お住まいの国によっては、購入時に税金が加算される場合があります。
       解約しても、お支払い済みの期間が終わるまではプランを使えます。詳しくは<a href="/terms">利用規約</a>をご覧ください。</p>
+<p class="fine" data-look="plan-end">プランが終わっても、クリップはEcho Cloudに残ります。その時点の容量を超えている場合はメールでお知らせし、30日以内に空きを作らなければ古いものからEcho Cloud上で削除されます。PC内のクリップには一切触れません。</p>
 </div>
 </section>
 <section data-seen="sec-extras" id="extras">

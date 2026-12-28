@@ -13,6 +13,7 @@ export function fromOf(ref, search, host) {
   const q = new URLSearchParams(search);
   if (q.get("from") === "echo") return "from-echo";   // "See plans" in Echo
   if (q.has("buy")) return "from-buy";
+  if (q.get("from") === "look") return "from-community";   // site.js went on to the picked language
   let u; try { u = new URL(ref); } catch { return "from-direct"; }
   if (u.hostname.replace(/^www\./, "") !== host.replace(/^www\./, "")) return "from-web";
   const p = u.pathname.replace(/^\/[a-z]{2}(?=\/|$)/, "").replace(/\.html$/, "") || "/";
@@ -37,6 +38,9 @@ export function listOf(seen, done) {
   out.forEach((k) => done.add(k));
   return out;
 }
+
+/// The maker's own visits aren't visitors: buyplan.js says "own" once the account is known, and then nothing is sent
+export const counts = (seen) => !seen.has("own");
 
 /// Scrolled to a section: a third of it shows, or it fills half the screen. On a small phone the extras are so tall that a third of them never fits
 export const reached = (ratio, px, screen) => ratio >= 0.35 || px >= screen / 2;
@@ -77,7 +81,7 @@ export function watch(send, search) {
   document.addEventListener("ec-look", (e) => [].concat(e.detail).forEach((k) => seen.add(k)));
   // back from the payment page with the browser's button, without having paid
   addEventListener("pageshow", (e) => { if (e.persisted && seen.has("buy-pay")) seen.add("buy-back"); });
-  const out = () => { const k = listOf(seen, done); if (k.length) send({ t: "look", p: page, k }); };
+  const out = () => { if (!counts(seen)) return; const k = listOf(seen, done); if (k.length) send({ t: "look", p: page, k }); };
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") out(); });
   addEventListener("pagehide", out);
 }

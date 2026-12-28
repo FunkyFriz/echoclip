@@ -1009,7 +1009,6 @@
   "Echo": "Echo",
   "Echo (administrator)": "Echo (rendszergazda)",
   "Echo ({})": "Echo ({})",
-  "Echo - instant replays and clips": "Echo - azonnali visszajátszás és klipek",
   "Echo - update {} ready": "Echo - a(z) {} frissítés kész",
   "Echo Clip It": "Echo Clip It",
   "Echo Clip It test": "Echo Clip It teszt",
@@ -4677,7 +4676,21 @@
   "Continue editing": "Szerkesztés folytatása",
   "New edit": "Új szerkesztés",
   "Show less": "Kevesebb mutatása",
-  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "Az Echo ffmpeg.exe fájlja sérült. Telepítsd újra az Echót (os error {})"
+  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "Az Echo ffmpeg.exe fájlja sérült. Telepítsd újra az Echót (os error {})",
+  "Caption language": "Feliratok nyelve",
+  "No cloud yet": "Még nincs felhő",
+  "Open settings": "Beállítások megnyitása",
+  "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Jelentkezz be az Echo Cloudba, vagy csatlakoztass saját felhőt vagy szervert.",
+  "These clips are already in the cloud": "Ezek a klipek már a felhőben vannak",
+  "The update didn't finish downloading. Check your internet and try again.": "A frissítés letöltése nem fejeződött be. Ellenőrizd az internetet, és próbáld újra.",
+  "Only MP4 clips can go to the cloud": "Csak MP4 klipek kerülhetnek a felhőbe",
+  "Upload": "Feltöltés",
+  "Upload the selected clips to your cloud": "A kijelölt klipek feltöltése a felhődbe",
+  "Uploading 1 clip ({})": "1 klip feltöltése ({})",
+  "Uploading {} clips ({})": "{} klip feltöltése ({})",
+  "Upload to the cloud": "Feltöltés a felhőbe",
+  "Off (Free!)": "Ki (Ingyen!)",
+  "Arabic": "Arab"
  },
- "version": 59
+ "version": 64
 }

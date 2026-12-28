@@ -67,6 +67,8 @@ import "fonts/Cantarell-Medium.otf";
 import "fonts/Cantarell-SemiBold.otf";
 import "fonts/Cantarell-Bold.otf";
 import "fonts/Cantarell-ExtraBold.otf";
+// Arabic (28 Dec 2026): its letters reach lower than a line of Cantarell is high, which cut their tails off. OFL, only the letters needed
+import "fonts/Vazirmatn.ttf";
 import "fonts/JetBrainsMono-Regular.ttf";
 import "fonts/JetBrainsMono-SemiBold.ttf";
 import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
@@ -307,14 +309,14 @@ component PageWord inherits Rectangle {
     probe := Text {
         visible: false;
         text: root.label;
-        font-family: "Cantarell";
+        font-family: Tr.font;
         font-size: T.fs-l;
         font-weight: 800;
         letter-spacing: -0.1px;
     }
     txt := Text {
         text: root.label;
-        font-family: "Cantarell";
+        font-family: Tr.font;
         font-size: root.small ? T.fs-m : T.fs-l;
         font-weight: 800;
         letter-spacing: -0.1px;
@@ -367,7 +369,7 @@ export component AppWindow inherits Window {
     // 11 Nov 2026: was 960 - Library's toolbar ("Open folder") and its 2nd card column need ~1060
     min-width: 1060px;
     min-height: 600px;
-    default-font-family: "Cantarell";
+    default-font-family: Tr.font;
     default-font-weight: 400 + T.fw;
 
     // ---------- library ----------
@@ -645,7 +647,7 @@ export component AppWindow inherits Window {
                     letter-spacing: 0.2px;
                     color: T.text;
                     vertical-alignment: center;
-                    font-family: "Cantarell";
+                    font-family: Tr.font;
                 }
             }
             Rectangle {
@@ -2057,6 +2059,10 @@ export component AppWindow inherits Window {
         x: 264px + (root.width - 264px - self.width) / 2;
         y: root.height - self.height - 22px;
         width: pbl.preferred-width;
+        // 27 Dec 2026: at the smallest window the words didn't fit in Russian, and with AV1 in German either (150 px = gaps, lines and the x)
+        property <length> words: nt.preferred-width + cbt.full + mvb.full + fvt.full + upt.full + dlt.full + (Lib.av1-ok ? av1w.preferred-width + 49px : 0px) + 150px;
+        property <bool> short: self.words > root.width - 264px - 16px;
+        av1w := Text { visible: false; text: Tr.t("Convert to AV1"); font-size: T.fs-s; font-weight: 500 + T.fw; }
         height: 50px; // 8 + the 34 px tools + 8
         // 16 Dec 2026: a quiet panel with a hairline edge (it had an accent edge round outlined buttons)
         background: T.panel;
@@ -2073,7 +2079,7 @@ export component AppWindow inherits Window {
             padding-top: 8px;
             padding-bottom: 8px;
             spacing: 4px;
-            Text {
+            nt := Text {
                 text: Tr.t(root.picked-n + " clip" + (root.picked-n == 1 ? "" : "s") + " selected");
                 font-size: T.fs-s;
                 font-weight: 600 + T.fw;
@@ -2083,8 +2089,9 @@ export component AppWindow inherits Window {
             Rectangle { width: 10px; }
             PickSep { }
             Rectangle { width: 6px; }
-            PickTool {
+            cbt := PickTool {
                 text: Tr.t("Combine");
+                short: pbar.short;
                 icon: "M4 6h6a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z M15 6h6a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z M11 12h3";
                 tip: Tr.t("Join the selected clips into one video (oldest first)");
                 enabled: !root.combine-busy;
@@ -2092,6 +2099,7 @@ export component AppWindow inherits Window {
             }
             mvb := PickTool {
                 text: Tr.t("Move");
+                short: pbar.short;
                 icon: Ic.move;
                 tip: Tr.t("Move the selected clips into a folder");
                 clicked => { mpop.show(); }
@@ -2099,20 +2107,30 @@ export component AppWindow inherits Window {
             // Echo's #pickav1 (only when this PC's graphics card encodes AV1)
             if Lib.av1-ok: PickTool {
                 text: Tr.t("Convert to AV1");
+                short: pbar.short;
                 icon: "M4 14l4-4 4 4 8-8 M14 6h6v6";
                 tip: Tr.t("Re-encode the selected clips with your graphics card's AV1 encoder: about half the size, same quality");
                 clicked => { Lib.sel-act("av1"); }
             }
-            PickTool {
+            fvt := PickTool {
                 text: Tr.t("Favourite");
+                short: pbar.short;
                 icon: Ic.star;
                 clicked => { root.pick-fav(); }
+            }
+            upt := PickTool {
+                text: Tr.t("Upload");
+                short: pbar.short;
+                icon: Ic.cloud;
+                tip: Tr.t("Upload the selected clips to your cloud");
+                clicked => { Lib.sel-act("upload"); }
             }
             Rectangle { width: 6px; }
             PickSep { }
             Rectangle { width: 6px; }
-            PickTool {
+            dlt := PickTool {
                 text: Tr.t("Delete");
+                short: pbar.short;
                 icon: Ic.del;
                 danger: true;
                 clicked => { root.pick-act("delete"); }

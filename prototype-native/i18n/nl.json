@@ -907,7 +907,6 @@
   "Echo": "Echo",
   "Echo (administrator)": "Echo (beheerder)",
   "Echo ({})": "Echo ({})",
-  "Echo - instant replays and clips": "Echo - instant replays en clips",
   "Echo - update {} ready": "Echo - update {} klaar",
   "Echo Clip It": "Echo Clip It",
   "Echo Clip It test": "Echo Clip It testen",
@@ -4718,7 +4717,20 @@
   "Continue editing": "Verder bewerken",
   "New edit": "Nieuwe bewerking",
   "Show less": "Minder tonen",
-  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "Echo's ffmpeg.exe is beschadigd. Installeer Echo opnieuw (os error {})"
+  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "Echo's ffmpeg.exe is beschadigd. Installeer Echo opnieuw (os error {})",
+  "Caption language": "Taal van ondertitels",
+  "No cloud yet": "Nog geen cloud",
+  "Open settings": "Instellingen openen",
+  "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Meld je aan bij Echo Cloud of koppel een eigen cloud of server.",
+  "These clips are already in the cloud": "Deze clips staan al in de cloud",
+  "The update didn't finish downloading. Check your internet and try again.": "De update is niet helemaal gedownload. Controleer je internet en probeer het opnieuw.",
+  "Only MP4 clips can go to the cloud": "Alleen MP4-clips kunnen naar de cloud",
+  "Upload": "Uploaden",
+  "Upload the selected clips to your cloud": "Upload de geselecteerde clips naar je cloud",
+  "Uploading 1 clip ({})": "1 clip uploaden ({})",
+  "Uploading {} clips ({})": "{} clips uploaden ({})",
+  "Off (Free!)": "Uit (Gratis!)",
+  "Arabic": "Arabisch"
  },
- "version": 76
+ "version": 81
 }

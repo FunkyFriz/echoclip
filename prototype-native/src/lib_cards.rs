@@ -327,6 +327,46 @@ fn av1_picked(a: &AppWindow, lib: &Rc<LibModel>) {
     });
 }
 
+/// Upload for the picked clips: they go up one after another, with "3 of 12" and Cancel in the upload's own box
+fn upload_picked(a: &AppWindow, lib: &Rc<LibModel>) {
+    let mut ids: Vec<usize> = lib.picked.borrow().iter().cloned().collect();
+    ids.sort();
+    let sel: Vec<Rc<Clip>> = ids.into_iter().filter(|&i| i < lib.len()).map(|i| lib.clip(i)).filter(|c| !c.gone.get()).collect();
+    let paths: Vec<String> = sel.iter().filter(|c| c.cloud.is_none()).map(|c| c.path.to_string_lossy().to_string()).collect();
+    let Some(rec) = crate::rec_core::rec() else { return };
+    if !crate::cloud::on() {
+        let msg = "Sign in to Echo Cloud, or connect a cloud or server of your own.";
+        crate::ask(a, "No cloud yet", msg, &[("Cancel", "", ""), ("Open settings", "ok", "primary")], None, "ok", |a, v, _| {
+            if v == "ok" {
+                crate::cloud::open_settings(a);
+            }
+        });
+        return;
+    }
+    let w = a.as_weak();
+    crate::lib_net::bg(
+        move || rec.cloud_ask(&paths),
+        move |r| {
+            let Some(a) = w.upgrade() else { return };
+            match r {
+                Err(e) => crate::toast(&a, e),
+                Ok((0, _)) => crate::toast(&a, "These clips are already in the cloud"),
+                Ok((n, size)) => {
+                    let size = library::fmt_size(size);
+                    crate::toast(&a, if n == 1 { format!("Uploading 1 clip ({size})") } else { format!("Uploading {n} clips ({size})") });
+                    a.invoke_pick_clear();
+                    let w = a.as_weak();
+                    crate::lib_net::bg(move || rec.cloud_sync_asked(), move |_| {
+                        if let Some(a) = w.upgrade() {
+                            crate::cloud::sync_ui(&a); // the cards get their cloud mark
+                        }
+                    });
+                }
+            }
+        },
+    );
+}
+
 /// the clips a card action works on: the whole selection when the card is part of it, else just that card
 fn targets(lib: &LibModel, idx: usize) -> Vec<usize> {
     let p = lib.picked.borrow();
@@ -587,6 +627,7 @@ pub fn wire(app: &AppWindow, lib: Rc<LibModel>, sync: Rc<dyn Fn(bool)>) {
                 Some(SelAct::Clear) => a.invoke_pick_clear(),
                 Some(SelAct::Av1) => av1_picked(&a, &lib),
                 Some(SelAct::Together) => together(&a, &lib),
+                Some(SelAct::Upload) => upload_picked(&a, &lib),
                 Some(SelAct::Montage) => crate::pl_actions::montage_start(&a, &lib),
                 None => {}
             }

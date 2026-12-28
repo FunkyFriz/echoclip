@@ -17,7 +17,11 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
   let want = "";
   try { want = localStorage.getItem(KEY) || ""; } catch { /* private window: no memory */ }
   if (here.c && want !== here.c) { try { localStorage.setItem(KEY, here.c); } catch { /* as above */ } want = here.c; }
-  if (!here.c && CODES.includes(want) && PAGES.includes(here.page)) { window.echoLeaving = true; location.replace(at(want, here.page) + location.search + location.hash); return; }
+  if (!here.c && CODES.includes(want) && PAGES.includes(here.page)) {
+    // the next page only sees this one as where they came from, so what echo-head.js found goes along
+    const look = document.documentElement.classList.contains("from-look") && !location.search ? "?from=look" : location.search;
+    window.echoLeaving = true; location.replace(at(want, here.page) + look + location.hash); return;
+  }
   const lang = CODES.includes(want) ? want : "";
   for (const a of document.querySelectorAll("a[href^='/']")) {
     const u = new URL(a.href), t = split(u.pathname);
@@ -112,28 +116,18 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
   // /changelog: the versions grouped by day, the newest one marked; each "What changed?" text is split
   // into its parts (commas) and every part gets a tag (New / Fix / Linux / Windows) that the filter buttons use
   const box = document.getElementById("changes");
-  if (box) fetch("/changes").then((r) => r.json()).then((j) => {
+  if (box) fetch("/changes?parts=1").then((r) => r.json()).then((j) => {
     const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
     const day = (t) => new Date(t * 1000).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
     const list = j.releases || [];
     if (!list.length) { box.innerHTML = '<p class="sub">No versions listed yet.</p>'; return; }
-    // split on commas + sentence ends that aren't inside quotes or brackets; first letter up. A comma right after
-    // "Something: Word" is a list ("Light themes: Light, Paper and Match system") and doesn't split
-    const parts = (n) => { const out = []; let cur = "", q = false, br = 0; const t = String(n);
-      for (let i = 0; i < t.length; i++) { const ch = t[i];
-        if (ch === '"') q = !q; else if (ch === "(") br++; else if (ch === ")" && br) br--;
-        const top = !q && !br;
-        if (top && ch === "," && !/:\s*\S+$/.test(cur)) { out.push(cur); cur = ""; }
-        else if (top && ch === "." && /^\s+[A-Z0-9]/.test(t.slice(i + 1, i + 3))) { out.push(cur); cur = ""; }
-        else cur += ch; }
-      out.push(cur); return out.map((x) => x.trim().replace(/\.$/, "")).filter(Boolean).map((x) => x[0].toUpperCase() + x.slice(1)); };
     const tags = (t) => { const g = [];
       if (/\b(fix|fixed|fixes|no longer|crash|bug|broken|stuck|works again|instead of)\b/i.test(t)) g.push("fix"); else g.push("new");
       if (/linux|appimage|flatpak|kde|wayland|nobara|steam deck|bazzite/i.test(t)) g.push("linux");
       if (/windows|installer|echo\.exe|smartscreen/i.test(t)) g.push("windows");
       return g; };
     const NAME = { new: "New", fix: "Fix", linux: "Linux", windows: "Windows" };
-    const items = (n) => `<ul>${parts(n).map((p) => { const g = tags(p);
+    const items = (x) => `<ul>${(x.parts || [x.notes]).map((p) => { const g = tags(p);
       return `<li data-t="${g.join(" ")}">${g.map((x) => `<span class="tg ${x}">${NAME[x]}</span>`).join("")}<span>${esc(g[0] === "fix" ? p.replace(/^Fixed: (.)/, (_, c) => c.toUpperCase()) : p)}</span></li>`; }).join("")}</ul>`;
     let html = `<div class="cfilter" role="group" aria-label="Show">${["all", "new", "fix", "linux", "windows"].map((f, i) =>
       `<button type="button" data-f="${f}"${i ? "" : ' class="on"'}>${f === "all" ? "Everything" : f === "fix" ? "Fixes" : NAME[f]}</button>`).join("")}</div>`;
@@ -141,7 +135,7 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
     for (const x of list) {
       const d = day(x.at);
       if (d !== lastDay) { html += `<h3 class="cday">${esc(d)}</h3>`; lastDay = d; }
-      html += `<article class="crel${x === list[0] ? " clatest" : ""}"><div class="chead"><b>${esc(x.version)}</b>${x === list[0] ? `<span class="new">Latest</span>` : ""}</div>${items(x.notes)}</article>`;
+      html += `<article class="crel${x === list[0] ? " clatest" : ""}"><div class="chead"><b>${esc(x.version)}</b>${x === list[0] ? `<span class="new">Latest</span>` : ""}</div>${items(x)}</article>`;
     }
     html += `<p class="sub cnote">Missing version numbers were internal test builds that never went out.</p>`;
     box.innerHTML = html;

@@ -148,19 +148,21 @@ fn joins(out: &Path) -> bool {
     out.extension().is_some_and(|e| matches!(e.to_string_lossy().to_lowercase().as_str(), "mp4" | "mov" | "m4v"))
 }
 
-/// Other files (.mkv, .webm): a copy would start more than a quarter second before the selection, so it re-encodes like Exact.
+/// Other files (.mkv, .webm): a copy would start more than about one picture before the selection, so the whole trim is made again. (It
+/// was a quarter second as long as there was a tick "Exact" for the rest; every trim is exact now, 28 Dec 2026.)
 /// Echo's recordings have a keyframe every 2 s (gsr -keyint 2): a copy moved the start back up to 2 s, and dragging
 /// the start a bit further and pressing Replace again changed nothing ("it doesn't trim past a certain point").
 pub fn copy_starts_early(s0: f64, key: Option<f64>) -> bool {
-    key.is_some_and(|k| s0 - k > 0.25)
+    key.is_some_and(|k| s0 - k > 0.035)
 }
 
-/// Save copy / Replace: [s0, s1] of `src` into `out`. Cuts (`keep` = the parts that stay) or Exact = re-encode through
-/// the encoder chain above; otherwise a stream copy that starts at s0 (joins, copy_starts_early).
+/// Save copy / Replace: [s0, s1] of `src` into `out`. Cuts (`keep` = the parts that stay) = re-encode through
+/// the encoder chain above; otherwise a copy that starts at s0 (joins, copy_starts_early). The switch `off:trim_join` makes every MP4 trim
+/// again as a whole, should a player somewhere not like the joined ones.
 /// `dur` = the whole clip's length.
-pub fn encode_trim(ff: &Path, src: &Path, s0: f64, s1: f64, exact: bool, keep: &[(f64, f64)], has_cuts: bool, dur: f64, out: &Path, tick: &dyn Fn(f64)) -> Result<(), String> {
+pub fn encode_trim(ff: &Path, src: &Path, s0: f64, s1: f64, keep: &[(f64, f64)], has_cuts: bool, dur: f64, out: &Path, tick: &dyn Fn(f64)) -> Result<(), String> {
     let mp4 = joins(out);
-    let mut exact = exact || (!has_cuts && !mp4 && copy_starts_early(s0, key_before(ff, src, s0)));
+    let mut again = has_cuts || if mp4 { crate::crashmark::off("trim_join") } else { copy_starts_early(s0, key_before(ff, src, s0)) };
     if let Some(d) = out.parent() {
         let _ = std::fs::create_dir_all(d);
     }
@@ -189,7 +191,7 @@ pub fn encode_trim(ff: &Path, src: &Path, s0: f64, s1: f64, exact: bool, keep: &
     let pre: Vec<&str> = pre.iter().map(String::as_str).collect();
     // +faststart only where the muxer has it (Echo's clips are .mp4; a .mkv / .webm import keeps its own container)
     let fast: &[&str] = if mp4 { &["-movflags", "+faststart"] } else { &[] };
-    if !has_cuts && !exact && mp4 {
+    if !again && mp4 {
         match crate::trim_join::join(ff, src, s0, s1, out, &|pre, input, tail, to| run_ff_prog(ff, pre, input, tail, to, &tick)) {
             Ok(()) => {
                 crate::lib_net::log_line(&format!("trim: {} ({:.1}s) copied from its first keyframe on", out.display(), s1 - s0));
@@ -198,11 +200,11 @@ pub fn encode_trim(ff: &Path, src: &Path, s0: f64, s1: f64, exact: bool, keep: &
             Err(e) => {
                 let _ = std::fs::remove_file(out);
                 crate::lib_net::log_line(&format!("trim: re-encodes the whole clip - {e}"));
-                exact = true;
+                again = true;
             }
         }
     }
-    if !has_cuts && !exact {
+    if !again {
         let mut tail: Vec<&str> = mid.iter().map(String::as_str).collect();
         tail.extend(["-c", "copy"]);
         // the start is on a keyframe here, or as good as
@@ -474,7 +476,7 @@ pub fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, clip: &Path, thumbs: &Path, w
             let (p2, th) = (p.clone(), thumbs.to_path_buf());
             // the cuts of this clip, taken now: after a wait for its upload the player may show another one, and this one was cut
             // with that one's cuts (23 Dec 2026)
-            let mut cut = Trim::of(s0, s1, p.borrow().duration.max(0.0), pl.get_exact(), |dur| crate::pl_cuts::cuts_secs(&pl, dur));
+            let mut cut = Trim::of(s0, s1, p.borrow().duration.max(0.0), |dur| crate::pl_cuts::cuts_secs(&pl, dur));
             cut.sound = crate::pl_cuts::sound::wanted(&src);
             let say = if cut.whole() && cut.sound.is_some() {
                 format!("\"{name}\" will be overwritten with the changed sound. This can't be undone.")
@@ -499,14 +501,13 @@ struct Trim {
     s0: f64,
     s1: f64,
     dur: f64,
-    exact: bool,
     keep: Vec<(f64, f64)>,
     /// single sounds louder, quieter or off (pl_tracks.rs)
     sound: Option<crate::pl_tracks::Mix>,
 }
 impl Trim {
-    fn of(s0: f64, s1: f64, dur: f64, exact: bool, cuts: impl Fn(f64) -> Vec<(f64, f64)>) -> Trim {
-        Trim { s0, s1, dur, exact, keep: crate::pl_cuts::kept(s0, s1, &cuts(dur)), sound: None }
+    fn of(s0: f64, s1: f64, dur: f64, cuts: impl Fn(f64) -> Vec<(f64, f64)>) -> Trim {
+        Trim { s0, s1, dur, keep: crate::pl_cuts::kept(s0, s1, &cuts(dur)), sound: None }
     }
     fn whole(&self) -> bool {
         !self.has_cuts() && self.s0 < 0.05 && self.s1 > self.dur - 0.05
@@ -524,10 +525,10 @@ mod trim_tests {
     #[test]
     fn replace_keeps_the_cuts_from_its_click() {
         let cuts = std::cell::RefCell::new(vec![(4.0, 6.0)]);
-        let t = Trim::of(1.0, 9.0, 10.0, false, |_| cuts.borrow().clone());
+        let t = Trim::of(1.0, 9.0, 10.0, |_| cuts.borrow().clone());
         *cuts.borrow_mut() = vec![]; // another clip is open now
         assert_eq!((t.keep.clone(), t.has_cuts()), (vec![(1.0, 4.0), (6.0, 9.0)], true));
-        assert!(!Trim::of(1.0, 9.0, 10.0, false, |_| vec![]).has_cuts());
+        assert!(!Trim::of(1.0, 9.0, 10.0, |_| vec![]).has_cuts());
     }
 }
 
@@ -572,7 +573,7 @@ mod place_tests {
 }
 
 /// Replace: the trimmed part (minus cuts made on the strip) over the original, re-encoded with Echo's encoder chain
-/// when Exact is on or there are cuts. mpv lets go of the file first (Windows keeps it locked otherwise), Echo's
+/// when there are cuts. mpv lets go of the file first (Windows keeps it locked otherwise), Echo's
 /// caches for the old file go, the card is reloaded, and the clip reopens like a fresh one (new length, new seek
 /// pictures, no stale picture). Echo's toast: "Clip trimmed".
 fn replace(a: &AppWindow, p: &Rc<RefCell<Player>>, ff: PathBuf, clip: Place, thumbs: PathBuf, cut: Trim) {
@@ -582,7 +583,7 @@ fn replace(a: &AppWindow, p: &Rc<RefCell<Player>>, ff: PathBuf, clip: Place, thu
     }
     let Some(src) = clip.now() else { return toast(a, "That clip isn't there any more") };
     let (has_cuts, whole) = (cut.has_cuts(), cut.whole());
-    let Trim { s0, s1, dur, exact, keep, sound } = cut;
+    let Trim { s0, s1, dur, keep, sound } = cut;
     let only_sound = whole && sound.is_some();
     if keep.is_empty() {
         toast(a, "Nothing left - the cuts cover the whole selection");
@@ -601,7 +602,7 @@ fn replace(a: &AppWindow, p: &Rc<RefCell<Player>>, ff: PathBuf, clip: Place, thu
     // in .thumbs (a dot folder): the library never sees the half-made file as a new clip; same drive = plain rename
     let _ = std::fs::create_dir_all(&thumbs);
     let tmp = thumbs.join(format!("{stem}.replace.{ext}"));
-    let pb = prog_box(if exact || has_cuts { "Exporting (re-encoding)…" } else { "Exporting…" });
+    let pb = prog_box(if has_cuts { "Exporting (re-encoding)…" } else { "Exporting…" });
     prog_set(pb, None, None, Some(0.0));
     let w = a.as_weak();
     PL.with(|x| *x.borrow_mut() = Some(p.clone()));
@@ -609,7 +610,7 @@ fn replace(a: &AppWindow, p: &Rc<RefCell<Player>>, ff: PathBuf, clip: Place, thu
     let held = (echo_core::recorder::hold_clip(&src), clip.hold());
     std::thread::spawn(move || {
         let tick = bar_ticker(pb);
-        let r = crate::pl_tracks::save(&ff, &src, whole, sound.as_ref(), &tmp, &|to| encode_trim(&ff, &src, s0, s1, exact, &keep, has_cuts, dur, to, &tick), s1 - s0, &tick);
+        let r = crate::pl_tracks::save(&ff, &src, whole, sound.as_ref(), &tmp, &|to| encode_trim(&ff, &src, s0, s1, &keep, has_cuts, dur, to, &tick), s1 - s0, &tick);
         let _ = slint::invoke_from_event_loop(move || {
             let Some(a) = w.upgrade() else { return };
             if let Err(e) = r {
@@ -1088,7 +1089,8 @@ mod tests {
     #[test]
     fn a_start_between_keyframes_is_not_copied() {
         assert!(copy_starts_early(5.3, Some(4.016)));
-        assert!(!copy_starts_early(4.1, Some(4.016)));
+        assert!(copy_starts_early(4.1, Some(4.016)), "five pictures too many at 60 a second");
+        assert!(!copy_starts_early(4.03, Some(4.016)));
         assert!(!copy_starts_early(5.3, None));
     }
 
@@ -1110,7 +1112,7 @@ mod tests {
         let out = dir.join("out.mp4");
         let ticks = std::cell::RefCell::new(vec![]);
         let keep = [(3.0, 5.0), (8.0, 10.0)];
-        encode_trim(ff, &src, 3.0, 10.0, false, &keep, true, 12.0, &out, &|f| ticks.borrow_mut().push(f)).unwrap();
+        encode_trim(ff, &src, 3.0, 10.0, &keep, true, 12.0, &out, &|f| ticks.borrow_mut().push(f)).unwrap();
         let d = crate::pl_media::duration(ff, &out).unwrap();
         assert!((d - 4.0).abs() < 0.2, "length {d}");
         let t = ticks.borrow();
@@ -1141,29 +1143,33 @@ mod tests {
         assert!(ff_version("ffmpeg version 8.0.1") < (8, 1) && ff_version("ffmpeg version 9.0.2") >= (8, 1));
     }
 
-    /// Exact (re-encode, no cuts) through the encoder chain: the clip keeps its length
+    /// A .mkv can't be joined: it goes through the encoder chain and keeps its length. A start 0.2 s after a keyframe too, which was copied
+    /// from the keyframe on before, six pictures too early.
     #[test]
-    fn an_exact_trim_goes_through_the_encoders_and_keeps_its_length() {
+    fn a_trim_of_an_mkv_starts_with_the_picture_that_was_asked_for() {
         let ff = Path::new("ffmpeg");
         let dir = std::env::temp_dir().join(format!("echo-trim-test2-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
-        let src = dir.join("in.mp4");
-        let made = std::process::Command::new(ff)
-            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=640x360:rate=30:duration=8", "-f", "lavfi", "-i", "sine=duration=8", "-c:v", "libx264", "-g", "60", "-c:a", "aac", "-shortest"])
-            .arg(&src)
-            .status();
-        if !made.is_ok_and(|s| s.success()) {
+        let (src, out) = (dir.join("in.mkv"), dir.join("out.mkv"));
+        let run = |args: &[&str]| std::process::Command::new(ff).args(["-hide_banner", "-loglevel", "error", "-y"]).args(args).output().ok();
+        // every picture is one grey, brighter each time: 4 steps a picture
+        let grey = "color=black:size=320x180:rate=30:duration=8,format=gray,geq=lum='mod(N*4,240)',format=yuv420p";
+        let made = run(&["-f", "lavfi", "-i", grey, "-f", "lavfi", "-i", "sine=duration=8", "-c:v", "libx264", "-g", "60", "-c:a", "aac", "-shortest", &src.to_string_lossy()]);
+        if !made.is_some_and(|o| o.status.success()) {
             eprintln!("no ffmpeg with libx264 here - skipped");
             return;
         }
-        let out = dir.join("out.mp4");
-        encode_trim(ff, &src, 1.0, 6.0, true, &[(1.0, 6.0)], false, 8.0, &out, &|_| {}).unwrap();
-        let d = crate::pl_media::duration(ff, &out).unwrap();
-        assert!((d - 5.0).abs() < 0.2, "length {d}");
+        let first = |f: &Path, at: &str| run(&["-ss", at, "-i", &f.to_string_lossy(), "-map", "0:v:0", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"]).and_then(|o| o.stdout.get(9000).copied()).unwrap();
+        for (s0, at) in [(2.2, "2.2"), (3.0, "3.0")] {
+            encode_trim(ff, &src, s0, 7.0, &[(s0, 7.0)], false, 8.0, &out, &|_| {}).unwrap();
+            let d = crate::pl_media::duration(ff, &out).unwrap();
+            assert!((d - (7.0 - s0)).abs() < 0.2, "length {d}");
+            assert!(first(&out, "0").abs_diff(first(&src, at)) < 3, "{s0}: {} for {}", first(&out, "0"), first(&src, at));
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Keyframes every 2 s, the start at 5.3 s, no Exact: the clip begins with the picture that was asked for and is as long as asked, and
+    /// Keyframes every 2 s, the start at 5.3 s: the clip begins with the picture that was asked for and is as long as asked, and
     /// it's a copy. (First it was 4.7 s long, then re-encoded, which took minutes for a long clip.)
     #[test]
     fn a_trim_between_keyframes_starts_where_it_was_asked_and_is_copied_from_the_next_one() {
@@ -1184,7 +1190,7 @@ mod tests {
             .map(|o| String::from_utf8_lossy(&o.stdout).lines().last().and_then(|l| l.rsplit(',').next()).unwrap_or("").trim().to_string()).unwrap();
         let trim = |src: &Path, name: &str, s0: f64, s1: f64, len: f64| {
             let out = dir.join(name);
-            encode_trim(ff, src, s0, s1, false, &[(s0, s1)], false, len, &out, &|_| {}).unwrap();
+            encode_trim(ff, src, s0, s1, &[(s0, s1)], false, len, &out, &|_| {}).unwrap();
             let d = crate::pl_media::duration(ff, &out).unwrap();
             assert!((d - (s1 - s0)).abs() < 0.2, "{name}: length {d}");
             out

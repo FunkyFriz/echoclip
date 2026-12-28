@@ -8,6 +8,7 @@ import { testSite } from "./testsite.mjs";
 import { FIRST, LATER, counting, mailWatch, nightRun, plainError, runJobs } from "../src/nightly.js";
 import { tonight } from "../src/nightclean.js";
 import { NOT_KEPT, backupDb, backupKey, readBackup } from "../src/backup.js";
+import { once } from "../src/tell.js";
 import { backupProblems } from "../src/watch.js";
 
 const { db, env, get } = await testSite(), worker = (await import("../src/index.js")).default;
@@ -35,7 +36,9 @@ Object.assign(env.BUCKET, {
 
 const posts = [];
 env.ALERT_WEBHOOK = "https://alerts.example.com/hook";
-globalThis.fetch = async (u, o = {}) => { if (String(u).startsWith("https://sonela.app/")) return new Response("{}"); if (String(u) !== env.ALERT_WEBHOOK) throw new Error("no line out"); posts.push(JSON.parse(o.body).content); return new Response(""); };
+// a post that belongs to a day, not to a bad night: the report every Monday
+const EXPECTED = /^\*\*Week to/;
+globalThis.fetch = async (u, o = {}) => { if (String(u).startsWith("https://sonela.app/")) return new Response("{}"); if (String(u) !== env.ALERT_WEBHOOK) throw new Error("no line out"); { const said = JSON.parse(o.body).content; if (!EXPECTED.test(said)) posts.push(said); } return new Response(""); };
 const night = async (cron) => { const wait = []; posts.length = 0; await worker.scheduled({ cron }, env, { waitUntil: (p) => wait.push(p) }); await Promise.all(wait); return db.prepare("SELECT * FROM nights WHERE day = ? AND part = ?").get(today, cron === FIRST ? "first" : "later"); };
 
 const N = 3000, id = (i) => `n${String(i).padStart(4, "0")}`;
@@ -60,6 +63,8 @@ test("with many accounts everybody has their turn, about 500 a night", () => {
 });
 
 test("3,000 accounts: both runs ask a few hundred questions, and only files nobody has go", async () => {
+  // the backup's monthly check has tests of its own; here some tables only come after the first night's backup
+  await once(env, "backup", today.slice(0, 7), now);
   const before = files.size, first = await night(FIRST);
   assert.ok(first.asked < 400, `the first run asked ${first.asked}`);
   assert.deepEqual(posts, [], "a good night says nothing");

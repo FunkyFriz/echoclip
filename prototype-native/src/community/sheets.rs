@@ -294,7 +294,12 @@ pub fn cut(icon: &mut [Dot], w: usize) -> bool {
         gone[i] = true;
         next.extend(beside(i));
     }
-    // specks that stand alone (the box's own bright corners) aren't part of the drawing
+    // small pieces out at the rim (the box's own bright corners) aren't part of the drawing. Further in they are: slits part FiveM's logo
+    // in four, and its top went away as a speck until 27 Dec 2026. Dust of a few dots goes wherever it is
+    let out = |n: &usize| {
+        let (x, y) = (n % w, n / w);
+        x.min(w - 1 - x) * 10 < w || y.min(h - 1 - y) * 10 < h
+    };
     let mut seen = gone.clone();
     for i in 0..w * h {
         let (mut one, mut at) = (vec![], 0);
@@ -309,7 +314,7 @@ pub fn cut(icon: &mut [Dot], w: usize) -> bool {
                 }
             }
         }
-        if one.len() * 50 < w * h {
+        if one.len() * 1000 < w * h || (one.len() * 50 < w * h && one.iter().any(out)) {
             one.iter().for_each(|n| gone[*n] = true);
         }
     }
@@ -406,8 +411,9 @@ mod tests {
         let on = |ground: Dot, from: usize, to: usize| -> Vec<Dot> { (0..400).map(|i| if (from..to).contains(&(i % 20)) && (from..to).contains(&(i / 20)) { [240, 240, 240, 255] } else { ground }).collect() };
         let mut p = on([4, 4, 4, 255], 5, 15);
         p[0] = [120, 120, 120, 255]; // a bright corner of the box
+        p[68..71].fill([240, 240, 240, 255]); // a small piece of the drawing, black around it: FiveM's top
         assert!(cut(&mut p, 20));
-        assert_eq!((p[0][3], p[210][3], p[21][3]), (0, 255, 0));
+        assert_eq!((p[0][3], p[210][3], p[21][3], p[69][3]), (0, 255, 0, 255));
         for (mut p, why) in [(on([20, 60, 200, 255], 5, 15), "blue ground"), (on([0, 0, 0, 0], 5, 15), "see-through already"), (on([4, 4, 4, 255], 9, 11), "nearly all of it is black")] {
             let was = p.clone();
             assert!(!cut(&mut p, 20), "{why}");

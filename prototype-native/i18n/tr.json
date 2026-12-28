@@ -907,7 +907,6 @@
   "Echo": "Echo",
   "Echo (administrator)": "Echo (yönetici)",
   "Echo ({})": "Echo ({})",
-  "Echo - instant replays and clips": "Echo - anlık tekrarlar ve klipler",
   "Echo - update {} ready": "Echo - {} güncellemesi hazır",
   "Echo Clip It": "Echo Clip It",
   "Echo Clip It test": "Echo Clip It testi",
@@ -4718,7 +4717,20 @@
   "Continue editing": "Düzenlemeye devam et",
   "New edit": "Yeni düzenleme",
   "Show less": "Daha az göster",
-  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "Echo'nun ffmpeg.exe dosyası bozuk. Echo'yu yeniden yükle (os error {})"
+  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "Echo'nun ffmpeg.exe dosyası bozuk. Echo'yu yeniden yükle (os error {})",
+  "Caption language": "Altyazı dili",
+  "No cloud yet": "Henüz bulut yok",
+  "Open settings": "Ayarları aç",
+  "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Echo Cloud’da oturum aç ya da kendi bulutunu veya sunucunu bağla.",
+  "These clips are already in the cloud": "Bu klipler zaten bulutta",
+  "The update didn't finish downloading. Check your internet and try again.": "Güncelleme tamamen indirilemedi. İnternetini kontrol edip tekrar dene.",
+  "Only MP4 clips can go to the cloud": "Buluta yalnızca MP4 klipler yüklenebilir",
+  "Upload": "Yükle",
+  "Upload the selected clips to your cloud": "Seçilen klipleri bulutuna yükle",
+  "Uploading 1 clip ({})": "1 klip yükleniyor ({})",
+  "Uploading {} clips ({})": "{} klip yükleniyor ({})",
+  "Off (Free!)": "Kapalı (Ücretsiz!)",
+  "Arabic": "Arapça"
  },
- "version": 76
+ "version": 81
 }

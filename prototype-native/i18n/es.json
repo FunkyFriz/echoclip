@@ -907,7 +907,6 @@
   "Echo": "Echo",
   "Echo (administrator)": "Echo (administrador)",
   "Echo ({})": "Echo ({})",
-  "Echo - instant replays and clips": "Echo: repeticiones instantáneas y clips",
   "Echo - update {} ready": "Echo: actualización {} lista",
   "Echo Clip It": "Echo Clip It",
   "Echo Clip It test": "Probar Echo Clip It",
@@ -4718,7 +4717,20 @@
   "Continue editing": "Seguir editando",
   "New edit": "Nueva edición",
   "Show less": "Mostrar menos",
-  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "El ffmpeg.exe de Echo está dañado. Vuelve a instalar Echo (os error {})"
+  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "El ffmpeg.exe de Echo está dañado. Vuelve a instalar Echo (os error {})",
+  "Caption language": "Idioma de los subtítulos",
+  "No cloud yet": "Aún no hay nube",
+  "Open settings": "Abrir ajustes",
+  "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Inicia sesión en Echo Cloud o conecta una nube o un servidor propio.",
+  "These clips are already in the cloud": "Estos clips ya están en la nube",
+  "The update didn't finish downloading. Check your internet and try again.": "La actualización no terminó de descargarse. Comprueba tu conexión a internet e inténtalo de nuevo.",
+  "Only MP4 clips can go to the cloud": "Solo se pueden subir a la nube clips MP4",
+  "Upload": "Subir",
+  "Upload the selected clips to your cloud": "Subir los clips seleccionados a tu nube",
+  "Uploading 1 clip ({})": "Subiendo 1 clip ({})",
+  "Uploading {} clips ({})": "Subiendo {} clips ({})",
+  "Off (Free!)": "Desactivado (¡Gratis!)",
+  "Arabic": "Árabe"
  },
- "version": 78
+ "version": 83
 }

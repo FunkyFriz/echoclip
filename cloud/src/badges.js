@@ -1,5 +1,6 @@
 // Badges on profiles, and who has Echo Premium. Premium = a plan (paid, or a code); it gives the Premium badge while it runs, a ring around
 // the picture, a second banner colour and more pins. Supporter is a badge the admin gives to people who help out (testing, translating, answering).
+import { TEAM, roleOfBadges } from "./roles.js";
 import { REAL_COLUMNS, realOf } from "./paidreal.js";
 import { offPolar } from "./planstate.js";
 import { MONTHS, intervalOf } from "./interval.js";
@@ -286,5 +287,6 @@ export async function badgeSet(env, b) {
   const note = badge === "translator" ? String(b.note || "").trim().replace(/\s+/g, " ").slice(0, 40) : "";
   if (b.on === false) await env.DB.prepare("DELETE FROM badges WHERE user_id = ? AND badge = ?").bind(p.user_id, badge).run();
   else await env.DB.prepare("INSERT INTO badges (user_id, badge, at, note) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, badge) DO UPDATE SET note = excluded.note WHERE excluded.note != ''").bind(p.user_id, badge, now(), note).run();
+  if (TEAM.includes(badge)) return { ok: true, role: await roleOfBadges(env, p.user_id, badge, b.on !== false) };
   return { ok: true };
 }

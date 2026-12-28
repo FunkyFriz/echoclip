@@ -107,6 +107,45 @@ pub fn hidden_start(path: &Path) -> f64 {
     };
     read().unwrap_or(0.0)
 }
+/// One sound track of a clip: its name, where its box says "trak", and whether anything can be heard on it (silence packs into a few bytes)
+#[derive(Debug, PartialEq)]
+pub struct SoundTrack {
+    pub name: String,
+    pub at: u64,
+    pub heard: bool,
+}
+/// A clip's sound tracks in their order. Empty = none, or not an MP4 this reader understands
+pub fn sound_tracks(path: &Path) -> Vec<SoundTrack> {
+    let Ok(mut f) = File::open(path) else { return vec![] };
+    let len = f.metadata().map_or(0, |m| m.len());
+    let Some((ms, me)) = find(&mut f, 0, len, b"moov") else { return vec![] };
+    let traks = boxes(&mut f, ms, me).into_iter().filter(|b| &b.0 == b"trak");
+    traks.filter_map(|(_, ts, te)| sound_track(&mut f, ts, te)).collect()
+}
+fn sound_track(f: &mut File, ts: u64, te: u64) -> Option<SoundTrack> {
+    let (ds, de) = find(f, ts, te, b"mdia")?;
+    let (hs, he) = find(f, ds, de, b"hdlr")?;
+    if bytes::<12>(f, hs)?[8..12] != *b"soun" {
+        return None;
+    }
+    // hdlr: 24 bytes, then the name up to a zero
+    let name = part(f, hs + 24, he.saturating_sub(hs + 24).min(200))?;
+    let name = String::from_utf8_lossy(name.split(|b| *b == 0).next().unwrap_or(&[])).to_string();
+    let (ns, ne) = find(f, ds, de, b"minf")?;
+    let (ss, se) = find(f, ns, ne, b"stbl")?;
+    // stsz: version / flags (4), one size for all (4), how many (4), then each packet's size
+    let (zs, ze) = find(f, ss, se, b"stsz")?;
+    let sizes = part(f, zs + 12, (ze - zs).saturating_sub(12).min(64 << 20))?;
+    // the first packets are the encoder's own start
+    let heard = u32::from_be_bytes(bytes(f, zs + 4)?) > 0 || sizes.as_chunks::<4>().0.iter().skip(4).filter(|b| u32::from_be_bytes(**b) > 24).nth(4).is_some();
+    Some(SoundTrack { name, at: ts - 4, heard })
+}
+fn part(f: &mut File, at: u64, len: u64) -> Option<Vec<u8>> {
+    let mut b = vec![0; len as usize];
+    f.seek(SeekFrom::Start(at)).ok()?;
+    f.read_exact(&mut b).ok()?;
+    Some(b)
+}
 fn bytes<const N: usize>(f: &mut File, at: u64) -> Option<[u8; N]> {
     let mut b = [0u8; N];
     f.seek(SeekFrom::Start(at)).ok()?;
@@ -148,8 +187,8 @@ pub fn video_info(path: &Path) -> Option<VideoInfo> {
         // stts: runs of (how many pictures, how long each)
         let (tb, tn) = find(&mut f, ss, se, b"stts")?;
         let runs = numbers(&mut f, tb + 4, tn, 2)?;
-        let pictures: f64 = runs.chunks_exact(2).map(|r| r[0] as f64).sum();
-        let secs = runs.chunks_exact(2).map(|r| r[0] as f64 * r[1] as f64).sum::<f64>() / units.max(1.0);
+        let pictures: f64 = runs.as_chunks::<2>().0.iter().map(|r| r[0] as f64).sum();
+        let secs = runs.as_chunks::<2>().0.iter().map(|r| r[0] as f64 * r[1] as f64).sum::<f64>() / units.max(1.0);
         // stsz: one size for all pictures, or 0 and then the size of each
         let (zb, zn) = find(&mut f, ss, se, b"stsz")?;
         let one = u32::from_be_bytes(bytes(&mut f, zb + 4)?) as f64;

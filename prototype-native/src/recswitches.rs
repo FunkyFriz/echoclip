@@ -23,6 +23,7 @@ fn list() -> Vec<(&'static str, &'static AtomicBool)> {
         ("ram_buffer", &r::membuf::OFF),                // the buffer goes to the drive
         ("drive_check", &r::drivestop::OFF),            // times the drive while ffmpeg stands still
         ("drive_wait", &r::drivewait::OFF),             // the recorder waits for a drive that stands still
+        ("encoder_shutdown", &echo_core::encshut::OFF), // the graphics encoder is only let go of (encshut.rs)
         ("picture_queue", &echo_core::picqueue::OFF),   // pictures wait while ffmpeg stalls
         ("enc_skip", &r::ENC_SKIP_OFF),                 // a dead backup encoder is left out
         ("gpu_again", &r::gpuagain::OFF),               // back to the graphics card after a driver update
@@ -37,6 +38,7 @@ fn list() -> Vec<(&'static str, &'static AtomicBool)> {
         ("capture_times", &r::CAPTURE_TIMES_OFF),       // frames with their own time (framepipe.rs)
         ("gsr_qp", &echo_core::gsrqp::OFF),             // Linux, AMD: dark pictures keep their detail
         ("cloud_limit", &r::cloudlimit::OFF),           // no clip goes from the cloud by itself
+        ("music_track", &r::nomusic::OFF),              // Echo Cloud copies have the mix alone
         ("mic_one", &r::micone::OFF),                   // a microphone with one channel goes through the noise filter once
         ("game_first", &r::gamenow::OFF),               // copies, trims and exports run behind a game
         ("grab_lp", &echo_core::grablp::OFF),           // the X11 grab's low-power encoder

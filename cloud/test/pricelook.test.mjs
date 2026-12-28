@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { fromOf, listOf, reached } from "../site/pricelook.js";
+import { counts, fromOf, listOf, reached } from "../site/pricelook.js";
 import { LOOKS, lookKeys } from "../src/interest.js";
 import { orderEvent } from "../src/badges.js";
 
@@ -85,4 +85,27 @@ test("a section counts on a small phone too, where a third of it is taller than 
   assert.equal(reached(667 / 2295, 667, 667), true);
   assert.equal(reached(0.35, 300, 900), true);
   assert.equal(reached(0.1, 230, 667), false);
+});
+
+test("the maker's own visits send nothing, and only that account is told so", () => {
+  assert.equal(counts(new Set(["view", "own", "get-250"])), false);
+  assert.equal(counts(new Set(["view"])), true);
+  assert.deepEqual(lookKeys({ p: "/pricing", k: ["own", "view"] }), ["view"]);
+  assert.match(read("../src/index.js"), /isAdminEmail\(env, user\.email\) \? \{ own: true \} : \{\}/);
+});
+
+test("from Community, a profile or Customize the page starts with the looks, in every language", () => {
+  const head = read("../site/echo-head.js");
+  const looks = (path, ref, search = "") => {
+    const c = new Set(), l = { pathname: path, search, host: H, href: `https://${H}${path}` };
+    const root = { classList: { add: (...k) => k.forEach((x) => c.add(x)) }, style: { removeProperty() {} }, dataset: {} };
+    new Function("document", "location", "localStorage", "setTimeout", "innerWidth", "innerHeight", "addEventListener", head)(
+      { referrer: ref, documentElement: root }, l, { getItem: () => null }, () => {}, 1000, 800, () => {});
+    return c.has("from-look");
+  };
+  for (const p of ["/u/somebody", "/clips", "/clips/minecraft", "/customize"]) assert.equal(looks("/pricing", `https://${H}${p}`), true, p);
+  assert.equal(looks("/da/pricing", "", "?from=look"), true);
+  assert.equal(fromOf(`https://${H}/pricing`, "?from=look", H), "from-community");
+  for (const p of ["", `https://${H}/`, `https://${H}/links`, "https://example.com/u/somebody"]) assert.equal(looks("/pricing", p), false, p);
+  assert.equal(looks("/download", `https://${H}/u/somebody`), false);
 });

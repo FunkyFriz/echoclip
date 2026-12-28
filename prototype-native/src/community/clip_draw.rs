@@ -20,8 +20,8 @@ pub fn heading(s: &Side, w: &Watch) -> String {
     let c = w.full.as_ref().map(|f| f.card.clone()).unwrap_or_default();
     let name = if c.by.name.is_empty() { &c.by.h } else { &c.by.name };
     match s.k.as_str() {
-        "mine" => tr("More from {}").replace("{}", name),
-        "game" => tr("More {}").replace("{}", &c.game),
+        "mine" => crate::i18n::tr_with("More from {}", name),
+        "game" => crate::i18n::tr_with("More {}", &c.game),
         _ => tr("Popular on Echo"),
     }
 }

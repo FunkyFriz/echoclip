@@ -907,7 +907,6 @@
   "Echo": "Echo",
   "Echo (administrator)": "Echo（管理者）",
   "Echo ({})": "Echo（{}）",
-  "Echo - instant replays and clips": "Echo - インスタントリプレイとクリップ",
   "Echo - update {} ready": "Echo - アップデート{}の準備ができました",
   "Echo Clip It": "Echo Clip It",
   "Echo Clip It test": "Echo Clip It をテスト",
@@ -4718,7 +4717,20 @@
   "Continue editing": "編集を続ける",
   "New edit": "新しい編集",
   "Show less": "表示を減らす",
-  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "Echoのffmpeg.exeが壊れています。Echoをもう一度インストールしてください (os error {})"
+  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "Echoのffmpeg.exeが壊れています。Echoをもう一度インストールしてください (os error {})",
+  "Caption language": "字幕の言語",
+  "No cloud yet": "クラウドがまだありません",
+  "Open settings": "設定を開く",
+  "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Echo Cloudにサインインするか、自分のクラウドやサーバーを接続してください。",
+  "These clips are already in the cloud": "これらのクリップはすでにクラウドにあります",
+  "The update didn't finish downloading. Check your internet and try again.": "アップデートのダウンロードが完了しませんでした。インターネット接続を確認して、もう一度お試しください。",
+  "Only MP4 clips can go to the cloud": "クラウドにアップロードできるのは MP4 のクリップだけです",
+  "Upload": "アップロード",
+  "Upload the selected clips to your cloud": "選択したクリップを自分のクラウドにアップロード",
+  "Uploading 1 clip ({})": "1件のクリップをアップロード中 ({})",
+  "Uploading {} clips ({})": "{}件のクリップをアップロード中 ({})",
+  "Off (Free!)": "オフ（無料！）",
+  "Arabic": "アラビア語"
  },
- "version": 78
+ "version": 83
 }

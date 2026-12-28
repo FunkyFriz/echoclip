@@ -907,7 +907,6 @@
   "Echo": "Echo",
   "Echo (administrator)": "Echo (administrator)",
   "Echo ({})": "Echo ({})",
-  "Echo - instant replays and clips": "Echo - instant replays og clips",
   "Echo - update {} ready": "Echo - opdatering {} er klar",
   "Echo Clip It": "Echo Clip It",
   "Echo Clip It test": "Test Echo Clip It",
@@ -4718,7 +4717,20 @@
   "Continue editing": "Redigér videre",
   "New edit": "Ny redigering",
   "Show less": "Vis færre",
-  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "Echos ffmpeg.exe er beskadiget. Installér Echo igen (os error {})"
+  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "Echos ffmpeg.exe er beskadiget. Installér Echo igen (os error {})",
+  "Caption language": "Sprog i undertekster",
+  "No cloud yet": "Ingen sky endnu",
+  "Open settings": "Åbn indstillinger",
+  "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Log ind på Echo Cloud, eller forbind din egen sky eller server.",
+  "These clips are already in the cloud": "De her clips er allerede i skyen",
+  "The update didn't finish downloading. Check your internet and try again.": "Opdateringen blev ikke hentet færdig. Tjek dit internet, og prøv igen.",
+  "Only MP4 clips can go to the cloud": "Kun MP4-klip kan lægges i skyen",
+  "Upload": "Upload",
+  "Upload the selected clips to your cloud": "Upload de valgte clips til din sky",
+  "Uploading 1 clip ({})": "Uploader 1 clip ({})",
+  "Uploading {} clips ({})": "Uploader {} clips ({})",
+  "Off (Free!)": "Fra (Gratis!)",
+  "Arabic": "Arabisk"
  },
- "version": 76
+ "version": 81
 }

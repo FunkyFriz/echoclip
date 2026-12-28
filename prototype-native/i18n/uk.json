@@ -907,7 +907,6 @@
   "Echo": "Echo",
   "Echo (administrator)": "Echo (адміністратор)",
   "Echo ({})": "Echo ({})",
-  "Echo - instant replays and clips": "Echo - миттєві повтори й кліпи",
   "Echo - update {} ready": "Echo - оновлення {} готове",
   "Echo Clip It": "Echo Clip It",
   "Echo Clip It test": "Перевірити Echo Clip It",
@@ -4718,7 +4717,20 @@
   "Continue editing": "Продовжити монтаж",
   "New edit": "Новий монтаж",
   "Show less": "Показати менше",
-  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "ffmpeg.exe, який іде з Echo, пошкоджений. Встанови Echo ще раз (os error {})"
+  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "ffmpeg.exe, який іде з Echo, пошкоджений. Встанови Echo ще раз (os error {})",
+  "Caption language": "Мова субтитрів",
+  "No cloud yet": "Хмари ще немає",
+  "Open settings": "Відкрити налаштування",
+  "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Увійди в Echo Cloud або підключи свою хмару чи сервер.",
+  "These clips are already in the cloud": "Ці кліпи вже в хмарі",
+  "The update didn't finish downloading. Check your internet and try again.": "Оновлення не завантажилося до кінця. Перевір інтернет і спробуй ще раз.",
+  "Only MP4 clips can go to the cloud": "У хмару можна завантажити лише кліпи MP4",
+  "Upload": "Завантажити",
+  "Upload the selected clips to your cloud": "Завантажити вибрані кліпи у твою хмару",
+  "Uploading 1 clip ({})": "Завантажується 1 кліп ({})",
+  "Uploading {} clips ({})": "Завантажується кліпів: {} ({})",
+  "Off (Free!)": "Вимк. (Безкоштовно!)",
+  "Arabic": "Арабська"
  },
- "version": 76
+ "version": 81
 }

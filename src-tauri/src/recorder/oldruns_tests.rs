@@ -85,6 +85,9 @@ fn record(dir: &Path, k: &Kind, secs: u32) -> bool {
         }
         let _ = f.kill();
         let _ = f.wait();
+        // the piece it had begun: on the drive the next try writes over it, in memory it would stay as one more
+        std::thread::sleep(Duration::from_millis(300));
+        membuf::wipe(dir);
     }
     if !done.expect("ffmpeg froze twice while it made the test's clip").success() {
         return false;

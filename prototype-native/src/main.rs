@@ -20,6 +20,7 @@ mod pcinfo; // 3 Dec 2026: the "this PC" part of a sent log
 mod icons;
 mod mousekeys; // 10 Dec 2026: mouse buttons as hotkeys (Settings side)
 mod i18n; // 29 Nov 2026: app languages (Tr.t in the .slint files, tr() in Rust)
+mod i18n_ar;
 mod import;
 mod importmedal;
 mod importplaces;
@@ -96,6 +97,7 @@ mod cleanup; // what can go in Echo Cloud's Manage space, and which clip an edit
 mod lib_pick;
 mod lib_sound;
 mod lib_net;
+mod netget; mod updget;
 mod lib_set;
 mod cloud;
 mod community;
@@ -202,7 +204,7 @@ mod deaths; // 21 Dec 2026: where you died (CS2, Dota 2), red marks next to the 
 mod keys; // keys on clips: noting (echo-core keytrail), saving, what's down at a moment
 mod goodbye; // the uninstaller asks why
 mod rowfit; // how many clips fit in a row
-mod pl_tracks; mod mixfind; // Trim > Audio: the clip's sounds one by one
+mod pl_tracks; // Trim > Audio: the clip's sounds one by one
 mod crashback; // Echo starts again by itself after a crash
 mod crashmark; // 7 Dec 2026: a crash is counted in the next update check; server off-switches
 mod saveprog; // 7 Dec 2026: the long recording's "Saving recording…" card with its progress
@@ -2891,17 +2893,16 @@ fn main() {
             }
             // made in .thumbs (a dot folder the library skips), then moved next to the clip: no half-made card
             let tmp = root.join(".thumbs").join(format!("{base}.saving.{ext}"));
-            let exact = pl.get_exact();
             pl.set_busy(true);
             // its own progress box in the notes stack (its bar follows ffmpeg's progress)
-            let pb = prog_box(if has_cuts || exact { "Exporting (re-encoding)…" } else { "Exporting…" }); // Echo's texts
+            let pb = prog_box(if has_cuts { "Exporting (re-encoding)…" } else { "Exporting…" }); // Echo's texts
             prog_set(pb, None, None, Some(0.0));
             let (src, w2, root2) = (c.path.clone(), w.clone(), root.clone());
             let tdir = root.join(".thumbs");
             let (mix, whole) = (pl_cuts::sound::wanted(&c.path), !has_cuts && s0 < 0.05 && s1 > d - 0.05);
             let job = move || -> Result<(PathBuf, PathBuf, Option<f64>), String> {
-                // Exact / cuts re-encode with Echo's chain (AMF -> NVENC -> QSV -> libx264)
-                pl_tracks::save(&ff, &src, whole, mix.as_ref(), &tmp, &|to| pl_actions::encode_trim(&ff, &src, s0, s1, exact, &keep, has_cuts, d, to, &pl_actions::bar_ticker(pb)), s1 - s0, &pl_actions::bar_ticker(pb))?;
+                // cuts re-encode with Echo's chain (AMF -> NVENC -> QSV -> libx264)
+                pl_tracks::save(&ff, &src, whole, mix.as_ref(), &tmp, &|to| pl_actions::encode_trim(&ff, &src, s0, s1, &keep, has_cuts, d, to, &pl_actions::bar_ticker(pb)), s1 - s0, &pl_actions::bar_ticker(pb))?;
                 if let Err(e) = std::fs::rename(&tmp, &out) {
                     let _ = std::fs::remove_file(&tmp);
                     return Err(e.to_string());
@@ -2923,7 +2924,7 @@ fn main() {
                     .arg(&thumb)
                     .stdin(std::process::Stdio::null())
                     .output();
-                // its real length (a copy without "Exact" starts at the keyframe before the selection)
+                // its real length
                 let probe = edrender::ffprobe(&ff); // next to ffmpeg (ECHO_FFMPEG too), else PATH
                 let mut pc = std::process::Command::new(probe);
                 #[cfg(windows)]

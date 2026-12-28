@@ -907,7 +907,6 @@
   "Echo": "Echo",
   "Echo (administrator)": "Echo (administratorius)",
   "Echo ({})": "Echo ({})",
-  "Echo - instant replays and clips": "Echo - momentiniai pakartojimai ir klipai",
   "Echo - update {} ready": "Echo - atnaujinimas {} paruoštas",
   "Echo Clip It": "Echo Clip It",
   "Echo Clip It test": "Testuoti Echo Clip It",
@@ -4718,7 +4717,20 @@
   "Continue editing": "Tęsti redagavimą",
   "New edit": "Naujas montažas",
   "Show less": "Rodyti mažiau",
-  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "Echo ffmpeg.exe sugadintas. Įdiek Echo iš naujo (os error {})"
+  "Echo's ffmpeg.exe is damaged. Install Echo again (os error {})": "Echo ffmpeg.exe sugadintas. Įdiek Echo iš naujo (os error {})",
+  "Caption language": "Subtitrų kalba",
+  "No cloud yet": "Debesies dar nėra",
+  "Open settings": "Atidaryti nustatymus",
+  "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Prisijunk prie „Echo Cloud“ arba prijunk savo debesį ar serverį.",
+  "These clips are already in the cloud": "Šie klipai jau yra debesyje",
+  "The update didn't finish downloading. Check your internet and try again.": "Atnaujinimas neatsisiuntė iki galo. Patikrink interneto ryšį ir bandyk dar kartą.",
+  "Only MP4 clips can go to the cloud": "Į debesį galima įkelti tik MP4 klipus",
+  "Upload": "Įkelti",
+  "Upload the selected clips to your cloud": "Įkelti pasirinktus klipus į tavo debesį",
+  "Uploading 1 clip ({})": "Įkeliamas 1 klipas ({})",
+  "Uploading {} clips ({})": "Įkeliama klipų: {} ({})",
+  "Off (Free!)": "Išjungta (Nemokamai!)",
+  "Arabic": "Arabų"
  },
- "version": 78
+ "version": 83
 }

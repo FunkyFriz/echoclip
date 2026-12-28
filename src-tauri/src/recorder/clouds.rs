@@ -784,7 +784,7 @@ impl Recorder {
         // The other clouds' clips come back with the next listing (the sync runs right after).
         let held = super::statelock::hold();
         let mut st = self.cloud_state();
-        st.files.clear();
+        upasked::signed_out(&mut st, all.is_empty());
         self.save_cloud_state(&st);
         drop(held);
         rebuild_echo_remote(&all)?;
@@ -814,7 +814,7 @@ impl Recorder {
         // signed out: no cloud-only clips in the library, no old links handed out
         let held = super::statelock::hold();
         let mut st = self.cloud_state();
-        st.files.clear();
+        upasked::signed_out(&mut st, true);
         self.save_cloud_state(&st);
         drop(held);
         super::listfile::remove(&self.thumbs_dir().join("links.json"));
@@ -1062,6 +1062,7 @@ impl Recorder {
                 self.save_links(&m);
             }
         }
+        self.asked_renamed(&old_rel, &new_rel);
         if !self.cloud_on() || !self.cloud_state().files.iter().any(|f| f.rel == old_rel) {
             return;
         }
@@ -1075,6 +1076,7 @@ impl Recorder {
         // cloud-savings marks follow the clip (the server moves its own with /move)
         if st.share_only.remove(&old_rel) { st.share_only.insert(new_rel.clone()); }
         if let Some(v) = st.smaller.remove(&old_rel) { st.smaller.insert(new_rel.clone(), v); }
+        if let Some(v) = st.whole.remove(&old_rel) { st.whole.insert(new_rel.clone(), v); }
         if st.h264.remove(&old_rel) { st.h264.insert(new_rel.clone()); }
         st.own.renamed(&old_rel, &new_rel);
         if let Some(v) = st.dups.remove(&old_rel) { st.dups.insert(new_rel.clone(), v); }
@@ -1284,23 +1286,25 @@ impl Recorder {
         let in_cloud: std::collections::HashSet<String> = files.iter().map(|f| f.rel.clone()).collect();
         changed |= self.free_waiting(cfg.cloud_free_after, &in_cloud);
         changed |= self.cloud_limit_keep(cfg.cloud_max_gb, &files);
-        { let root = self.clips_dir(); uphold::keep(|rel| cfg.cloud_upload != "off" && !in_cloud.contains(rel) && root.join(rel).exists()); }
+        let asked = self.asked_left(&in_cloud); // picked in the Library: they go up whatever the setting says
+        { let root = self.clips_dir(); uphold::keep(|rel| (cfg.cloud_upload != "off" || asked.contains(rel)) && !in_cloud.contains(rel) && root.join(rel).exists()); }
         // 1) uploads
         let mut through = true;
-        if cfg.cloud_upload != "off" {
-            let favs = self.favorites();
+        if cfg.cloud_upload != "off" || !asked.is_empty() {
+            let favs = if cfg.cloud_upload != "off" { self.favorites() } else { Default::default() };
             let st0 = self.cloud_state();
             let no_up = st0.no_upload.clone();
             let taken = st0.own.over_the_limit(&self.clips_dir());
             // "game": like "all", but only once the game is closed (no upload traffic while playing)
             let game_running = self.last_game.lock().unwrap().as_ref().map_or(false, |(_, t)| t.elapsed().as_secs() < 15);
             let every = cfg.cloud_upload == "all" || (cfg.cloud_upload == "game" && !game_running);
-            let rel_of = |c: &ClipInfo| if c.folder.is_empty() { format!("{}.mp4", c.name) } else { format!("{}/{}.mp4", c.folder, c.name) };
+            let rel_of = upasked::name_in_cloud;
+            let auto = |c: &ClipInfo| favs.contains(&c.name) || (every && c.modified >= cfg.cloud_since);
             // cloud-savings: a clip uploaded only for a share link that now counts as backed up (favourite / auto
             // upload): Echo Cloud keeps it when the link expires
             let clips = self.list_clips();
             let keep: Vec<String> = clips.iter().map(|c| (rel_of(c), c)).filter(|(rel, c)| {
-                st0.share_only.contains(rel) && in_cloud.contains(rel) && (favs.contains(&c.name) || (every && c.modified >= cfg.cloud_since))
+                st0.share_only.contains(rel) && in_cloud.contains(rel) && (asked.contains(rel) || auto(c))
             }).map(|(rel, _)| rel).collect();
             // ... and one whose PC copy was deleted (it's the only copy now; the native library writes keep_remote itself)
             let root = self.clips_dir();
@@ -1310,14 +1314,14 @@ impl Recorder {
             if let Err(e) = self.ec_keep(&keep) { log_line(&format!("echo cloud: couldn't keep share-link uploads: {e}")); }
             let todo: Vec<ClipInfo> = clips.into_iter().filter(|c| {
                 let rel = rel_of(c);
-                !in_cloud.contains(&rel) && (favs.contains(&c.name) || (every && c.modified >= cfg.cloud_since))
+                !in_cloud.contains(&rel) && (asked.contains(&rel) || auto(c))
                     // the same clip twice on this PC: Echo Cloud has it once, as the other name
                     && !st0.dups.get(&rel).map_or(false, |o| in_cloud.contains(o))
                     && !UP_SKIPPED.lock().unwrap().contains(&rel) // cancelled by hand: not again on its own
                     && !uphold::waits(&rel, ec_space_left()) // couldn't go up a while ago
                     && !up_busy(&rel) // a share link is sending it right now (it'll be in the cloud after that)
-                    && !no_up.contains(&rel) // its cloud copy was deleted on purpose (cloud space manager)
-                    && (favs.contains(&c.name) || !taken(&rel)) // the Cloud limit took it
+                    && (asked.contains(&rel) || !no_up.contains(&rel)) // its cloud copy was deleted on purpose (cloud space manager)
+                    && (asked.contains(&rel) || favs.contains(&c.name) || !taken(&rel)) // the Cloud limit took it
                     && { let done = now_unix().saturating_sub(c.modified) > 20; through &= done; done } // not still being written; last, it says so for the next round
             }).collect();
             let mut round = uphold::Round::default();
@@ -1336,9 +1340,14 @@ impl Recorder {
                         through = false;
                         continue;
                     }
-                    Err(_) => { through = false; break }
+                    Err(e) => {
+                        through = false;
+                        if e == "Upload cancelled" && asked.contains(&rel_of(c)) { self.asked_cancelled(); }
+                        break;
+                    }
                 }
-                if cfg.cloud_free_after { changed |= self.free_or_later(&rel_of(c), &c.path); }
+                // one picked by hand stays on this PC, like one uploaded from its cloud menu
+                if cfg.cloud_free_after && auto(c) { changed |= self.free_or_later(&rel_of(c), &c.path); }
             }
             round.end();
             // however it ended: "2 of 3" stood at the next upload by hand

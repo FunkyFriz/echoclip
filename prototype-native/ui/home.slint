@@ -301,7 +301,7 @@ component MoreShelf inherits Rectangle {
         alignment: center;
         Text {
             text: Tr.t("+" + root.n + " more");
-            font-family: "Cantarell";
+            font-family: Tr.font;
             font-size: T.fs-h2;
             font-weight: 700 + T.fw;
             color: T.text;
@@ -495,7 +495,7 @@ export component HomePage inherits Rectangle {
                 Rectangle { height: 6px; }
                 Text {
                     text: Tr.t("Nothing here yet");
-                    font-family: "Cantarell";
+                    font-family: Tr.font;
                     font-size: T.fs-h1;
                     font-weight: 700 + T.fw;
                     color: T.text;
@@ -557,7 +557,7 @@ export component HomePage inherits Rectangle {
                 Rectangle { height: 28px; }
                 Text {
                     text: Tr.t("Your games");
-                    font-family: "Cantarell";
+                    font-family: Tr.font;
                     font-size: T.fs-l;
                     font-weight: 700 + T.fw;
                     color: T.text;
@@ -594,7 +594,7 @@ export component HomePage inherits Rectangle {
                     Rectangle { height: 6px; }
                     Text {
                         text: HomeState.cards[0].title;
-                        font-family: "Cantarell";
+                        font-family: Tr.font;
                         font-size: T.fs-h1;
                         font-weight: 700 + T.fw;
                         color: T.text;
@@ -1069,7 +1069,7 @@ export component HomePage inherits Rectangle {
                     height: 20px;
                     Text {
                         text: Tr.t("Your games");
-                        font-family: "Cantarell";
+                        font-family: Tr.font;
                         font-size: T.fs-l;
                         font-weight: 700 + T.fw;
                         color: T.text;

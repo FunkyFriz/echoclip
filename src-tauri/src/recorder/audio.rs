@@ -1318,6 +1318,15 @@ mod discord_call_tests {
         assert_eq!(linux_app_group(&s[0].binary, &s[0].name), Some(1));
         assert!(is_call_app("DiscordCanary.exe") && is_call_app("vesktop") && !is_call_app("steam.exe"));
     }
+    /// `pactl list sink-inputs` of a tester's PC with native CS2 open (27 Dec 2026)
+    #[test]
+    fn cs2_without_a_program_is_found() {
+        let txt = "Sink Input #883\n\tProperties:\n\t\tapplication.name = \"speech-dispatcher-dummy\"\n\t\tapplication.process.binary = \"sd_dummy\"\n\
+                   Sink Input #18731\n\tProperties:\n\t\tapplication.name = \"cs2\"\n\
+                   Sink Input #19476\n\tProperties:\n\t\tapplication.name = \"Firefox\"\n\t\tapplication.process.binary = \"firefox-bin\"\n";
+        let found: Vec<_> = parse_sink_inputs(txt).iter().filter_map(|s| stream_game(&s.binary, &s.name, &[]).map(|g| (s.index, g.0))).collect();
+        assert_eq!(found, [(18731, "Counter-Strike 2".to_string())]);
+    }
     /// Real streams on this PC, by hand (the "Sound tracks" checklist): start some players, then
     /// `cargo test live_tracks -- --ignored --nocapture`. Prints each track's loudness every second.
     #[test]

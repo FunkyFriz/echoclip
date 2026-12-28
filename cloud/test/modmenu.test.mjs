@@ -20,8 +20,8 @@ const one = (sql) => S.db.prepare(sql).get();
 
 test("a helper hides and clears, a moderator also suspends and gives badges, only the owner sets roles", async () => {
   again();
-  assert.deepEqual(ids(await menu("helper", "s", "longn001")), ["page", "hide", "unlist"]);
-  assert.deepEqual(ids(await menu("mod", "s", "longn001")), ["page", "hide", "unlist", "suspend"]);
+  assert.deepEqual(ids(await menu("helper", "s", "longn001")), ["page", "hide", "quiet", "unlist"]);
+  assert.deepEqual(ids(await menu("mod", "s", "longn001")), ["page", "hide", "quiet", "unlist", "suspend"]);
   assert.deepEqual(ids(await menu("helper", "u", "german")), ["page", "clean"]);
   assert.deepEqual(ids(await menu("mod", "u", "german")), ["badges", "page", "clean", "suspend"]);
   assert.deepEqual(ids(await menu("owner", "u", "longnames_with_20ch")), ["badges", "role", "page", "clean", "suspend"]);

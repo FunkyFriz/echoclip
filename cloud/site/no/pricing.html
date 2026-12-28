@@ -95,11 +95,14 @@
 <div class="ec-phead">
 <div>
 <h1>Echo Premium</h1>
-<p class="sub">Med et abonnement kan du gi lenkene dine navn, sette passord på dem og se visningene per dag, gi profilsiden din et eget utseende, og du får mer plass i Echo Cloud. Alle kontoer starter med 5 GB gratis: ta sikkerhetskopi av klippene dine, ha dem på alle PC-ene og del lenker som spilles rett i Discord.</p>
+<!-- 27 Dec 2026: who comes from Community or a profile came for the looks (echo-head.js, html.from-look): another first line, and the picture where the tip stands -->
+<p class="sub ph-look">Gi siden din sitt eget utseende: en bakgrunn fra et av klippene dine, et banner, et levende profilbilde, rammer, glød og din egen sang. Alle abonnementer har alt dette, og mer plass til klippene dine i Echo Cloud.</p>
+<p class="sub ph-any">Med et abonnement kan du gi lenkene dine navn, sette passord på dem og se visningene per dag, gi profilsiden din et eget utseende, og du får mer plass i Echo Cloud. Alle kontoer starter med 5 GB gratis: ta sikkerhetskopi av klippene dine, ha dem på alle PC-ene og del lenker som spilles rett i Discord.</p>
 <p class="sub">De fleste trenger ikke dette. Skaff det for ekstrafunksjonene, når dine 5 GB er fulle, eller for å støtte Echo.</p>
 </div>
 <!-- 19 Dec 2026: the tip in the empty space by the heading, apart from the plans so it isn't read as one of them -->
-<div class="ec-tipcard">
+<a aria-label="Det får du med alle betalte planer" class="ph-look ph-pic" data-look="look-pic" href="#extras"><img alt="" height="840" loading="lazy" src="/img/premium-page.webp" width="1179"/></a>
+<div class="ec-tipcard ph-any">
 <b><span aria-hidden="true" class="ec-tip__ic"><svg viewbox="0 0 24 24"><path d="M12 20S4 15.2 4 9.6A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 8 2.3C20 15.2 12 20 12 20z"></path></svg></span>Vil du bare støtte Echo?</b>
 <p>Gi tips i den størrelsen du vil, og få merket Tipped Echo på profilen din.</p>
 <a class="btn btn--primary" data-look="tip-top" href="https://www.paypal.com/ncp/payment/U4FZ379NFV2LU" rel="noopener" target="_blank">Gi tips</a>
@@ -123,20 +126,20 @@
            3-month plans for sale it also takes "3 months", 50 GB and the line for more space away again -->
 <div class="plan" data-gb="50" data-look="plan-50"><div class="tag"></div><h3>50 GB</h3>
 <div class="price" data-quarter="€6.95">€6.95 <small>hver 3. måned</small><span class="per">€2.32 i måneden</span></div>
-<ul><li>Alt i Gratis</li><li>Omtrent 28 timer med klipp</li><li>Alt ekstra nedenfor</li><li>Si opp når du vil</li></ul>
+<ul><li>Alt ekstra nedenfor</li><li>Omtrent 28 timer med klipp</li><li>Alt i Gratis</li><li>Si opp når du vil</li></ul>
 <a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D50-quarter">Få 50 GB</a></div>
 <div class="plan best" data-gb="250" data-look="plan-250"><div class="tag">Mest populær</div><h3>250 GB</h3>
 <div class="price" data-month="€4.95" data-quarter="€13.95" data-year="€47.95">€13.95 <small>hver 3. måned</small><span class="per">€4.65 i måneden</span></div>
-<ul><li>Alt i Gratis</li><li>Omtrent 140 timer med klipp</li><li>Alt ekstra nedenfor</li><li>Si opp når du vil</li></ul>
+<ul><li>Alt ekstra nedenfor</li><li>Omtrent 140 timer med klipp</li><li>Alt i Gratis</li><li>Si opp når du vil</li></ul>
 <a class="btn btn--primary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D250-quarter">Få 250 GB</a></div>
 <div class="plan" data-gb="500" data-look="plan-500"><div class="tag"></div><h3>500 GB</h3>
 <div class="price" data-month="€9.95" data-quarter="€27.95" data-year="€95.95">€27.95 <small>hver 3. måned</small><span class="per">€9.32 i måneden</span></div>
-<ul><li>Alt i Gratis</li><li>Omtrent 280 timer med klipp</li><li>Alt ekstra nedenfor</li><li>Si opp når du vil</li></ul>
+<ul><li>Alt ekstra nedenfor</li><li>Omtrent 280 timer med klipp</li><li>Alt i Gratis</li><li>Si opp når du vil</li></ul>
 <a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D500-quarter">Få 500 GB</a></div>
 <button aria-controls="plan-1000" aria-expanded="false" class="ec-room" data-look="room" type="button">Trenger du mer plass? <svg aria-hidden="true" class="chev" viewbox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path></svg></button>
 <div class="plan" data-gb="1000" data-look="plan-1000" hidden="" id="plan-1000"><div class="tag"></div><h3>1 TB</h3>
 <div class="price" data-month="€19" data-quarter="€53.95" data-year="€189">€53.95 <small>hver 3. måned</small><span class="per">€17.98 i måneden</span></div>
-<ul><li>Alt i Gratis</li><li>Omtrent 560 timer med klipp</li><li>Alt ekstra nedenfor</li><li>Si opp når du vil</li></ul>
+<ul><li>Alt ekstra nedenfor</li><li>Omtrent 560 timer med klipp</li><li>Alt i Gratis</li><li>Si opp når du vil</li></ul>
 <a class="btn btn--secondary ec-buy" href="/signin?next=%2Fpricing%3Fbuy%3D1000-quarter">Få 1 TB</a></div>
 </div>
 <!-- the badge as it looks on a profile (badges.js). planprice.js takes the line away once the day is over -->
@@ -146,6 +149,7 @@
       Alt virker unntatt delingslenker som spilles av i Discord. <a href="/no/#storage">Se alternativene</a>.</p>
 <p class="fine" data-look="how">Betalingen går gjennom <a href="https://polar.sh" rel="noopener">Polar</a>, som er vår offisielle selger. Avgifter kan komme i tillegg i kassen, avhengig av land.
       Sier du opp, beholder du abonnementet ut perioden du har betalt for. Se <a href="/terms">vilkårene</a>.</p>
+<p class="fine" data-look="plan-end">Når et abonnement slutter, blir klippene dine i Echo Cloud. Tar de mer plass enn du har da, får du en e-post og 30 dager til å rydde plass før de eldste blir slettet der. Klipp på PC-en din blir aldri rørt.</p>
 </div>
 </section>
 <section data-seen="sec-extras" id="extras">

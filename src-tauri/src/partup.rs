@@ -26,7 +26,7 @@ const TRIES: u32 = 5;
 pub(super) static PARTS_OK: AtomicBool = AtomicBool::new(false);
 
 /// Room for the index at the front: what it needs per video frame (40 B at most: uneven times, B-frames) and per
-/// sound packet, read from the clip's own index. 0 = unknown.
+/// sound packet (twice: there may be a track without music, nomusic.rs), read from the clip's own index. 0 = unknown.
 pub(super) fn index_room(src: &Path) -> u64 {
     let o = hidden("ffprobe").args(["-v", "error", "-show_entries", "stream=codec_type,nb_frames", "-of", "csv=p=0"]).arg(src)
         .output().ok().map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
@@ -40,7 +40,7 @@ pub(super) fn index_room(src: &Path) -> u64 {
             _ => {}
         }
     }
-    if video == 0 { 0 } else { 65_536 + video * 40 + audio * 28 }
+    if video == 0 { 0 } else { 65_536 + video * 40 + audio * 28 * 2 }
 }
 
 /// Everything an upload in parts needs to start; None where it can't be used.

@@ -102,7 +102,7 @@ pub mod wall {
                 ("signin", _) => tr("Sign in to write on the wall"),
                 ("profile", _) => tr("Make a profile to write on the wall"),
                 ("said", Stop::Said(s)) => tr(s),
-                _ => tr("Only people {} follows can write here.").replace("{}", &format!("@{}", w.u)),
+                _ => crate::i18n::tr_with("Only people {} follows can write here.", &format!("@{}", w.u)),
             }.into());
             g.set_count(clip_draw::count(c).into());
             g.set_likes_first(w.by_likes);
@@ -172,7 +172,7 @@ pub mod wall {
                     (w.answer == 0, w.chat.as_ref().and_then(|c| c.word(n)).map(|s| s.by.name.clone()).unwrap_or_default())
                 });
                 g.set_reply("".into());
-                g.set_answer_hint(tr("Answer {}").replace("{}", &who).into());
+                g.set_answer_hint(crate::i18n::tr_with("Answer {}", &who).into());
                 g.set_answer(if shut { String::new() } else { n.to_string() }.into());
                 if shut {
                     crate::focus::back(a);
@@ -187,7 +187,7 @@ pub mod wall {
                 });
             }
             Press::Block(h) => {
-                let title = tr("Block {}?").replace("{}", &format!("@{h}"));
+                let title = crate::i18n::tr_with("Block {}?", &format!("@{h}"));
                 crate::confirm_box(a, &title, "They can't like or comment on your clips or your wall anymore and stop following you. You can undo it on their profile page.", "Block", move |a| {
                     write(a, "/block".into(), json!({ "handle": h.clone(), "on": true }), move |a, ok| {
                         if ok {

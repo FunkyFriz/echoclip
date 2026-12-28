@@ -117,7 +117,7 @@ flatpak build-bundle --repo-url="$BASE/repo/" --runtime-repo=https://dl.flathub.
 ls -l "$T/echo.flatpak"
 
 # ---- upload: objects + deltas first, then refs/summary (clients never see a version whose files aren't there yet),
-# then drop what the prune removed ----
+# then drop what the prune removed. Only repo/: next to it lie deps/ and app/ (own-files.py, the files Echo updates itself with) ----
 $RC copy "$REPO/objects" "r2:$BUCKET/repo/objects"
 [ -d "$REPO/deltas" ] && $RC copy "$REPO/deltas" "r2:$BUCKET/repo/deltas"
 $RC sync "$REPO" "r2:$BUCKET/repo" --exclude "/tmp/**" --exclude "/state/**" --exclude "/.lock"
