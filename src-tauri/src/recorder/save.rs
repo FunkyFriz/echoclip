@@ -365,7 +365,7 @@ impl Recorder {
     fn game_of_save(&self, seconds: u32) -> Option<String> {
         detect_game().or_else(|| {
             self.last_game.lock().unwrap().as_ref()
-                .filter(|(_, t)| t.elapsed().as_secs() <= seconds as u64 + 30)
+                .filter(|(_, t)| t.elapsed().as_secs() <= seconds as u64 + 30 + self.since_game_end().map_or(0, |d| d.as_secs()))
                 .map(|(g, _)| g.clone())
         })
     }
@@ -409,6 +409,10 @@ impl Recorder {
         let mut segs = list()?;
         if segs.is_empty() {
             return Err(self.empty_buffer(0));
+        }
+        // the game closed and the recorder stopped: AV1's last piece isn't whole then (aftergame.rs)
+        if self.since_game_end().is_some() && !self.is_recording() && cfg.codec == "av1" && segs.len() > 1 {
+            segs.pop();
         }
         // The newest segment is still being written (ffmpeg holds back its last second or so).
         // Wait until ffmpeg moves on to the next file, so the clip reaches the moment of the keypress.
@@ -462,7 +466,7 @@ impl Recorder {
         // game in front now, else the last game seen during this clip
         let game = detect_game().or_else(|| {
             self.last_game.lock().unwrap().as_ref()
-                .filter(|(_, t)| t.elapsed().as_secs() <= seconds as u64 + 30)
+                .filter(|(_, t)| t.elapsed().as_secs() <= seconds as u64 + 30 + self.since_game_end().map_or(0, |d| d.as_secs()))
                 .map(|(g, _)| g.clone())
         });
         let prefix = if cfg.name_by_game { game.clone() } else { None }.unwrap_or_else(|| "Clip".into());

@@ -5,7 +5,11 @@
 # be replaced: Echo stays open and every file is the old one, and the ordinary setup stops before its first file. And the setup
 # started as Echo 2.0.63 and older start it. Nothing here reaches echoclip.link.
 #   pwsh ci/test-update.ps1 <folder with Echo-Setup.exe + .sig>
-param([string]$Dir = ".", [switch]$PicturesOnly)
+# The server names our own copy of the file next to GitHub's (updget.rs): the first updates come from that one alone, and once each it isn't there,
+# goes dead after 16 KB, and is another file. The update has to arrive every time.
+# With -Older <an earlier Echo-Setup.exe>: that one is installed first and has to become the new one, once from the tray and once by a click.
+# Everything else is left out then. One version over itself doesn't show an old and a new Echo that don't understand each other.
+param([string]$Dir = ".", [switch]$PicturesOnly, [string]$Older = "")
 $ErrorActionPreference = "Stop"
 $setup = (Resolve-Path "$Dir/Echo-Setup.exe").Path
 $sig = (Get-Content "$Dir/Echo-Setup.exe.sig" -Raw).Trim()
@@ -81,6 +85,8 @@ public static class Wins {
 [Wins]::SetProcessDPIAware() | Out-Null
 # Every Echo moves the log of the one before to .prev.log when its recorder starts, a moment after its own first lines: both files, oldest first
 function Log { foreach ($f in ($log -replace '\.log$', '.prev.log'), $log) { if (Test-Path $f) { Get-Content $f } } }
+# Echo has a second log next to its program, the window's own: where an update was loaded from stands in there
+function WindowLog { Get-Content "$app\proto.log" -ErrorAction SilentlyContinue }
 # what the newest Echo wrote since it took over from the one that updated itself (nothing = it was started another way)
 function NewLog {
   $all = @(Log); $from = -1
@@ -111,8 +117,8 @@ function One($what) {
 function Stop-Echo {
   Echos | Stop-Process -Force; Start-Sleep 3
   # the next part starts with an empty log, or it would find the lines of this one
-  Log | Select-String "update:|APP CRASH" | ForEach-Object { Write-Host "      log $_" }
-  Remove-Item "$env:TEMP\clipper_ffmpeg*.log" -Force -ErrorAction SilentlyContinue
+  @(Log) + @(WindowLog) | Select-String "update:|APP CRASH" | ForEach-Object { Write-Host "      log $_" }
+  Remove-Item "$env:TEMP\clipper_ffmpeg*.log", "$app\proto.log" -Force -ErrorAction SilentlyContinue
   # stopped by hand in its first minute counts as a crash, and an Echo that keeps crashing updates another way (crashmark.rs)
   Remove-Item "$cfg\starting", "$env:TEMP\echo-update-99*" -Force -ErrorAction SilentlyContinue
   Remove-Item Env:ECHO_UPDATE_CLICK -ErrorAction SilentlyContinue
@@ -149,11 +155,19 @@ function NoWindow($id, $what) {
 
 Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" "`n127.0.0.1 echoclip.link"
 
+$start = $setup
+if ($Older) { $start = (Resolve-Path $Older).Path }
 Write-Host "== silent install"
-Start-Process $setup -ArgumentList "/S" -Wait
+Start-Process $start -ArgumentList "/S" -Wait
 Check (Test-Path "$app\EchoClip.exe") "installed to $app"
 Check (Test-Path "$app\uninstall.exe") "uninstall.exe is there (that is how Echo knows it can update itself)"
 $version = (Get-ItemProperty $listed).DisplayVersion
+if ($Older) {
+  $before = $version
+  $version = (Get-Item $setup).VersionInfo.ProductVersion.Trim()
+  Write-Host "from $before to $version"
+  Check ($before -ne $version) "the older Echo is another version"
+}
 
 Write-Host "== software graphics (this machine has no graphics driver)"
 $mesa = "$env:TEMP\mesa.7z"
@@ -179,17 +193,28 @@ $then = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - 15000
 
 Write-Host "== update server"
 $srv = "$env:TEMP\echo-update-server.py"
+$copy = "$env:TEMP\echo-own-copy.txt" # good, gone, cut or wrong
+Set-Content $copy "good"
+$env:OWN_COPY = $copy
 @"
-import http.server, json, os
-S, SIG = os.environ['SETUP'], os.environ['SIG']
+import http.server, json, os, time
+S, SIG, COPY = os.environ['SETUP'], os.environ['SIG'], os.environ['OWN_COPY']
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
         print(self.path.split('?')[0], flush=True)
         if self.path.startswith('/update/'):
-            o = json.dumps(dict(version='99.0.0', notes='test', url='$api/Echo-Setup.exe', signature=SIG)).encode()
-        elif self.path == '/Echo-Setup.exe':
+            o = json.dumps(dict(version='99.0.0', notes='test', url='$api/Echo-Setup.exe', own='$api/own/Echo-Setup.exe', signature=SIG)).encode()
+        elif self.path in ('/Echo-Setup.exe', '/own/Echo-Setup.exe'):
             o = open(S, 'rb').read()
+            how = open(COPY).read().strip() if self.path.startswith('/own/') else 'good'
+            if how == 'gone':
+                return self.send_error(404)
+            if how == 'cut':
+                self.send_response(200); self.send_header('content-length', str(len(o))); self.end_headers(); self.wfile.write(o[:16384]); self.wfile.flush()
+                return time.sleep(600)
+            if how == 'wrong':
+                o = o[:-1] + bytes([o[-1] ^ 1])
         else:
             o = b'{}'
         self.send_response(200); self.send_header('content-length', str(len(o))); self.end_headers(); self.wfile.write(o)
@@ -200,6 +225,9 @@ http.server.ThreadingHTTPServer(('127.0.0.1', 8977), H).serve_forever()
 "@ | Set-Content $srv
 $env:SETUP = $setup; $env:SIG = $sig
 $server = Start-Process python -ArgumentList $srv -PassThru -WindowStyle Hidden -RedirectStandardOutput "$env:TEMP\echo-update-server.log"
+
+# was exactly this address asked for?
+function Asked($path) { [bool](Get-Content "$env:TEMP\echo-update-server.log" -ErrorAction SilentlyContinue | Where-Object { $_.Trim() -eq $path }) }
 
 try {
   Write-Host "== Echo starts in the tray"
@@ -212,7 +240,7 @@ try {
 
   if ($PicturesOnly) { throw "pictures only" }
   Start-Sleep 45 # Echo puts that list right by itself 90 s after its start
-  Wrong-Version
+  if (-not $Older) { Wrong-Version }
   Write-Host "== waiting for the update (10 quiet minutes, then the install)"
   $end = (Get-Date).AddMinutes(20)
   $new = $null
@@ -236,10 +264,30 @@ try {
     Check ([bool](Log | Select-String "is made ready next to this Echo") -and [bool](Log | Select-String "update: .* is ready after")) "it was made ready while the old Echo ran"
     Check (-not (Log | Select-String "the setup closes Echo and writes over it")) "the setup didn't have to close Echo"
     Check (Test-Path "$app\EchoClip.exe.$($first.Id).old") "the old Echo's file only changed its name"
+    if (-not $Older) { Check ((Asked "/own/Echo-Setup.exe") -and -not (Asked "/Echo-Setup.exe") -and [bool](WindowLog | Select-String "update: from 127.0.0.1:8977: ")) "it came from our own copy alone" }
     Installed "from the tray"
     Check (-not (Get-Process Echo-Setup*, echo-update* -ErrorAction SilentlyContinue)) "no installer is left running"
   }
 
+  if ($Older) {
+    Write-Host "== the older Echo again, and a click with its window open"
+    Stop-Echo
+    Start-Process $start -ArgumentList "/S" -Wait
+    $was = (Get-ItemProperty $listed).DisplayVersion
+    Check ($was -eq $before) "the older Echo is installed again ($was)"
+    Fresh
+    $exe = (Get-FileHash "$app\EchoClip.exe").Hash
+    $env:ECHO_UPDATE_CLICK = "1 audio"
+    $one = Start-Process "$app\EchoClip.exe" -PassThru -RedirectStandardError "$env:TEMP\echo-err-older.txt"
+    $new = Wait-New @($one.Id) 300
+    if ($new) { $one.WaitForExit(60000) | Out-Null; Start-Sleep 15 }
+    Check ([bool]$new -and $one.HasExited) "a click: a new Echo runs, the older one ended by itself"
+    One "a click: exactly one Echo runs"
+    Check ((Get-FileHash "$app\EchoClip.exe").Hash -ne $exe) "a click: Echo's file is another one"
+    Check (-not (Log | Select-String "the setup closes Echo and writes over it|the setup does it the way it always did")) "a click: it looked like a restart"
+    Installed "a click"
+    Stop-Echo
+  } else {
   Write-Host "== a click with the window open, and once more from the Echo it became"
   Stop-Echo; Fresh
   $env:ECHO_UPDATE_CLICK = "3 audio"
@@ -395,6 +443,21 @@ try {
   Check (-not (Log | Select-String "the setup closes Echo and writes over it|the setup does it the way it always did")) "and it came by an exchange"
   One "after that: exactly one Echo runs"
 
+  foreach ($how in "gone", "cut", "wrong") {
+    Write-Host "== our own copy is ${how}: the update comes from GitHub's address"
+    Stop-Echo; Fresh
+    Set-Content $copy $how
+    $env:ECHO_UPDATE_CLICK = "1 audio"
+    $one = Start-Process "$app\EchoClip.exe" -PassThru -RedirectStandardError "$env:TEMP\echo-err-own.txt"
+    $new = Wait-New @($one.Id) 300
+    if ($new) { $one.WaitForExit(60000) | Out-Null; Start-Sleep 15 }
+    Check ([bool]$new -and $one.HasExited) "our own copy ${how}: the new Echo runs"
+    Check ((Asked "/Echo-Setup.exe") -and [bool](WindowLog | Select-String "update: now from GitHub")) "our own copy ${how}: it was tried, then GitHub's was taken"
+    One "our own copy ${how}: exactly one Echo runs"
+    Installed "our own copy $how"
+  }
+  Set-Content $copy "good"
+
   # Echo 2.0.63 and older: a click = /P and Echo ends by itself, from the tray = /S and the setup closes it
   foreach ($how in "/P", "/S") {
     Write-Host "== started by an older Echo: $how /R /UPDATE"
@@ -412,6 +475,7 @@ try {
     Installed $how
   }
   Stop-Echo
+  } # not $Older
 } catch {
   $failed += "$_"; Write-Host "FAIL  $_"
 } finally {
@@ -426,6 +490,7 @@ try {
 }
 
 # pictures of the window on Windows: the video is a window of its own there and must not lie over Echo's layers
+if (-not $Older) {
 Write-Host "== pictures"
 try {
   New-Item -ItemType Directory -Force "$Dir/pictures" | Out-Null
@@ -452,6 +517,7 @@ try {
   }
   Get-WinEvent -FilterHashtable @{ LogName = "Application"; ProviderName = "Application Error" } -MaxEvents 3 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.Message }
 } catch { Write-Host "pictures: $_" }
+}
 
 if ($failed.Count) { Write-Host "::error::Update test: $($failed -join '; ')"; exit 1 }
 Write-Host "The updates installed themselves, and Echo came back where it was."

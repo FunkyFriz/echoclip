@@ -64,6 +64,12 @@ pub fn select_backend() {
     if let Err(e) = r {
         eprintln!("backend: {e}");
     }
+    // 27 Dec 2026: on Wayland the window is gone while Echo is in the tray, and Slint makes the next one without the hook above. It was
+    // called "echo-clips" then, like the program file, and KDE showed another icon in the taskbar and Alt+Tab. This name stays.
+    #[cfg(target_os = "linux")]
+    if let Err(e) = slint::set_xdg_app_id("link.echoclip.Echo") {
+        eprintln!("app id: {e}");
+    }
 }
 
 /// The window made ahead of time goes, and with it whatever was up: the next message opens a new one
@@ -146,6 +152,7 @@ pub fn test_hook() -> bool {
     if std::env::var("ECHO_POPUP_TEST").is_err() {
         return false;
     }
+    crate::i18n::set_lang(&crate::i18n::saved_lang());
     const LONG: &str = "Nothing to save yet - recording started a moment ago. Try again in a few seconds.";
     let shows: [(u64, &str, &str, bool); 8] = [
         (1300, "Clip saved", "Counter-Strike 2 · 30 s", true), // sample text
@@ -202,6 +209,7 @@ fn put(title: Option<&str>, sub: &str, ok: bool, icon: &str) {
         let gen = GEN.fetch_add(1, Ordering::SeqCst) + 1;
         // 9 Dec 2026: its slide and fade follow Settings > Appearance > Animations like the main window's
         w.set_motion(crate::motion::on());
+        crate::i18n::font_popup(&w);
         let img = png.and_then(|b| image::load_from_memory_with_format(&b, image::ImageFormat::Png).ok()).map(|i| {
             let i = i.to_rgba8();
             slint::Image::from_rgba8(slint::SharedPixelBuffer::clone_from_slice(i.as_raw(), i.width(), i.height()))
@@ -622,4 +630,15 @@ pub fn keeper() {
             }
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    /// the window made after the tray is made without the hook: only this name reaches it (Wayland)
+    #[test]
+    fn every_window_gets_the_apps_name() {
+        let src = include_str!("popup.rs");
+        let f = &src[src.find("pub fn select_backend").unwrap()..src.find("fn drop_window").unwrap()];
+        assert!(f.find(".select();").unwrap() < f.find("slint::set_xdg_app_id(\"link.echoclip.Echo\")").unwrap());
+    }
 }

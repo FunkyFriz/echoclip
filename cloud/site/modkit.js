@@ -55,6 +55,8 @@ export function kit(me) {
   const ACT = {
     hide: (id, done) => show(FORMS.hide(), (v) => then(done)(post("/mod/hide", { id, ...v }))),
     restore: (id, done) => show(FORMS.restore(), (v) => then(done)(post("/mod/restore", { id, ...v }))),
+    quiet: (id, done) => show(FORMS.quiet(), (v) => then(done)(post("/mod/quiet", { id, ...v }))),
+    loud: (id, done) => show(FORMS.loud(), (v) => then(done)(post("/mod/loud", { id, ...v }))),
     rmshare: (id, done) => show(FORMS.rmshare(), () => then(done)(post("/mod/takedown", { id }))),
     hidea: (id, done) => show(FORMS.hidea(), (v) => then(done)(post("/mod/hidea", { id, ...v }))),
     showa: (id, done) => show(FORMS.showa(), (v) => then(done)(post("/mod/showa", { id, ...v }))),

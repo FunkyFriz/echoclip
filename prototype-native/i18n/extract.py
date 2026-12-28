@@ -21,6 +21,8 @@ def unescape(s):
         return s.replace('\\"', '"')
 
 def words(t):
+    if t.endswith(".lnk"):  # a shortcut's place on the disk
+        return False
     t2 = re.sub(r"\{\}", "", t)
     return len(re.findall(r"[A-Za-zÀ-ÿ]", t2)) >= 2
 
@@ -197,9 +199,12 @@ def rs_texts(src):
 # that reach the screen through Tr.t(property) - the filters above leave them out
 # why an upload failed, word for word into the log and Send log: stays English
 AUTOCLIP_LINE = re.compile(r'^\s*\("auto_|\bname: "|set_status\(|toast\(|return "|=> "|^\s*"[^"]*",?\s*$')
-LOG_ONLY = ["echo cloud answered", "had a problem",  # words notes.rs looks for in a message
+LOG_ONLY = [", the connection broke off {} times", ", with a track without music", "download of {} broke off: {} of {} bytes", "{} sent another part than asked for", "{} brought only {} bytes so far",
+            "True", "not sent",  # fontconfig's answer (engine.rs), and a line of oldicon.rs in the log
+            "echo cloud answered", "had a problem",  # words notes.rs looks for in a message
             "the drive didn't take the recording", "Impossible to open '", "{} guess",  # ffmpeg's words, and a mark next to a clip
-            "Couldn't reach", "no answer for a part", "no upload id", "part answered {}: {}", "the copy is shorter than expected", "{} bytes sent, Echo Cloud has {}"]
+            "Couldn't reach", "no answer for a part", "no upload id", "part answered {}: {}", "the copy is shorter than expected", "{} bytes sent, Echo Cloud has {}",
+            "Cantarell", "Vazirmatn", "Without music", "Echo - lightweight game clipper with instant replays"]  # fonts, a track's name in the file, Discord's hover text
 EXTRA = ["recording", "CLIPS", "FOLDERS", "TAGS", "RECORDING", "STORAGE", "APP",
          "Death", "Knocked out", "Arrested"]  # Rob Run's mark labels (autoclip/robrun.rs hit(...))
 # badge names and what they mean come from the server (cloud/src/badges.js)

@@ -39,8 +39,7 @@ fn file() -> std::path::PathBuf {
     crate::settings::path().with_file_name("native_ui.json")
 }
 
-/// any other per-PC UI value in native_ui.json (Echo keeps these in its WebView's localStorage), like the
-/// hidden Echo Profile box
+/// any other per-PC UI value in native_ui.json (Echo keeps these in its WebView's localStorage)
 pub fn ui_get(key: &str) -> serde_json::Value {
     // parsed again only when the file changed
     crate::library::json_cached(&file()).map(|v| v[key].clone()).unwrap_or(serde_json::Value::Null)

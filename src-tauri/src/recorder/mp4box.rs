@@ -107,11 +107,109 @@ pub fn hidden_start(path: &Path) -> f64 {
     };
     read().unwrap_or(0.0)
 }
+/// One sound track of a clip: its name, where its box says "trak", and whether anything can be heard on it (silence packs into a few bytes)
+#[derive(Debug, PartialEq)]
+pub struct SoundTrack {
+    pub name: String,
+    pub at: u64,
+    pub heard: bool,
+}
+/// A clip's sound tracks in their order. Empty = none, or not an MP4 this reader understands
+pub fn sound_tracks(path: &Path) -> Vec<SoundTrack> {
+    let Ok(mut f) = File::open(path) else { return vec![] };
+    let len = f.metadata().map_or(0, |m| m.len());
+    let Some((ms, me)) = find(&mut f, 0, len, b"moov") else { return vec![] };
+    let traks = boxes(&mut f, ms, me).into_iter().filter(|b| &b.0 == b"trak");
+    traks.filter_map(|(_, ts, te)| sound_track(&mut f, ts, te)).collect()
+}
+fn sound_track(f: &mut File, ts: u64, te: u64) -> Option<SoundTrack> {
+    let (ds, de) = find(f, ts, te, b"mdia")?;
+    let (hs, he) = find(f, ds, de, b"hdlr")?;
+    if bytes::<12>(f, hs)?[8..12] != *b"soun" {
+        return None;
+    }
+    // hdlr: 24 bytes, then the name up to a zero
+    let name = part(f, hs + 24, he.saturating_sub(hs + 24).min(200))?;
+    let name = String::from_utf8_lossy(name.split(|b| *b == 0).next().unwrap_or(&[])).to_string();
+    let (ns, ne) = find(f, ds, de, b"minf")?;
+    let (ss, se) = find(f, ns, ne, b"stbl")?;
+    // stsz: version / flags (4), one size for all (4), how many (4), then each packet's size
+    let (zs, ze) = find(f, ss, se, b"stsz")?;
+    let sizes = part(f, zs + 12, (ze - zs).saturating_sub(12).min(64 << 20))?;
+    // the first packets are the encoder's own start
+    let heard = u32::from_be_bytes(bytes(f, zs + 4)?) > 0 || sizes.as_chunks::<4>().0.iter().skip(4).filter(|b| u32::from_be_bytes(**b) > 24).nth(4).is_some();
+    Some(SoundTrack { name, at: ts - 4, heard })
+}
+fn part(f: &mut File, at: u64, len: u64) -> Option<Vec<u8>> {
+    let mut b = vec![0; len as usize];
+    f.seek(SeekFrom::Start(at)).ok()?;
+    f.read_exact(&mut b).ok()?;
+    Some(b)
+}
 fn bytes<const N: usize>(f: &mut File, at: u64) -> Option<[u8; N]> {
     let mut b = [0u8; N];
     f.seek(SeekFrom::Start(at)).ok()?;
     f.read_exact(&mut b).ok()?;
     Some(b)
+}
+
+/// what an MP4's header says about its picture
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VideoInfo {
+    pub w: u32,
+    pub h: u32,
+    /// on average over the whole clip
+    pub fps: f64,
+    /// of the picture alone: seven sound tracks would add about one more
+    pub mbps: f64,
+}
+
+/// Size, frame rate and bitrate of the first video track, without starting ffprobe: the Editor page shows them on 60 clips.
+/// None = not an MP4 this reader understands.
+pub fn video_info(path: &Path) -> Option<VideoInfo> {
+    let mut f = File::open(path).ok()?;
+    let len = f.metadata().ok()?.len();
+    let (ms, me) = find(&mut f, 0, len, b"moov")?;
+    for (_, ts, te) in boxes(&mut f, ms, me).into_iter().filter(|b| &b.0 == b"trak") {
+        let Some((ds, de)) = find(&mut f, ts, te, b"mdia") else { continue };
+        let Some((hs, _)) = find(&mut f, ds, de, b"hdlr") else { continue };
+        if bytes::<12>(&mut f, hs)?[8..12] != *b"vide" {
+            continue;
+        }
+        let (hd, _) = find(&mut f, ds, de, b"mdhd")?;
+        let at = if bytes::<1>(&mut f, hd)?[0] == 1 { 20 } else { 12 };
+        let units = u32::from_be_bytes(bytes(&mut f, hd + at)?) as f64;
+        let (ns, ne) = find(&mut f, ds, de, b"minf")?;
+        let (ss, se) = find(&mut f, ns, ne, b"stbl")?;
+        // stsd: 8 bytes, then the first entry with the width and height 32 bytes into it
+        let (sd, _) = find(&mut f, ss, se, b"stsd")?;
+        let wh = bytes::<4>(&mut f, sd + 40)?;
+        // stts: runs of (how many pictures, how long each)
+        let (tb, tn) = find(&mut f, ss, se, b"stts")?;
+        let runs = numbers(&mut f, tb + 4, tn, 2)?;
+        let pictures: f64 = runs.as_chunks::<2>().0.iter().map(|r| r[0] as f64).sum();
+        let secs = runs.as_chunks::<2>().0.iter().map(|r| r[0] as f64 * r[1] as f64).sum::<f64>() / units.max(1.0);
+        // stsz: one size for all pictures, or 0 and then the size of each
+        let (zb, zn) = find(&mut f, ss, se, b"stsz")?;
+        let one = u32::from_be_bytes(bytes(&mut f, zb + 4)?) as f64;
+        let size = if one > 0.0 { one * pictures } else { numbers(&mut f, zb + 8, zn, 1)?.iter().map(|&n| n as f64).sum() };
+        let per = |x: f64| if secs > 0.0 { x / secs } else { 0.0 };
+        return Some(VideoInfo { w: u16::from_be_bytes([wh[0], wh[1]]) as u32, h: u16::from_be_bytes([wh[2], wh[3]]) as u32, fps: per(pictures), mbps: per(size * 8.0 / 1e6) });
+    }
+    None
+}
+
+/// a table: how many rows (4 bytes), then `per` numbers of 4 bytes each. Never more than the box holds, whatever the count says
+fn numbers(f: &mut File, at: u64, end: u64, per: u64) -> Option<Vec<u32>> {
+    let rows = u32::from_be_bytes(bytes(f, at)?) as u64;
+    let long = rows * per * 4;
+    if at + 4 + long > end || long > 64 << 20 {
+        return None;
+    }
+    let mut b = vec![0u8; long as usize];
+    f.seek(SeekFrom::Start(at + 4)).ok()?;
+    f.read_exact(&mut b).ok()?;
+    Some(b.chunks_exact(4).map(|c| u32::from_be_bytes([c[0], c[1], c[2], c[3]])).collect())
 }
 
 /// Some(true / false) when the header says; None = only ffprobe can tell
@@ -144,10 +242,16 @@ mod tests {
             }
             tried += 1;
             assert_eq!(video_fourcc(&out), Some(want), "{enc}");
+            let v = video_info(&out).expect("its size and frame rate");
+            assert_eq!((v.w, v.h), (160, 120), "{enc}");
+            assert!((v.fps - 30.0).abs() < 0.1, "{enc}: {} fps", v.fps);
+            // the picture alone can't be more than the whole file
+            assert!(v.mbps > 0.0 && v.mbps < std::fs::metadata(&out).unwrap().len() as f64 * 8.0 / 1e6 * 1.01, "{enc}: {} Mbps", v.mbps);
         }
         let not = dir.join("not.mp4");
         std::fs::write(&not, b"not an mp4 at all").unwrap();
         assert_eq!(video_fourcc(&not), None);
+        assert_eq!(video_info(&not), None);
         assert_eq!(hidden_start(&not), 0.0);
         let _ = std::fs::remove_dir_all(&dir);
         if tried == 0 {

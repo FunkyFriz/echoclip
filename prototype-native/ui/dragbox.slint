@@ -1,0 +1,79 @@
+// Picking clips by dragging a box over them: the press starts beside the cards (a card that is dragged goes to a folder).
+// src/dragbox.rs says which clips the box touches. Places count from the top of the first row, so it holds while the list scrolls.
+import { T } from "theme.slint";
+import { Focus } from "focus.slint";
+import { ListPos } from "listbar.slint";
+
+export global DragBox {
+    in-out property <bool> on;
+    in-out property <length> x0;    // where it began, and where the mouse is: inside the list, from the top of the first row
+    in-out property <length> y0;
+    in-out property <length> x1;
+    in-out property <length> y1;
+    callback start();
+    callback pull(length, length, length, length, length, length, length);  // x0, y0, x1, y1, a card's width and height, the gap
+    callback end();
+}
+
+// under the list: the cards take their own clicks, everything beside them ends up here
+export component DragField inherits TouchArea {
+    in property <length> inset;     // the first card's left edge
+    in property <length> card-w;
+    in property <length> card-h;
+    in property <length> gap;
+    in property <int> rows;
+    in-out property <length> list-y;
+    property <length> room: max(0px, ListPos.top(root.rows, root.card-h, root.gap) - root.height);
+    // how fast the list goes while the mouse is near its upper or lower edge, or past it
+    property <length> pace: self.mouse-y < 36px ? max(-26px, (self.mouse-y - 36px) / 3) : self.mouse-y > self.height - 36px ? min(26px, (self.mouse-y - self.height + 36px) / 3) : 0px;
+    property <length> pos: ListPos.pos;
+    function pull() {
+        DragBox.x1 = self.mouse-x;
+        DragBox.y1 = clamp(self.mouse-y, 0px, self.height) + ListPos.pos;
+        DragBox.pull(DragBox.x0 - root.inset, DragBox.y0, DragBox.x1 - root.inset, DragBox.y1, root.card-w, root.card-h, root.gap);
+    }
+    function stop() {
+        if (DragBox.on) {
+            DragBox.on = false;
+            DragBox.end();
+        }
+    }
+    changed pos => { if (DragBox.on) { root.pull(); } }
+    pointer-event(e) => {
+        if (e.kind == PointerEventKind.down) {
+            Focus.back();   // a click beside a name that is being changed saves it
+            if (e.button == PointerEventButton.left) {
+                DragBox.x0 = self.mouse-x;
+                DragBox.y0 = self.mouse-y + ListPos.pos;
+            }
+        } else if (e.kind != PointerEventKind.move) {
+            root.stop();
+        }
+    }
+    moved => {
+        if (self.pressed && !DragBox.on && root.rows > 0 && (abs(self.mouse-x - self.pressed-x) > 5px || abs(self.mouse-y - self.pressed-y) > 5px)) {
+            DragBox.on = true;
+            DragBox.start();
+        }
+        if (DragBox.on) { root.pull(); }
+    }
+    Timer {
+        interval: 16ms;
+        running: DragBox.on && root.pace != 0px;
+        triggered => { root.list-y -= clamp(root.pace, -ListPos.pos, max(0px, root.room - ListPos.pos)); }
+    }
+}
+
+// over the list, takes no clicks. Drawn like the box on the Windows desktop (square, a thin edge, see-through) in the theme's colour
+export component DragShape inherits Rectangle {
+    clip: true;
+    if DragBox.on: Rectangle {
+        x: min(DragBox.x0, DragBox.x1);
+        y: min(DragBox.y0, DragBox.y1) - ListPos.pos;
+        width: abs(DragBox.x1 - DragBox.x0);
+        height: abs(DragBox.y1 - DragBox.y0);
+        background: T.accent.with-alpha(0.28);
+        border-width: 1phx;
+        border-color: T.accent;
+    }
+}

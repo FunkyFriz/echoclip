@@ -641,17 +641,9 @@ fn self_test_row(r: &mut R, setup: bool) {
     };
 }
 
-/// Echo's game icon file (<Echo's data folder>/icons/<safe name>.png, recorder.rs safe_name), "" = none
+/// the picture of a game's folder, "" = none
 fn game_icon_file(name: &str) -> String {
-    let safe: String = name.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' || c == '.' { c } else { '_' }).collect();
-    let p = echo_core::recorder::app_dir_pub().join("icons").join(format!("{safe}.png"));
-    if p.is_file() {
-        p.to_string_lossy().into_owned()
-    } else {
-        // 29 Nov 2026: FiveM showed a plain "F" though the library has its icon (from a game whose clips go there,
-        // or the account's icon of it)
-        crate::library::LibModel::game_icon_path(name).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()
-    }
+    crate::foldicon::file(name).or_else(|| crate::foldicon::of_game(name)).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 thread_local! {
@@ -708,7 +700,7 @@ impl Store {
         const MORE: [(&str, &str); 8] = [("fi", r"Suomi"), ("et", r"Eesti"), ("sk", r"Slovenčina"), ("sl", r"Slovenščina"), ("hr", r"Hrvatski"), ("bg", r"Български"), ("ca", r"Català"), ("id", r"Bahasa Indonesia")];
         let names = crate::i18n::LANGS.iter().chain(&MORE).map(|(c, n)| (c.to_string(), n.to_string(), String::new()));
         let opts = std::iter::once(("auto".into(), "Auto".into(), String::new())).chain(names).collect();
-        self.sel("caption_lang", "Language", "Auto can hear the wrong language when a clip is short or loud.", opts)
+        self.sel("caption_lang", "Caption language", "Auto can hear the wrong language when a clip is short or loud.", opts)
     }
     /// segmented buttons, hint of the picked option under the label (Echo's select.segsrc)
     fn seg(&self, key: &str, label: &str, opts: Vec<(String, String, String)>) -> R {
@@ -1281,7 +1273,7 @@ pub struct Palette {
 }
 
 /// WCAG relative luminance of a #rrggbb colour (0 = black, 1 = white)
-fn rel_lum(h: &str) -> f32 {
+pub(crate) fn rel_lum(h: &str) -> f32 {
     let (r, g, b) = parse_hex(h).unwrap_or((0.0, 0.0, 0.0));
     let lin = |c: f32| {
         let c = c / 255.0;
@@ -1322,7 +1314,7 @@ pub fn on_colour(fill: &str) -> &'static str {
     }
 }
 
-const THEMES: [(&str, &str, &str, &str, [&str; 3], &str); 23] = [
+pub(crate) const THEMES: [(&str, &str, &str, &str, [&str; 3], &str); 23] = [
     ("", "Violet", "#7c5cff", "#9d85ff", ["#8b6cff", "#6a4cf5", "#4f7bff"], "#0d0d10"),
     ("ocean", "Ocean", "#2fa8e0", "#7cc9f0", ["#4cc3f0", "#2f8fe0", "#3b5cf0"], "#0b0e12"),
     ("ember", "Ember", "#f07a1a", "#ffa154", ["#ffa154", "#f07a1a", "#e0484a"], "#100d0b"),
@@ -1352,7 +1344,7 @@ const THEMES: [(&str, &str, &str, &str, [&str; 3], &str); 23] = [
     ("system", "Match system", "", "", ["", "", ""], ""),
 ];
 
-fn parse_hex(h: &str) -> Option<(f32, f32, f32)> {
+pub(crate) fn parse_hex(h: &str) -> Option<(f32, f32, f32)> {
     let h = h.trim().trim_start_matches('#');
     if h.len() != 6 || !h.chars().all(|c| c.is_ascii_hexdigit()) {
         return None;
@@ -1363,7 +1355,7 @@ fn parse_hex(h: &str) -> Option<(f32, f32, f32)> {
 fn hex((r, g, b): (f32, f32, f32)) -> String {
     format!("#{:02x}{:02x}{:02x}", r.round().clamp(0.0, 255.0) as u8, g.round().clamp(0.0, 255.0) as u8, b.round().clamp(0.0, 255.0) as u8)
 }
-fn mix(a: &str, b: &str, t: f32) -> String {
+pub(crate) fn mix(a: &str, b: &str, t: f32) -> String {
     let (x, y) = (parse_hex(a).unwrap_or((0.0, 0.0, 0.0)), parse_hex(b).unwrap_or((0.0, 0.0, 0.0)));
     hex((x.0 + (y.0 - x.0) * t, x.1 + (y.1 - x.1) * t, x.2 + (y.2 - x.2) * t))
 }

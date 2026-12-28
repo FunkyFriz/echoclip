@@ -11,6 +11,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::{Duration, Instant};
 
+#[cfg(any(windows, test))]
+mod gone;
 #[cfg(target_os = "linux")]
 #[path = "crashback/linux.rs"]
 mod os;

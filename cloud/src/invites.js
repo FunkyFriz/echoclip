@@ -283,7 +283,7 @@ export async function invitePage(env, raw, origin, req, perks) {
 <div class="card"><h2>You both get ${EXTRA_EACH} GB of extra Echo Cloud space</h2>${STEPS(["Download Echo and sign in to Echo Cloud in the settings.", '<a href="/signin?next=%2Finvite">Sign in on this website with the same account</a>',
     "Use Echo for a few days and share a clip or save one to Echo Cloud."])}
 <p class="fine">Your account has to be less than ${NEW_DAYS} days old.</p><p class="fine"><a href="/invite">Using another browser? Enter this code on echoclip.link/invite.</a> <span class="code">${code}</span></p></div></div>`,
-  { css: CSS, script: "/invited.js", say: true, card: { title: `${name} invites you to Echo`, about, url: `${origin}/i/${code}`, image: `${origin}/og-card.jpg?v=3`, discord } });
+  { css: CSS, script: "/invited.js", say: true, card: { title: `${name} invites you to Echo`, about, url: `${origin}/i/${code}`, image: `${origin}/og-card.jpg?v=4`, discord } });
 }
 
 /// the signed-in calls. L = what index.js lends: body, json, fail, allow, netOf, freeBytes

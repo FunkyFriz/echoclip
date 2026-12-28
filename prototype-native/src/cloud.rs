@@ -214,7 +214,11 @@ fn busy_end(rel: &str) {
 /// 12 Nov 2026: Echo itself has the clip's file open right now - a share link / upload is sending it (or making its
 /// smaller / H.264 copy first), or it's coming down from the cloud. Windows refuses to rename or move an open file,
 /// which showed "The clip is open in another program (a video player or editor)" after ~4 s of retrying.
+/// 26 Dec 2026: also while a copy, a GIF, a trim or a rename works on it (clip_work.rs).
 pub fn clip_busy(rel: &str) -> bool {
+    sending(rel) || crate::clip_work::busy(rel)
+}
+fn sending(rel: &str) -> bool {
     let k = rel.to_lowercase();
     LINKING.with(|s| s.borrow().contains(&k))
         || LOCAL_JOBS.with(|j| j.borrow().contains_key(&k))
@@ -229,7 +233,8 @@ pub fn when_free(a: &AppWindow, rels: Vec<String>, msg: &str, f: impl FnOnce(&Ap
     if !rels.iter().any(|r| clip_busy(r)) {
         return f(a);
     }
-    crate::notes::say(crate::notes::Kind::Info, msg);
+    let mut quiet = !rels.iter().any(|r| sending(r)); // a rename is over before anybody could read it
+    if !quiet { crate::notes::say(crate::notes::Kind::Info, msg); }
     let w = a.as_weak();
     let f = RefCell::new(Some(f));
     let t = Rc::new(slint::Timer::default());
@@ -238,6 +243,10 @@ pub fn when_free(a: &AppWindow, rels: Vec<String>, msg: &str, f: impl FnOnce(&Ap
     t.start(slint::TimerMode::Repeated, Duration::from_millis(400), move || {
         // (half an hour at most: then it's tried anyway and says why it can't)
         if rels.iter().any(|r| clip_busy(r)) && started.elapsed() < Duration::from_secs(1800) {
+            if quiet && started.elapsed() > Duration::from_millis(1200) {
+                quiet = false;
+                crate::notes::say(crate::notes::Kind::Info, "Echo is still working on this clip, one moment");
+            }
             return;
         }
         if let Some(t) = t2.upgrade() {

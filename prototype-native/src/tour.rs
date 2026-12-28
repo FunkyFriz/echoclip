@@ -1,6 +1,6 @@
 //! "Show me around": a frame around one thing after the other, with a line about it. Once after the setup, and again from Settings > Help.
 //! Every step names the thing it points at (`at`), ui/app.slint knows where that is. The list is put together when the guide starts:
-//! nobody is shown a clip card without clips, or Community's pages and picture while Community is off.
+//! nobody is shown a clip card without clips, or Community's pages while Community is off.
 //! A button that's new, moved or gone in the top bar, the sidebar, Home, the Library or Settings: look here too (STANDARDS EC16).
 //! Which steps there are; setup.rs shows them. Test hook: ECHO_TOUR=1 starts it, a higher number at that step.
 
@@ -43,8 +43,8 @@ const ALL: [Step; 10] = [
     step("save", Page::Library, When::Always, "Save without a key", "Saves a clip right now, like the key does."),
     step("record", Page::Library, When::Always, "Microphone and Record", "Click the microphone to mute your voice in clips. Record runs until you press it again. The small arrows have more choices."),
     step("find", Page::Library, When::Always, "Find clips fast", "Filter by game, cloud or type, or search for a clip."),
+    step("me", Page::Library, When::Always, "You and Settings", "Your profile and signing in are on the left, all settings are behind the gear."),
     step("pages", Page::Home, When::Community("side"), "Clips from others", "Watch what other players post. The people you follow have a list of their own, and so does every game."),
-    step("face", Page::Home, When::Community("face"), "You", "Your profile, your activity and signing in are behind this picture."),
     step("hotkeys", Page::Settings, When::KeyDoesnt, "Your save key", "Press it in a game and the last minutes become a clip. This is where you change it."),
     step("storage", Page::Settings, When::Always, "Storage", "Where your clips are and how much room they may take."),
     step("cloud", Page::Settings, When::Always, "Share links", "With a free Echo Cloud account you get links that play in Discord."),
@@ -83,22 +83,22 @@ mod tests {
 
     #[test]
     fn it_only_points_at_what_is_there() {
-        assert_eq!(at(true, true, false), ["card", "keys", "save", "record", "find", "storage", "cloud"]);
-        assert_eq!(at(true, true, true), ["card", "keys", "save", "record", "find", "pages", "face", "storage", "cloud"]);
+        assert_eq!(at(true, true, false), ["card", "keys", "save", "record", "find", "me", "storage", "cloud"]);
+        assert_eq!(at(true, true, true), ["card", "keys", "save", "record", "find", "me", "pages", "storage", "cloud"]);
         assert_eq!(at(false, true, false)[0], "keys", "no clip yet, no card");
         // Echo on half the screen: the keys don't fit in the bar
-        assert_eq!(at(false, false, false), ["save", "record", "find", "hotkeys", "storage", "cloud"]);
+        assert_eq!(at(false, false, false), ["save", "record", "find", "me", "hotkeys", "storage", "cloud"]);
     }
 
     #[test]
     fn a_window_that_changes_its_width_shows_nothing_twice() {
         let list = |keys: bool| steps(false, keys, |_| false);
         let (first, i, n) = next(list(true), &[]).unwrap();
-        assert_eq!((first.at, i, n), ("keys", 0, 6));
+        assert_eq!((first.at, i, n), ("keys", 0, 7));
         // made narrower after the key was shown: Settings doesn't show it again
         let mut seen = vec!["keys"];
         while let Some((s, i, n)) = next(list(false), &seen) {
-            assert!(s.at != "hotkeys" && i < n && n == 6, "{} {i} {n}", s.at);
+            assert!(s.at != "hotkeys" && i < n && n == 7, "{} {i} {n}", s.at);
             seen.push(s.at);
         }
         assert_eq!(seen.last(), Some(&"cloud"));

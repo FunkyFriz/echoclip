@@ -26,16 +26,18 @@
 :root[data-theme="slate"]   { --p-accent: #8a96a8; --p-action: #8a96a8; --p-action-ink: #0a0a0a; --p-accent-ink: #0a0a0a; --ec-link: #c3ccd8; --accent-rgb: 138,150,168; }
 :root[data-theme] { --p-inv-accent: var(--p-accent); --p-inv-action: var(--p-action); }
 
-/* ---------------------------------------------------------------- Echo's logo (the client's own mark) */
-.ec-logo { width: 30px; height: 30px; border-radius: 10px; background: var(--p-accent); display: inline-grid; place-items: center; flex: none; }
-.ec-logo svg { width: 20px; height: 20px; }
-:root[data-theme]:is([data-theme="ocean"], [data-theme="ember"], [data-theme="emerald"], [data-theme="rose"], [data-theme="slate"]) .ec-logo svg * { stroke: #0a0a0a; fill: #0a0a0a; }
-:root[data-theme]:is([data-theme="ocean"], [data-theme="ember"], [data-theme="emerald"], [data-theme="rose"], [data-theme="slate"]) .ec-logo svg circle { fill: none; }
-
-/* the top-left logo is the app preview's logo, bigger: the violet-to-blue tile with the white mark (21 Dec 2026; the dark purple one looked too serious) */
-.nav__logo .ec-logo { width: 38px; height: 38px; border-radius: 10px; background: linear-gradient(135deg, #8b6cff 0%, #6a4cf5 55%, #4f7bff 100%); box-shadow: 0 6px 22px #7c5cff54; }
-.nav__logo .ec-logo svg { width: 30px; height: 30px; }
-@media (max-width: 639px) { .nav__logo .ec-logo { width: 32px; height: 32px; border-radius: 10px; } .nav__logo .ec-logo svg { width: 25px; height: 25px; } }
+/* ---------------------------------------------------------------- Echo's logo, the fox: the box is its tile, the drawing (assets/icons/shapes.py)
+   stands in the page. Both take the theme's colours, worked out the same way as in Echo (foxmark.rs); violet stands in the drawing itself. */
+:root[data-theme="ocean"]    { --fx-x: #53c5f1; --fx-y: #2c86d3; --fx-b: #aee4f8; --fx-t: #97dcf6; --fx-d: #489ce4; --fx-e: #0d283f; --fx-g: #13395a; --fx-w: #2a81ca; --fx-v: #246daa; }
+:root[data-theme="ember"]    { --fx-x: #ffa55b; --fx-y: #e27318; --fx-b: #ffd5b2; --fx-t: #ffc89c; --fx-d: #f28a35; --fx-e: #432207; --fx-g: #60310a; --fx-w: #d86e17; --fx-v: #b65d14; }
+:root[data-theme="emerald"]  { --fx-x: #6fcea5; --fx-y: #2aa876; --fx-b: #bce8d5; --fx-t: #a8e1c8; --fx-d: #46bc8d; --fx-e: #0d3223; --fx-g: #124832; --fx-w: #29a171; --fx-v: #228860; }
+:root[data-theme="crimson"]  { --fx-x: #d97079; --fx-y: #c44b55; --fx-b: #edbcc0; --fx-t: #e8a9ae; --fx-d: #d6656e; --fx-e: #3a1619; --fx-g: #532024; --fx-w: #bb4851; --fx-v: #9e3d44; }
+:root[data-theme="rose"]     { --fx-x: #f39ec6; --fx-y: #d35a95; --fx-b: #f9d2e4; --fx-t: #f7c4dd; --fx-d: #e473aa; --fx-e: #3f1b2c; --fx-g: #5a263f; --fx-w: #ca568e; --fx-v: #aa4978; }
+:root[data-theme="slate"]    { --fx-x: #b5bdc8; --fx-y: #828d9e; --fx-b: #dce0e5; --fx-t: #d2d7de; --fx-d: #98a3b2; --fx-e: #272a2f; --fx-g: #373c43; --fx-w: #7c8797; --fx-v: #697280; }
+.ec-logo { width: 30px; height: 30px; border-radius: 10px; background: linear-gradient(149deg, var(--fx-x, #9072ff) 7%, var(--fx-y, #6447e6) 93%); display: inline-grid; flex: none; overflow: hidden; }
+.ec-logo svg, .app .ec-logo svg { width: 100%; height: 100%; stroke: none; }
+.nav__logo .ec-logo { width: 38px; height: 38px; box-shadow: 0 6px 22px rgba(var(--accent-rgb), .33); }
+@media (max-width: 639px) { .nav__logo .ec-logo { width: 32px; height: 32px; } }
 
 /* ---------------------------------------------------------------- theme picker (site.js fills #themes) */
 .nav__actions { position: relative; }
@@ -82,7 +84,7 @@
 #library .app.fill { min-height: 0; }
 .app { --a-panel: #16161a; --a-panel2: #1e1e23; --a-line: #26262c; --a-muted: #a0a0ab; --a-dim: #85858f; --a-ok: #34d399; }
 .app svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.app .ec-logo { width: 24px; height: 24px; border-radius: 10px; background: linear-gradient(135deg, #8b6cff 0%, #6a4cf5 55%, #4f7bff 100%); box-shadow: 0 4px 14px #7c5cff54; } .app .ec-logo svg { width: 19px; height: 19px; }
+.app .ec-logo { width: 24px; height: 24px; box-shadow: 0 4px 14px rgba(var(--accent-rgb), .33); }
 .arail { background: #0a0a0c; border-right: 1px solid var(--a-line); padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow: hidden; }
  .aflt { display: flex; align-items: center; gap: 9px; padding: 7px 9px; border-radius: 10px; color: var(--a-muted); border: 1px solid transparent; position: relative; }
 
@@ -667,7 +669,7 @@ html[data-buttons="arrow"] button.btn:not(#tb-go, #bp-go)::after { display: none
   #library .app.fill { min-height: 780px; }
   #library .atop { height: 52px; box-sizing: border-box; padding: 0 10px 0 16px; font-size: 12.5px; }
   #library .atop .atitle { width: 248px; margin: 0; font-size: 17px; font-weight: 700; }
-  #library .atop .ec-logo { width: 28px; height: 28px; border-radius: 10px; } #library .atop .ec-logo svg { width: 22px; height: 22px; }
+  #library .atop .ec-logo { width: 28px; height: 28px; }
   #library .atop .apill { font-size: 12.5px; }
   #library .atop .abtn { height: 36px; box-sizing: border-box; border-radius: 10px; font-size: 14px; font-weight: 600; min-width: 112px; justify-content: center; }
   #library .arail { padding: 18px 12px 14px; }
@@ -725,7 +727,6 @@ html[data-buttons="arrow"] button.btn:not(#tb-go, #bp-go)::after { display: none
 
 /* icons: the app draws every line 1.8 px thick, whatever the icon's size */
 #library .app svg :is(path, rect, circle) { vector-effect: non-scaling-stroke; } #library .app .mch svg { stroke-width: 1.8; }
-#library .app .ec-logo svg * { vector-effect: none; }
 /* the Discord line and the Settings groups' bands */
 .adisc { display: none; }
 @media (min-width: 1024px) {

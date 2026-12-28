@@ -24,7 +24,7 @@ pub fn sent(w: &serde_json::Value) -> Option<String> {
         (_, Some(at)) if at > 0 => date(at, w["day"].as_bool().unwrap_or(false)),
         _ => return None,
     };
-    Some(crate::i18n::tr(text).replace("{}", &fill))
+    Some(crate::i18n::tr_with(text, &fill))
 }
 
 /// "1 November 2026" or "November 2026" in Echo's language. In UTC like the website, so both show the same day
@@ -76,6 +76,7 @@ fn spell_short(lang: &str, day: u32, month0: usize, year: Option<i32>) -> String
         "lv" => "janv. febr. marts apr. maijs jūn. jūl. aug. sept. okt. nov. dec.", // English for everybody
         "ru" => "янв. февр. мар. апр. мая июн. июл. авг. сент. окт. нояб. дек.", // English for everybody
         "uk" => "січ. лют. бер. квіт. трав. черв. лип. серп. вер. жовт. лист. груд.", // English for everybody
+        "ar" => "يناير فبراير مارس أبريل مايو يونيو يوليو أغسطس سبتمبر أكتوبر نوفمبر ديسمبر", // English for everybody
         "tr" => "Oca Şub Mar Nis May Haz Tem Ağu Eyl Eki Kas Ara", // English for everybody
         _ => "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec", // English for everybody
     };
@@ -102,7 +103,7 @@ where
     let lang = crate::i18n::current();
     let day = d.format("%-d").to_string();
     let month = with_day.then(|| of_the_month(&lang, d.month0() as usize)).flatten().map(str::to_string);
-    let month = month.unwrap_or_else(|| crate::i18n::tr(&d.format("%B").to_string()));
+    let month = month.unwrap_or_else(|| crate::i18n_ar::plain(&crate::i18n::tr(&d.format("%B").to_string())));
     spell(&lang, &month, &d.format("%Y").to_string(), with_day.then_some(day.as_str()))
 }
 

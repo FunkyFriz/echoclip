@@ -46,8 +46,15 @@ pub(super) fn usable(path: &Path, left: &mut Duration) -> bool {
     patiently(left, || piece_starts(path)).unwrap_or(false)
 }
 
-/// The whole piece, also when it's held for a moment
+/// More than any 2 seconds of picture and sound: at 300 Mbit/s a piece has 75 MB. What is bigger went on without a new piece.
+const TOO_BIG: u64 = 512 * 1024 * 1024;
+
+/// The whole piece, also when it's held for a moment. Never one that went on for hours: until 2.0.60 a clip save took such a piece
+/// (sound only, up to 22 GB on a PC with 32) into memory at every try.
 pub(super) fn read(path: &Path) -> std::io::Result<Vec<u8>> {
+    if std::fs::metadata(path).is_ok_and(|m| m.len() > TOO_BIG) {
+        return Err(std::io::Error::new(ErrorKind::InvalidData, "far too big for one piece"));
+    }
     patiently(&mut { PATIENCE }, || std::fs::read(path))
 }
 
@@ -135,6 +142,17 @@ fn pes_id(pk: &[u8; 188]) -> Option<u8> {
 #[cfg(test)]
 pub(super) mod tests {
     use super::{cut_in_first_picture, is_held, only_sound, patiently, piece_opens, usable, Duration, ErrorKind, PATIENCE};
+
+    #[test]
+    fn a_piece_that_went_on_for_hours_is_not_read_whole() {
+        let p = std::env::temp_dir().join(format!("echo-endless-{}.ts", std::process::id()));
+        std::fs::write(&p, [0x47u8; 400]).unwrap();
+        assert_eq!(super::read(&p).unwrap().len(), 400);
+        // 22 GB on paper, nothing on the drive
+        std::fs::OpenOptions::new().write(true).open(&p).unwrap().set_len(22 << 30).unwrap();
+        assert_eq!(super::read(&p).unwrap_err().kind(), std::io::ErrorKind::InvalidData);
+        let _ = std::fs::remove_file(&p);
+    }
 
     #[test]
     fn a_held_piece_is_asked_again_and_a_broken_one_isnt() {

@@ -70,8 +70,8 @@ import { asked, keepBuilds, withBuilds } from "./skipped.js";
 import { relNotes, syncReleasesIn } from "./relsync.js";
 import { polarSigOk } from "./polarsig.js";
 import { SWAP_STALE_COLUMN, endStale, hiddenPlays, oldContentGoes } from "./stalecopy.js";
-import { fixedFlag, updateUrl } from "./updurl.js"; // 16 Dec 2026: updates download the fixed copy
-import { changelogPage } from "./changelog.js";
+import { fixedFlag, ownAnswer, ownFolder, ownFolders, updateUrl } from "./updurl.js"; // 16 Dec 2026: updates download the fixed copy
+import { changelogPage, noteParts } from "./changelog.js";
 import { clipVideoData } from "./clipdata.js";
 import { discordCard, STRIP } from "./linkcard.js";
 import { cardButton } from "./cardbutton.js";
@@ -88,7 +88,7 @@ import { picNo } from "./picno.js";
 import { STORE_PATH, storeInstaller } from "./storedl.js";
 import { dropOldLogs, logSender } from "./logref.js";
 import { monthProblem, noteNew, runNewAccWatch } from "./newacc.js";
-import { oneNameEach } from "./onegame.js";
+import { oneNameEach } from "./onegame.js"; import { ourIconFile } from "./ouricons.js"; import { QUIET_COLUMNS, QUIET_HOW, QUIET_TABLE, quietBody, quietTag, stillQuiet } from "./soundoff.js"; import { setRole } from "./roles.js";
 import { addColumns, dailyTidy, healthRoutes, onceThisVersion } from "./schema.js";
 import { isStaffAdmin, staffRoutes } from "./staff.js";
 import { MENU_ROUTES } from "./modmenu.js";
@@ -1229,7 +1229,7 @@ async function deleteAccount(req, user, env) {
     env.DB.prepare("DELETE FROM mod_notes WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM mods WHERE user_id = ?").bind(user.id),   // with its email address; the log keeps what was done, not the address
     env.DB.prepare("UPDATE mod_log SET target = 'a deleted account' WHERE target = ?").bind(user.email),
-    env.DB.prepare("DELETE FROM suspended WHERE user_id = ?").bind(user.id),
+    env.DB.prepare("DELETE FROM suspended WHERE user_id = ?").bind(user.id), env.DB.prepare("DELETE FROM quiet_clips WHERE user_id = ?").bind(user.id),
     env.DB.prepare("DELETE FROM supporters WHERE user_id = ? OR mail = ?").bind(user.id, await mailKey(user.email)),
     env.DB.prepare("DELETE FROM game_icons WHERE user_id = ?").bind(user.id),
   ]);
@@ -1495,13 +1495,16 @@ async function perfStats(env, path = "gpu") {
     // of the report, so a heavy setup shows why without the player sending a log (admin "Heavy in the tray")
     qs.push(env.DB.prepare(`SELECT at, os, ver, cpu, gpu, ram, cores, osname, res, fps, enc, m, mp, c, cp, rm, rc, n, rn, g, gp, cc, state, ce, rce, encn, xr, xj, xu, xc, xa, pdec, aud
       FROM perf WHERE day >= ? AND state = 'tray' AND c >= 10 AND n >= 60 ORDER BY c DESC LIMIT 40`).bind(from));
+    // reports of the last 14 days with a minute over 2 GB of memory (admin "High memory")
+    qs.push(env.DB.prepare(`SELECT at, os, ver, cpu, gpu, ram, cores, osname, res, fps, enc, m, mp, c, cp, rm, rc, n, rn, g, gp, cc, state, ce, rce, encn, xr, xj, xu, xc, xa, pdec, aud
+      FROM perf WHERE day >= ? AND mp >= 2000 ${GPU} ORDER BY at DESC LIMIT 40`).bind(utcDay(now() - 13 * 86400)));
     const res = await apart(qs);
     const median = (xs) => { const v = xs.filter((x) => x != null).sort((a, b) => a - b); if (!v.length) return null;
       const m = v.length >> 1; return Math.round((v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2) * 100) / 100; };
     const b = Object.keys(cols).length * 2; // the totals etc. come after the per-column tables
     const out = { total: res[b][0] || {}, from, min_ver: PERF_MIN_VER, states: ["tray", "idle", "active", "player", "mixed"], by_state: {}, recent: res[b + 2],
       path: res[b + 3], median_rcpu: median(res[b + 4].map((r) => r.rcpu)),
-      soft_vers: Object.fromEntries(res[b + 5].map((r) => [r.ver || "", r.pcs])), enc_fails: res[b + 6], tray_heavy: res[b + 7] };
+      soft_vers: Object.fromEntries(res[b + 5].map((r) => [r.ver || "", r.pcs])), enc_fails: res[b + 6], tray_heavy: res[b + 7], mem_high: res[b + 8] };
     for (const t of res[b + 1]) out.by_state[t.st || "mixed"] = { total: t };
     Object.keys(cols).forEach((name, i) => {
       out[name] = res[i * 2];
@@ -1938,7 +1941,7 @@ async function setUpTables(env) {
     // Lasso (13 Nov 2026): kind = clip / image, once = view-once link, mime = what the picture really is
     ["kind", "TEXT NOT NULL DEFAULT 'clip'"], ["once", "INTEGER NOT NULL DEFAULT 0"], ["mime", "TEXT"],
     // view-once: when a viewer pressed "View" (0 = not yet); from then on the link's short window can't be reset
-    ["viewed_at", "INTEGER NOT NULL DEFAULT 0"], ...SHARE_COLUMNS, ...LINK_COLUMNS, ...SOCIAL_COLUMNS, ...FACT_COLUMNS, ...STAT_COLUMNS]);
+    ["viewed_at", "INTEGER NOT NULL DEFAULT 0"], ...SHARE_COLUMNS, ...QUIET_COLUMNS, ...LINK_COLUMNS, ...SOCIAL_COLUMNS, ...FACT_COLUMNS, ...STAT_COLUMNS]);
   // every time, not only next to a new column: a setup that stopped in between left them out for good
   await env.DB.batch([LINK_INDEX, SOCIAL_INDEX].map((q) => env.DB.prepare(q)));
   // 18 Nov 2026: update channel per PC (countApp); NULL = counted before this
@@ -2011,6 +2014,7 @@ async function share(req, user, env, origin) {
     id = randomId();
     await env.DB.prepare("INSERT INTO shares (id, user_id, key, created, expires) VALUES (?, ?, ?, ?, ?)")
       .bind(id, user.id, key, now(), expires).run();
+    await stillQuiet(env, user.id, key, id);
     await noteLink(env, bump, image);
   }
   await checkTitle(env, id, String(b.title || ""));
@@ -2181,10 +2185,10 @@ function sharePage(req, row, id, prof, orig = false, size = 0, pv = false, marks
   const name = shareTitle(row);
   const w = row.w || 1920, h = row.h || 1080;
   const mins = row.dur ? `${Math.floor(row.dur / 60)}:${String(Math.round(row.dur % 60)).padStart(2, "0")}` : "";
-  const img = row.thumb ? `${base}.jpg` : `${u.origin}/og-card.jpg?v=3`;
+  const img = row.thumb ? `${base}.jpg` : `${u.origin}/og-card.jpg?v=4`;
   const game = shareGame(row);
   const desc = [size > SHARE_EMBED_MAX && "Too big to play here, open the link to watch it", mins, game, (row.about || "").replace(/\s+/g, " ").slice(0, 200) || "Clipped with Echo, the lightweight clipping app"].filter(Boolean).join(" · ");
-  const logo = `<svg viewBox="0 0 64 64" width="20" height="20" aria-hidden="true"><g opacity=".72"><path d="M11.8 40 A21.75 21.75 0 1 1 35.6 53.5 A1.75 1.75 0 0 1 35 50 A18.25 18.25 0 1 0 15 38.7 A1.75 1.75 0 0 1 11.8 40Z" fill="#fff" stroke-width="0"/><path d="M18 16.7 L9.4 21.2 L17.7 26.4Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></g><path d="M27.6 21.4 L43.2 31.9 L27.6 42.4Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>`;
+  const logo = `<svg viewBox="0 0 1024 1024" aria-hidden="true"><path fill="var(--fx-w,#5f44dd)" d="M-14 675C240 724 560 733 760 700C870 682 960 640 1038 578V1040H-14Z"/><path fill="var(--fx-v,#513aba)" d="M-14 820C220 725 430 705 610 708C760 711 900 748 1038 778V1040H-14Z"/><path fill="var(--fx-b,#cbbdff)" d="M638 172C642 143 653 118 674 100C727 128 761 202 749 309L689 315L630 231ZM140 601L176 457L252 382L403 382L571 432L710 491L682 508L640 549L622 583L487 625L370 735L262 810C197 742 159 687 140 601Z"/><path fill="#fff" d="M262 810C369 630 490 555 640 549C689 549 794 570 860 475C864 470 867 471 871 477C882 493 885 523 885 555C885 713 745 912 516 916C422 916 327 878 262 810Z"/><path fill="var(--fx-t,#bcaaff)" d="M746 547L701 574L672 600L646 630L624 665L648 656L666 650L704 644L722 643L740 645L756 649L766 652L692 763L746 753L779 744L811 733L840 719L851 698L867 657L874 636L882 595L885 555L884 528L880 500L874 481L868 473L863 472L843 496L834 505L815 521L785 536L764 543Z"/><path fill="var(--fx-g,#2a1e62)" d="M640 549C689 543 794 563 860 475C794 599 689 578 640 549Z"/><path fill="#fff" d="M140 601C109 452 182 352 238 296C301 233 403 195 487 190C487 158 496 118 519 90C578 101 627 157 648 225C695 244 728 271 749 312C774 362 757 412 812 461L821 486C769 513 723 518 682 508C610 490 525 420 405 420C286 420 170 481 140 601Z"/><path fill="var(--fx-e,#1e1545)" d="M575 334C616 374 678 406 754 396C734 435 714 444 685 444C656 444 599 422 575 334Z"/><path fill="var(--fx-b,#cbbdff)" d="M535 127C578 143 605 177 617 217C586 225 548 217 519 200C517 175 522 150 535 127Z"/><path fill="var(--fx-d,#7c61f6)" d="M684 132C719 160 741 207 740 268C729 246 706 226 676 214C670 185 672 157 684 132Z"/><path fill="#fff" d="M812 461C822 470 831 481 821 486L804 486Z"/></svg>`;
   const html = `<!doctype html><html lang="en" data-type="software" data-radius="round" data-ground="sage" data-buttons="arrow" data-motion><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(name)} - Echo</title>
@@ -2213,7 +2217,7 @@ ${size > SHARE_EMBED_MAX ? `<meta property="og:type" content="website">
 <meta name="twitter:player" content="${vid}">
 <meta name="twitter:player:width" content="${w}">
 <meta name="twitter:player:height" content="${h}">`}
-<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml">
 <link rel="alternate" type="application/json+oembed" href="${u.origin}/oembed/${id}" title="${esc(name)}">
 ${clipVideoData(row, { name, link, video: `${base}.mp4`, picture: img, desc, game })}${card}
 <link rel="stylesheet" href="/talk.css"><link rel="stylesheet" href="/medal.css">
@@ -2221,7 +2225,7 @@ ${SHELL_HEAD}
 <script src="/say.js"></script>
 <style>
 main.xp>section{height:auto!important;min-height:0!important;padding-top:12px!important;padding-bottom:12px!important}main.xp a{color:#efefef;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#efefef44}main.xp a:hover{text-decoration-color:currentColor}
-.logo{width:30px;height:30px;border-radius:10px;background:#7c5cff;display:grid;place-items:center}
+.logo{width:30px;height:30px;border-radius:10px;background:linear-gradient(149deg,#9072ff 7%,#6447e6 93%);display:grid;overflow:hidden}.logo svg{width:100%;height:100%}
 main.xp{--g:24px;max-width:1440px;margin:0 auto;padding:calc(var(--nav,72px) + 32px) var(--g) 72px}@media(min-width:640px){main.xp{--g:48px}}@media(min-width:1024px){main.xp{--g:80px}}
 .player{position:relative;border-radius:20px;overflow:hidden;background:#000}.player::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px #ffffff21;pointer-events:none;z-index:4}.player:fullscreen::after{display:none}
 video{width:100%;aspect-ratio:${w}/${h};max-height:76vh;display:block;background:#000}
@@ -2243,7 +2247,7 @@ main.xp .btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-wid
 main.xp .btn.p{background:var(--p-action,#6a4cf5);border-color:transparent;color:var(--p-action-ink,#fff)}
 main.xp .btn:hover{text-decoration:none;transform:translateY(-1px);filter:brightness(1.1)}/* a little see-through, so the clip's glow behind the page shows in them too (21 Dec 2026) */.info .btn.btn{border-color:#ffffff12;border-radius:10px;background:#ffffff0d;transition:background-color .15s ease,border-color .15s ease,transform .15s;-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);font-size:15px}/* main.xp .btn svg (17px) used to win over this, so the icons looked small next to their words (21 Dec 2026) */main.xp .info .btn svg{width:20px;height:20px;stroke-width:2.1}main.xp .acts #li svg{width:22px;height:22px}.info .btn.btn.on:hover{background:rgba(var(--accent-rgb,124,92,255),.30)}.acts #more svg{width:21px;height:21px;stroke-width:3.4}.acts #li span{font-variant-numeric:tabular-nums}.info .btn.btn:hover{background:#ffffff1f;border-color:#ffffff1f;filter:none;transform:none}.info .btn.btn.on{border-color:transparent;background:rgba(var(--accent-rgb,124,92,255),.20)}.who #fo.btn:not(.on){background:#ffffff1f}@media(max-width:640px){.who #fo{margin-left:auto}}
 .promo{margin-top:40px;display:flex;gap:20px;align-items:center;flex-wrap:wrap;background:#151515;border:1px solid #ffffff1f;border-radius:20px;padding:24px}
-.promo .logo{width:46px;height:46px;border-radius:14px;flex:none}.promo .logo svg{width:28px;height:28px}
+.promo .logo{width:46px;height:46px;border-radius:14px;flex:none}
 .promo b{display:block;font-size:17px;font-weight:500}.promo p{color:#c4c4c4;font-size:15px;margin-top:2px}
 .promo .btn{margin-left:auto}
 .pts{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;color:#a3a3a3;font-size:14px}.pts span+span::before{content:"·";margin-right:10px}
@@ -2314,13 +2318,13 @@ ${SHELL_HEADER}
 <main id="top" class="xp">${row.thumb ? `<div class="xp-bk" aria-hidden="true"><img src="${base}.jpg" alt=""></div>` : ""}
 <div class="lay${side ? "" : " one"}"><div>
 <div class="player" data-id="${id}"${isPublic(row) ? ' data-public="1"' : ""}><video src="${vid}" ${row.thumb ? `poster="${base}.jpg"` : ""} controls autoplay playsinline preload="metadata"></video>${row.wm === "kimbo" || row.wm === "echo" || row.wm === "link" ? `<img class="wm" src="/wm/${row.wm === "echo" ? "echo" : "link"}.png"${row.wms ? ` data-size="${+row.wms}"` : ""} alt="">` : ""}</div>
-<div class="info"><div class="tx">${game ? (isPublic(row) ? `<a class="gm" href="/clips?game=${encodeURIComponent(game)}">${gi ? `<img src="/g/${esc(gi)}.png" alt="">` : ""}${esc(game)}</a>` : `<span class="gm">${esc(game)}</span>`) : ""}<h1 data-raw>${esc(name)}</h1><p class="fa">${[row.views > 0 ? `${short(row.views)} view${row.views === 1 ? "" : "s"}` : "", ago(isPublic(row) ? row.public_at : row.created)].filter(Boolean).map((x) => `<span class="fa__t">${x}</span>`).join(`<span class="fa__d" aria-hidden="true">·</span>`)}</p>${aboutHtml(row, esc)}</div>
+<div class="info"><div class="tx">${game ? (isPublic(row) ? `<a class="gm" href="/clips?game=${encodeURIComponent(game)}">${gi ? `<img src="/g/${esc(gi)}.png" alt="">` : ""}${esc(game)}</a>` : `<span class="gm">${esc(game)}</span>`) : ""}<h1 data-raw>${esc(name)}</h1><p class="fa">${[row.views > 0 ? `${short(row.views)} view${row.views === 1 ? "" : "s"}` : "", ago(isPublic(row) ? row.public_at : row.created)].filter(Boolean).map((x) => `<span class="fa__t">${x}</span>`).join(`<span class="fa__d" aria-hidden="true">·</span>`)}</p>${row.quiet ? `<p class="fa">The ${row.quiet === 2 ? "music" : "sound"} of this clip was turned off by Echo's moderators.</p>` : ""}${aboutHtml(row, esc)}</div>
 ${recChips(row).replace('class="rec"', 'class="spec"')}
 <div class="who">${prof ? `<div class="by"><a href="/u/${prof.handle}" tabindex="-1" aria-hidden="true">${prof.avatar ? `<img src="/u/${prof.handle}/avatar.jpg?v=${prof.avatar}" alt=""${prof.look && prof.look.face ? ` style="${prof.look.face}"` : ""}>` : `<i style="background:${cleanColor(prof.color)}${prof.look && prof.look.face ? `;${prof.look.face}` : ""}">${esc((prof.name || prof.handle)[0].toUpperCase())}</i>`}</a><span><span class="by__r"><a class="by__n" data-raw href="/u/${prof.handle}"${prof.look && prof.look.name ? ` style="${prof.look.name}"` : ""}>${esc(prof.name || prof.handle)}</a>${marks}</span><small>${fans ? `${short(fans)} follower${fans === 1 ? "" : "s"}` : `@${esc(prof.handle)}`}</small></span></div><button class="btn" id="fo" data-h="${esc(prof.handle)}" hidden>Follow</button>` : ""}</div>
 <div class="acts">${isPublic(row) ? `<button class="btn${row.likes ? "" : " none"}" id="li" aria-pressed="false" aria-label="Like"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3 4.6 13A4.9 4.9 0 0 1 12 6.6a4.9 4.9 0 0 1 7.4 6.4z"/></svg><span>${row.likes || "Like"}</span></button>` : ""}<button class="btn" id="cp" data-u="${link}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1 M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg><span>Copy link</span></button><a class="btn dl" href="${vid}" download title="Download"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg><span>Download</span></a><button class="btn sq" id="more" type="button" aria-label="More"></button></div></div>
 ${isPublic(row) ? `<section class="talk" id="talk" aria-label="Comments"></section>` : ""}
 </div>${side ? `<aside class="side">${side}` : ""}
-<div class="promo"><span class="logo">${logo.replace('width="20" height="20"', 'width="28" height="28"')}</span>
+<div class="promo"><span class="logo">${logo}</span>
 <div><b>Clip your own moments with Echo</b><p>Free and light enough for low-end PCs. Press one key to save what just happened.</p>
 <div class="pts"><span>No ads</span><span>No account needed</span><span>Copy straight into Discord</span><span>Windows &amp; Linux</span></div></div>
 <a class="btn p" href="/download?via=clip">Get Echo, it's free</a></div>
@@ -2605,7 +2609,7 @@ async function pushedRelease(env, channel = "stable") {
   return rel;
 }
 /// POST /release/push from the public repo's release job, header x-release-key = secret RELEASE_KEY
-/// (also a GitHub secret in Resister0/echoclip). Body {version, notes, files: [names], sigs: {name: text}}.
+/// (also a GitHub secret in Resister0/echoclip). Body {version, notes, files: [names], sigs: {name: text}, own: folder (updurl.js)}.
 async function releasePush(req, env) {
   const key = req.headers.get("x-release-key") || "", want = env.RELEASE_KEY || "";
   if (!(await allow(env, `relpush:${netOf(req)}`, 30, 3600))) return fail("slow down", 429);
@@ -2628,7 +2632,7 @@ async function releasePush(req, env) {
   if (channel === "stable") for (const a of assets) a.id = `push:${v}:${a.name}`;   // same ids as before
   const at = now();
   const rel = { name: `Echo ${v}`, body: `Built from: ${notes}`, published_at: new Date(at * 1000).toISOString(),
-    created_at: new Date(at * 1000).toISOString(), public: true, pushed: true, channel, fixed: fixedFlag(b, channel), assets };
+    created_at: new Date(at * 1000).toISOString(), public: true, pushed: true, channel, fixed: fixedFlag(b, channel), own: ownFolder(b, v), assets };
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS pushedrel (id INTEGER PRIMARY KEY, rel TEXT NOT NULL, at INTEGER NOT NULL)").run();
   if (channel !== "stable") { pushedCache.delete(channel); await keepBuilds(env, [await pushedRelease(env, channel), rel]); }   // "What's new" on Beta / Dev
   await env.DB.prepare("INSERT OR REPLACE INTO pushedrel (id, rel, at) VALUES (?, ?, ?)").bind(CHANNEL_ROW[channel], JSON.stringify(rel), at).run();
@@ -2636,7 +2640,7 @@ async function releasePush(req, env) {
   // beta / dev builds stay out of the changelog, What's new and the admin's "newest version"
   if (channel !== "stable") {
     console.log("release: pushed", channel, v, assets.length, "files");
-    return json({ ok: true, version: v, files: assets.length, channel });
+    return json({ ok: true, version: v, files: assets.length, channel, own: await ownFolders(env) });
   }
   try {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS releases (version TEXT PRIMARY KEY, notes TEXT NOT NULL, at INTEGER NOT NULL, sha TEXT)").run();
@@ -2645,7 +2649,7 @@ async function releasePush(req, env) {
     await env.DB.prepare("UPDATE releases SET built = 1 WHERE version = ?").bind(v).run();   // it came out
   } catch {}
   console.log("release: pushed", v, assets.length, "files");
-  return json({ ok: true, version: v, files: assets.length });
+  return json({ ok: true, version: v, files: assets.length, own: await ownFolders(env) });
 }
 /// newest release that has `file` (and its .sig when `withSig`)
 async function release(env, file, withSig, channel = "stable") {
@@ -2810,14 +2814,15 @@ async function update(env, target, current, channel = "stable") {
   const version = relVersion(rel);
   // 7 Dec 2026, the kill switch for every channel: the admin page's switch "hold-updates@<version>" stops offering that
   // version within a minute (stable versions can also be paused on the releases list)
-  if (version && (await flagsFor(env, version)).includes("hold-updates")) return none("paused");
+  const flags = version ? await flagsFor(env, version) : [];
+  if (flags.includes("hold-updates")) return none("paused");
   // a beta / dev build: offered as it is (the changelog table, pause / hide and "#" internal texts are stable's)
   if (rel && rel.channel && rel.channel !== "stable" && newer(version, current)) {
     const sig = rel.assets.find((a) => a.name === `${file}.sig`);
     if (!sig || !sig.sig_text) return none("no-signature");
     const notes = ((rel.body || "").match(/Built from: (.*)/) || [])[1] || "";
     const url = rel.assets.find((a) => a.name === file).browser_download_url;
-    return json({ version, notes: notes.replace(/^#\s*/, ""), pub_date: rel.published_at || rel.created_at, url, signature: sig.sig_text.trim(), channel: rel.channel });
+    return json({ version, notes: notes.replace(/^#\s*/, ""), pub_date: rel.published_at || rel.created_at, url, signature: sig.sig_text.trim(), channel: rel.channel, ...ownAnswer(rel, file, version, flags) });
   }
   if (!version || !newer(version, current)) {
     // is there a newer real release in the changelog table than what GitHub's lookup gave us? = stale answer
@@ -2859,7 +2864,7 @@ async function update(env, target, current, channel = "stable") {
   }
   // the installer from the SAME release as the signature
   const url = updateUrl(rel, file, version, publicRepo(env));
-  return json({ version, notes, pub_date: rel.published_at || rel.created_at, url, signature });
+  return json({ version, notes, pub_date: rel.published_at || rel.created_at, url, signature, ...ownAnswer(rel, file, version, flags) });
 }
 
 // ----- changelog: every published version + its "What changed?" text -----
@@ -2889,7 +2894,9 @@ async function changes(env, q) {
   const { latest, list } = await changesList(env, bad ? "" : since.v);
   const now = since.v && !bad ? [await pushedRelease(env, "beta"), await pushedRelease(env, "dev")] : [];
   const releases = bad ? [] : since.v ? (await withBuilds(env, { since: since.v, to: to.v, list, latest, now, newer })).slice(0, 60) : list;
-  return new Response(JSON.stringify({ latest: latest || null, releases }), {
+  // the changelog page shows each text in its parts
+  const shown = q.get("parts") ? releases.map((x) => ({ ...x, parts: noteParts(x.notes) })) : releases;
+  return new Response(JSON.stringify({ latest: latest || null, releases: shown }), {
     headers: { "content-type": "application/json", "cache-control": "public, max-age=60" },
   });
 }
@@ -3172,7 +3179,7 @@ async function serveShare(req, env, id, ext, ctx) {
       const pv = size > SHARE_EMBED_MAX && (await extra("the smaller copy", async () => !!(await env.BUCKET.head(`pv/${id}.mp4`)), false));
       // Discord's big card with buttons (linkcard.js); the same video the og: tags name, a picture when it's too big to play there
       const at = `${u.origin}/s/${id}`, card = async (prof, owner) => (/discordbot/i.test(ua) ? discordCard(env, row, prof, { origin: u.origin, name: shareTitle(row),
-        video: size > SHARE_EMBED_MAX && !pv ? "" : `${at}.mp4${pv ? "?v=pv" : key !== row.key ? "?v=o" : ""}`, picture: row.thumb ? `${at}.jpg` : `${u.origin}/og-card.jpg?v=3`, size, watch: `${u.origin}/s/${row.slug || id}` }, { pro: () => !!owner && perks(env, owner), suspension, button: cardButton }) : "");
+        video: size > SHARE_EMBED_MAX && !pv ? "" : `${at}.mp4${pv ? "?v=pv" : key !== row.key ? "?v=o" : ""}`, picture: row.thumb ? `${at}.jpg` : `${u.origin}/og-card.jpg?v=4`, size, watch: `${u.origin}/s/${row.slug || id}` }, { pro: () => !!owner && perks(env, owner), suspension, button: cardButton }) : "");
       const x = await aroundClip(env, row, extra, { bot, pub: isPublic(row) && !bot, card }, { perks, smallBadges });
       const page = sharePage(req, row, id, x.prof, key !== row.key, size, pv, x.marks, x.side, x.fans, x.icon, x.card);
       page.headers.set("cache-control", keepFor(extra, page.headers.get("cache-control")));
@@ -3185,7 +3192,7 @@ async function serveShare(req, env, id, ext, ctx) {
     "content-type": "video/mp4",
     "accept-ranges": "bytes",
     // the same address can play another file after a swap: not kept by browsers / caches then
-    "cache-control": sw || row.gate ? "private, no-store" : "public, max-age=3600",
+    "cache-control": sw || row.gate || row.quiet ? "private, no-store" : "public, max-age=3600",
     "content-disposition": `inline; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`,
     "access-control-allow-origin": "*",
     // users upload whatever they like: never let a browser run it as a page on echoclip.link
@@ -3197,7 +3204,7 @@ async function serveShare(req, env, id, ext, ctx) {
     const o = await env.BUCKET.head(key);
     if (!o) return gone(ext);
     h.set("content-length", String(o.size));
-    h.set("etag", o.httpEtag);
+    h.set("etag", row.quiet ? quietTag(o.httpEtag, row.quiet) : o.httpEtag);
     return new Response(null, { headers: h });
   }
   const wantsRange = req.headers.has("range");
@@ -3210,7 +3217,9 @@ async function serveShare(req, env, id, ext, ctx) {
   try { o = await env.BUCKET.get(key, wantsRange ? { range: req.headers } : {}); }
   catch { o = await env.BUCKET.get(key); }
   if (!o) return gone(ext);
-  h.set("etag", o.httpEtag);
+  h.set("etag", row.quiet ? quietTag(o.httpEtag, row.quiet) : o.httpEtag);
+  // its sound is turned off (soundoff.js): a file it can't do that with doesn't play at all
+  const send = async (off, len) => (row.quiet ? quietBody(env, key, o, off, len, row.quiet) : o.body), silent = () => new Response("This clip can't be played.", { status: 403, headers: { "cache-control": "no-store" } });
   const r = wantsRange && o.range;
   if (r) {
     let off, len;
@@ -3218,10 +3227,12 @@ async function serveShare(req, env, id, ext, ctx) {
     else { off = r.offset || 0; len = r.length ?? o.size - off; }
     h.set("content-range", `bytes ${off}-${off + len - 1}/${o.size}`);
     h.set("content-length", String(len));
-    return new Response(o.body, { status: 206, headers: h });
+    const b = await send(off, len);
+    return b ? new Response(b, { status: 206, headers: h }) : silent();
   }
   h.set("content-length", String(o.size));
-  return new Response(o.body, { headers: h });
+  const b = await send(0, o.size);
+  return b ? new Response(b, { headers: h }) : silent();
 }
 
 /// what clip_thumbs.js uses from here
@@ -3241,7 +3252,7 @@ const ROUTES = { ...appPageRoutes({ ...PAGE_LIB, json, fail, allow, netOf }), ..
 const settingsMail = async (env, to, subject, text, code) => (!env.RESEND_KEY && code ? (console.log(`email change code for ${to}: ${code}`), true) : plainMail(env, to, subject, text));
 const SIGNED_ROUTES = { ...DISCORD_SIGNED, ...switchPlanRoutes({ polar, session: polarSession, plans, payAsk, usage, badges: async (env, u) => planBadges(await supporter(env, u), await book(env)), body, json, fail, now, count: (env, k) => bump(env, "look:" + k) }), ...binRoutes(BIN_LIB), ...albumRoutes({ body, json, fail, allow, perks, randomId }), ...inviteRoutes({ body, json, fail, allow, netOf, freeBytes: (env) => freeBytes(env) }),
   // the account in Echo, and what it says about "Invite a friend" (invites.js)
-  "GET /me": async (req, env, url, user) => json({ ...me(user, await usage(env, user, url.searchParams.has("fresh"))), premium: premium(env, user), ...(user.plan === "device" ? {} : await inviteForApp(env, user, true)) }),
+  "GET /me": async (req, env, url, user) => json({ ...me(user, await usage(env, user, url.searchParams.has("fresh"))), premium: premium(env, user), ...(isAdminEmail(env, user.email) ? { own: true } : {}), ...(user.plan === "device" ? {} : await inviteForApp(env, user, true)) }),
   ...appCommunitySigned({ json, fail, allow, modFrom, sha256 }), ...settingsRoutes({ body, json, fail, sha256, perks, suspension, meOf: async (env, u) => me(u, await usage(env, u)),
   cleanEmail, canonEmail, emailProblem, accountFor, isAdminEmail, allow, sixDigits, mail: settingsMail, netOf }),
   ...linkRoutes({ perks: linkPerks, reserved: RESERVED, body, json, fail, allow }),
@@ -3351,6 +3362,8 @@ const app = {
       const glow_m = url.pathname.match(/^\/glow\/([0-9a-f-]{6,13})\.png$/);
       if (glow_m && (req.method === "GET" || req.method === "HEAD")) return await glowFile(req, glow_m[1], STRIP);
       const gi_m = url.pathname.match(/^\/g\/([a-f0-9]{64})\.png$/);
+      const ours = /^\/g\/([a-z0-9]{1,40}-[0-9a-f]{8})\.png$/.exec(url.pathname);
+      if (ours && (req.method === "GET" || req.method === "HEAD")) return await ourIconFile(req, env, ours[1]);
       if (gi_m && (req.method === "GET" || req.method === "HEAD")) return await gameIconFile(req, env, gi_m[1]);
       const opm = url.pathname.match(/^\/s\/([a-z0-9]{6,20})\/open\/?$/);
       if (opm && req.method === "POST") return await shareOpen(req, env, opm[1]);
@@ -3614,9 +3627,10 @@ async function modTables(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, target TEXT NOT NULL, reason TEXT NOT NULL, "
       + "details TEXT, contact TEXT, created INTEGER NOT NULL, h TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', handled_by TEXT, handled_at INTEGER NOT NULL DEFAULT 0)"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS reports_open ON reports (status, kind, target)"),
-    ...MOD_TABLES.map((q) => env.DB.prepare(q)),
+    ...MOD_TABLES.concat(QUIET_TABLE).map((q) => env.DB.prepare(q)),
   ]);
   for (const table of new Set(MOD_COLUMNS.map((c) => c[0]))) await addColumns(env, table, MOD_COLUMNS.filter(([t]) => t === table).map(([, c, type]) => [c, type]));
+  await addColumns(env, "quiet_clips", QUIET_HOW);
 }
 
 async function modLog(env, who, action, target, detail = "", userId = null) {
@@ -3707,8 +3721,8 @@ async function modReports(env, withContact) {
     o.items = (await all("SELECT reason, details, created" + (withContact ? ", contact" : "") + " FROM reports WHERE status = 'open' AND kind = ? AND target = ? ORDER BY created DESC LIMIT 10", o.kind, o.target))
       .map((x) => ({ ...x, reason: REPORT_REASONS[x.reason] || x.reason }));
     if (o.kind === "s") {
-      const s = await env.DB.prepare("SELECT s.title, s.about, s.views, s.created, s.hidden, s.thumb, s.dur, s.kind AS type, p.handle FROM shares s LEFT JOIN profiles p ON p.user_id = s.user_id WHERE s.id = ?").bind(o.target).first();
-      o.exists = !!s; if (s) { o.title = [s.title, s.about].filter(Boolean).join(" · "); o.views = s.views || 0; o.hidden = s.hidden; o.thumb = s.thumb; o.dur = s.dur; o.type = s.type; o.by = s.handle || ""; }
+      const s = await env.DB.prepare("SELECT s.title, s.about, s.views, s.created, s.hidden, s.quiet, s.thumb, s.dur, s.kind AS type, p.handle FROM shares s LEFT JOIN profiles p ON p.user_id = s.user_id WHERE s.id = ?").bind(o.target).first();
+      o.exists = !!s; if (s) { o.title = [s.title, s.about].filter(Boolean).join(" · "); o.views = s.views || 0; o.hidden = s.hidden; o.quiet = s.quiet; o.thumb = s.thumb; o.dur = s.dur; o.type = s.type; o.by = s.handle || ""; }
     } else if (o.kind === "c") {
       const c = await commentOf(env, o.target);
       o.exists = !!c; if (c) { o.title = c.text; o.hidden = c.hidden; o.by = c.handle || ""; o.on = c.share_id; o.clip = c.title || ""; o.wall = c.wall || ""; }
@@ -3790,13 +3804,14 @@ async function adminMods(req, env) {
     if (!email) return fail("Enter the email of their Echo Cloud account");
     if (b.remove) {
       const was = await env.DB.prepare("SELECT level FROM mods WHERE email = ? OR user_id = (SELECT id FROM users WHERE email = ?)").bind(email, email).first();
-      await env.DB.prepare("DELETE FROM mods WHERE email = ? OR user_id = (SELECT id FROM users WHERE email = ?)").bind(email, email).run();
+      const gone = await env.DB.prepare("SELECT id, email FROM users WHERE email = ?").bind(email).first();
+      if (gone) await setRole(env, gone, "");
+      await env.DB.prepare("DELETE FROM mods WHERE email = ?").bind(email).run();   // of an account with another address by now
       await modLog(env, "admin", `removed ${ROLE_NAMES[was && was.level] || "moderator"}`, email);
     } else {
       const u = await accountFor(env, email);
       if (!u) return fail("No Echo Cloud account with that email - they need to sign in to Echo Cloud once first", 404);
-      const level = ["helper", "admin"].includes(b.level) ? b.level : "mod", had = await env.DB.prepare("SELECT added FROM mods WHERE user_id = ?").bind(u.id).first();
-      await env.DB.prepare("INSERT OR REPLACE INTO mods (user_id, email, added, level) VALUES (?, ?, ?, ?)").bind(u.id, u.email, had ? had.added : now(), level).run();
+      const level = ["helper", "admin"].includes(b.level) ? b.level : "mod", had = await setRole(env, u, level);
       await modLog(env, "admin", `${had ? "made" : "added"} ${ROLE_NAMES[level]}`, u.email);
     }
   }

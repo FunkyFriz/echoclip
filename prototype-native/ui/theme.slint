@@ -946,7 +946,7 @@ export component Kbd inherits Rectangle {
     kt := Text {
         y: 3px;
         text: root.text;
-        font-family: "Cantarell";
+        font-family: Tr.font;
         font-size: T.fs-xs;
         font-weight: 600 + T.fw;
         color: T.text;
@@ -971,7 +971,7 @@ export component Badge inherits Rectangle {
     border-radius: T.r-s;
     background: bg;
     bt := Text {
-        font-family: root.mono ? "JetBrains Mono" : "Cantarell";
+        font-family: root.mono ? "JetBrains Mono" : Tr.font;
         text: root.text;
         font-size: T.fs-xs;
         font-weight: 600 + T.fw;
@@ -1069,16 +1069,13 @@ export component SSwitch inherits Rectangle {
     background: on ? T.accent : swa.has-hover ? T.text.with-alpha(0.14) : T.text.with-alpha(0.10);
     opacity: dim ? 0.45 : 1;
     animate background { duration: 150ms; enabled: T.motion && !T.rgb-live; }
-    // the knob leans like the sliders' handle and the bars of the progress line; its corners are the box's minus the 3 px gap (U10)
-    Path {
-        x: root.on ? 20px : 3px;
+    Rectangle {
+        x: root.on ? 21px : 3px;
         y: 3px;
-        width: 17px;
+        width: 16px;
         height: 16px;
-        viewbox-width: 17;
-        viewbox-height: 16;
-        commands: "M6.4 0 H15.2 Q17 0 16.5 1.7 L12.6 14.5 Q12.1 16 10.6 16 H1.8 Q0 16 0.5 14.3 L4.4 1.5 Q4.9 0 6.4 0 Z";
-        fill: root.on ? T.on-accent : T.muted;
+        border-radius: T.r-s - 3px; // the switch's corner minus the 3 px gap (U10)
+        background: root.on ? T.on-accent : T.muted;
         animate x { duration: 150ms; easing: ease-out; enabled: T.motion; }
     }
     swa := TouchArea {

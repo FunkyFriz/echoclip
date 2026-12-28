@@ -514,6 +514,7 @@ impl Recorder {
         super::askagain::started(); // after the stop: an old capture could still ask while this waited for a save
         let rec_mode = REC_MODE.load(Ordering::Relaxed);
         let cfg = if rec_mode { self.settings().for_recording() } else { self.settings() };
+        super::aftergame::started();
         super::oldruns::restart(&self.buf_dir, super::oldruns::Seen {
             monitor: cfg.monitor.clone(), capture: cfg.capture.clone(), window: self.window.load(Ordering::Relaxed), desktop: cfg.desktop_audio, mic: cfg.mic, fps: cfg.fps,
         }, if rec_mode { self.settings().rec_buffer_seconds() } else { cfg.buffer_seconds() });

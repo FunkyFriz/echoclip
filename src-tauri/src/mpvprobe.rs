@@ -76,6 +76,34 @@ pub fn exit_now(code: i32) -> ! {
     unsafe { _exit(code) }
 }
 
+/// Libraries the bundled libmpv takes from the system, and some systems don't have: Ubuntu 26.04 comes without libva-wayland (two error
+/// reports, 26 and 27 Dec 2026), and the player didn't start. The AppImage has a copy of each in `spare/` next to libmpv.
+const SPARE: [&str; 3] = ["libva-wayland.so.2", "libva-x11.so.2", "libjack.so.0"];
+
+/// Loads the spare copy of each one this PC doesn't have, before libmpv asks for it by name. A PC that has them keeps its own: an old copy
+/// in their place could cost the graphics card's decoding. Returns the ones that were loaded. They stay until Echo ends, as libmpv's own do.
+pub fn lend(lib: &Path) -> Vec<&'static str> {
+    lib.parent().map_or(vec![], |d| lend_from(&d.join("spare"), &SPARE))
+}
+
+fn lend_from(dir: &Path, names: &[&'static str]) -> Vec<&'static str> {
+    if !dir.is_dir() {
+        return vec![]; // no AppImage, or an older one
+    }
+    let mut lent = vec![];
+    for n in names {
+        // SAFETY: the system's own library by its usual name, which libmpv is about to load anyway, or else the copy Echo ships.
+        let got = unsafe { libloading::Library::new(n).map(|l| (l, false)).or_else(|_| libloading::Library::new(dir.join(n)).map(|l| (l, true))) };
+        if let Ok((l, mine)) = got {
+            std::mem::forget(l);
+            if mine {
+                lent.push(*n);
+            }
+        }
+    }
+    lent
+}
+
 /// Should Echo load the bundled library `lib`? `exe` = Echo (the helper), `dir` = Echo's data folder (the answer is
 /// kept there), `off` = the server switched the check off. Logs through `log`.
 pub fn usable(lib: &Path, exe: &Path, dir: &Path, version: &str, off: bool, log: &dyn Fn(&str)) -> bool {
@@ -210,6 +238,7 @@ pub fn child(lib: &str) -> i32 {
         if ctx.is_null() || surf.is_null() || current(dpy, surf, surf, ctx) == 0 {
             return CANT_TEST;
         }
+        lend(Path::new(lib));
         let Ok(mpv) = libloading::Library::new(lib) else { return CANT_TEST };
         type Create = unsafe extern "C" fn() -> *mut std::ffi::c_void;
         type SetOpt = unsafe extern "C" fn(*mut std::ffi::c_void, *const std::ffi::c_char, *const std::ffi::c_char) -> i32;
@@ -274,6 +303,22 @@ mod tests {
         assert_eq!(cached(&t, "2.0.57", &b), Some(false), "the next start finds the answer");
         assert_eq!(lib_key(Path::new("/opt/echo/lib/libmpv.so.1")), "/opt/echo/lib/libmpv.so.1");
     }
+    #[test]
+    fn a_spare_library_is_only_for_a_pc_without_its_own() {
+        let maps = std::fs::read_to_string("/proc/self/maps").unwrap();
+        let some = maps.lines().filter_map(|l| l.split_whitespace().nth(5)).find(|p| p.contains("libgcc_s")).unwrap();
+        let d = std::env::temp_dir().join(format!("echo-spare-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        for n in ["libechospare.so.7", "libc.so.6"] {
+            std::fs::copy(some, d.join(n)).unwrap();
+        }
+        std::fs::write(d.join("libechobroken.so.7"), b"no library").unwrap();
+        let names = ["libc.so.6", "libechospare.so.7", "libechobroken.so.7", "libechomissing.so.7"];
+        assert_eq!(lend_from(&d, &names), ["libechospare.so.7"]);
+        assert!(lend_from(&d.join("not there"), &names).is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn only_a_crash_counts_as_proof() {
         assert_eq!(verdict(Some(0), None), Verdict::Works);

@@ -458,6 +458,14 @@ fn from(args: &[String]) -> Option<u32> {
 
 /// the drive with Echo or the temp folder is full (`room`)
 pub const NO_ROOM: &str = "Not enough space on this PC";
+/// What a person reads when the download gave up. It was "download of https://github.com/... broke off: 41943040 of 131000000 bytes";
+/// that stands in the log now
+pub fn didnt_load(e: String) -> String {
+    crate::lib_net::log_line(&format!("update: {e}"));
+    let full = e.contains("os error 28") || !room();
+    if full { NO_ROOM } else { "The update didn't finish downloading. Check your internet and try again." }.into()
+}
+
 /// the old way: the setup didn't even start
 pub const NOT_INSTALLED: &str = "The update couldn't be installed. Download Echo from echoclip.link.";
 
@@ -561,6 +569,13 @@ mod registry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_download_that_gave_up_says_so_in_plain_words() {
+        let said = didnt_load("download of https://github.com/x broke off: 9 of 20 bytes".into());
+        assert!(said.contains("Check your internet") && !said.contains("http"));
+        assert_eq!(didnt_load("No space left on device (os error 28)".into()), NO_ROOM);
+    }
 
     #[test]
     fn the_new_echo_knows_whom_to_wait_for() {

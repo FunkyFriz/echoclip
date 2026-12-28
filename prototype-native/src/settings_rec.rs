@@ -139,11 +139,10 @@ impl Store {
         ];
         mix.extend(crate::add_app::added(&self.v).into_iter().map(|(name, on, act)| self.button(&name, on, "Remove", &act)));
         mix.push(dim(self.sel("voice_device", "Voice chat from", "With Wave Link, Sonar or VoiceMeeter, pick its chat device. Everything on it counts as voice chat.", from("voice_device", true)), !apps, "Needs One track per app"));
-        let add = if apps { "+ Add an app" } else { "" };
         (
             "Audio".into(),
             "What you hear in your clips. Volume changes apply right away.".into(),
-            vec![bx("Desktop sound", sound), bx("Microphone", mic_rows), bxb("Separate tracks", add, "appadd", mix)],
+            vec![bx("Desktop sound", sound), bx("Microphone", mic_rows), bxb("Separate tracks", "+ Add an app", "appadd", mix)],
             String::new(),
         )
     }

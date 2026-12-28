@@ -95,6 +95,15 @@ fn what_does_nothing_is_only_in_the_search() {
 }
 
 #[test]
+fn add_an_app_stays_when_the_tracks_are_off() {
+    let mut s = store("addapp");
+    for on in [true, false] {
+        s.v.insert("app_tracks".into(), json!(on));
+        assert!(s.section("audio").2.iter().any(|b| b.act == "appadd" && !b.btn.is_empty()), "One track per app: {on}");
+    }
+}
+
+#[test]
 fn the_search_knows_the_old_names_and_shows_a_key_once() {
     let mut s = store("old");
     let mut find = |q: &str| {

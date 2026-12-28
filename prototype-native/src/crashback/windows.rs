@@ -120,7 +120,7 @@ fn place(at: usize) -> String {
         let mut m = std::ptr::null_mut();
         let mut buf = [0u16; 520];
         if GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, at as *const u16, &mut m) == 0 {
-            return NOWHERE.into();
+            return super::gone::place(at).unwrap_or_else(|| NOWHERE.into());
         }
         let n = GetModuleFileNameW(m, buf.as_mut_ptr(), buf.len() as u32) as usize;
         if n == 0 || n >= buf.len() {

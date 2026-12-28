@@ -4,7 +4,7 @@ use crate::GridRow;
 
 const BAND: f32 = 70.0;
 
-fn high(r: &GridRow, card: f32, gap: f32) -> f32 {
+pub fn high(r: &GridRow, card: f32, gap: f32) -> f32 {
     if !r.header.is_empty() { BAND } else if r.last { card } else { card + gap }
 }
 

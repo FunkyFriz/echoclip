@@ -22,3 +22,34 @@ export function updateUrl(rel, file, version, repo) {
   }
   return moving;
 }
+
+// ----- our own copy of the update files (28 Dec 2026) -----
+// GitHub's server near somebody often has to fetch a new release from America first, at 0.3 to 3 MB/s. The release job also puts the
+// two files the updater loads into our storage (ci/own-files.py), one folder per build, and names the folder in its push. An answer to
+// Echo keeps `url` = GitHub and gets our address as `own`: a newer Echo tries that first, an older one doesn't know it and stays on GitHub.
+// On purpose: Russia and Spain slow Cloudflare down or block it, and an old Echo there would never get an update again.
+export const OWN_BASE = "https://files.echoclip.link/";
+export const OWN_FILES = ["Echo-Setup.exe", "Echo-x86_64.AppImage"];
+const OWN_FOLDER = /^app\/(\d{1,4}\.\d{1,4}\.\d{1,6}(?:-(?:beta|dev)\.\d{1,6})?)-[0-9a-f]{12}$/;
+
+/// the push's "own": the folder, only when it's a folder of this very version
+export function ownFolder(body, version) {
+  const f = body && typeof body.own === "string" ? body.own : "", m = OWN_FOLDER.exec(f);
+  return m && m[1] === version ? f : undefined;
+}
+
+/// {own: address} for the answer to Echo, or {} (no copy, another file, the switch off:own_files)
+export function ownAnswer(rel, file, version, flags) {
+  const folder = ownFolder(rel, version);
+  if (!folder || !OWN_FILES.includes(file) || !((rel && rel.assets) || []).some((a) => a.name === file) || (flags || []).includes("off:own_files")) return {};
+  return { own: `${OWN_BASE}${folder}/${file}` };
+}
+
+/// every folder the server can still name, for the tidying up after a release: the newest build of each channel, held and paused ones too.
+/// undefined = it couldn't be read, then nothing may be removed
+export async function ownFolders(env) {
+  try {
+    const rows = ((await env.DB.prepare("SELECT rel FROM pushedrel").all()).results) || [];
+    return rows.map((r) => JSON.parse(r.rel).own).filter((f) => typeof f === "string");
+  } catch { return undefined; }
+}

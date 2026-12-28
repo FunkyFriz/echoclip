@@ -186,7 +186,7 @@ export async function runWeekly(env, nowS = Math.floor(Date.now() / 1000), post 
   try { rel = (await env.DB.prepare("SELECT version, notes, paused FROM releases ORDER BY at DESC LIMIT 20").all()).results || []; } catch { /* none */ }
   const real = rel.filter((x) => !x.paused && x.notes && !String(x.notes).trim().startsWith("#")).slice(0, 3);
   const versions = [];
-  for (const x of real) versions.push({ version: x.version, ...(await numbersOf(env, x.version, since)) });
+  for (const x of real) { const v = await numbersOf(env, x.version, since); versions.push({ version: x.version, ...v, cpu: v.cpu / 10 }); }   // perf counts CPU in tenths of a percent
   const withCpu = versions.filter((v) => v.cpu && v.pcs >= 10);
   const heaviest = withCpu.length > 1 ? withCpu.reduce((a, b) => (b.cpu > a.cpu ? b : a)).version : "";
   const ci = [];

@@ -336,6 +336,8 @@ struct Reading {
     /// when it was taken, in process start-time ticks (TICKS_PER_S)
     at: u64,
     mem: f64,
+    /// Echo's own process of that, the rest are the programs it runs
+    own_mem: f64,
     pids: Vec<u32>,
     /// (pid, start time in ticks, kind, CPU seconds so far)
     procs: Vec<(u32, u64, Kind, f64)>,
@@ -406,6 +408,18 @@ pub fn jobs_running() -> bool {
     }))
 }
 
+/// From here on the log says who holds the memory: the reports of 12 to 22 GB (19 to 22 Dec 2026) had only the sum
+const MUCH_MB: f64 = 1500.0;
+fn much_line(state: &str, r: &Reading, vram: Option<f64>) -> String {
+    let names = TOOL_NAMES.lock().unwrap_or_else(|e| e.into_inner());
+    let run: Vec<String> = r.procs.iter().filter(|p| p.2 != Kind::Own).map(|p| {
+        let what = echo_core::recorder::jobname::of(p.0);
+        if what.is_empty() { names.get(&p.0).cloned().unwrap_or_default() } else { what.to_string() }
+    }).collect();
+    format!("perf: a lot of memory ({state}) - {:.0} MB, Echo itself {:.0}, its programs {:.0} ({}), VRAM {}", r.mem, r.own_mem, r.mem - r.own_mem,
+        if run.is_empty() { "none".into() } else { run.join(", ") }, vram.map_or("-".into(), |v| format!("{v:.0} MB")))
+}
+
 /// start the sampler (once, at startup; on the window's thread)
 pub fn start() {
     UI_TID.store(echo_core::recorder::os_thread_id(), Ordering::Relaxed);
@@ -414,7 +428,7 @@ pub fn start() {
         .spawn(|| {
             let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) as f64;
             let mut last: Option<(Instant, Reading)> = None;
-            let mut busy = Default::default();
+            let (mut busy, mut much) = (Default::default(), None);
             loop {
                 std::thread::sleep(Duration::from_secs(60));
                 let Some(r) = sample() else {
@@ -450,6 +464,10 @@ pub fn start() {
                             r.pids.len(),
                             t.elapsed().as_micros()
                         ));
+                    }
+                    if r.mem > MUCH_MB && much.is_none_or(|t: Instant| t.elapsed() > Duration::from_secs(600)) {
+                        much = Some(now);
+                        echo_core::recorder::log_line(&much_line(NAMES[state as usize], &r, vram));
                     }
                     record(state, r.mem, x, vram, rec);
                 } else {
@@ -644,7 +662,7 @@ fn sample() -> Option<Reading> {
     unsafe { GetSystemTimeAsFileTime(&mut at) };
     let (mem, cpu, born) = one(me)?;
     let mem = without_buffer(mem);
-    let mut r = Reading { at: ticks(&at), mem, pids: vec![me], procs: vec![(me, born, Kind::Own, cpu)], threads: Default::default() };
+    let mut r = Reading { at: ticks(&at), mem, own_mem: mem, pids: vec![me], procs: vec![(me, born, Kind::Own, cpu)], threads: Default::default() };
     for (i, tid) in followed_threads().into_iter().enumerate() {
         r.threads[i] = (tid, thread(tid));
     }
@@ -715,7 +733,7 @@ fn sample() -> Option<Reading> {
     let at = (up.split_whitespace().next()?.parse::<f64>().ok()? * TICKS_PER_S as f64) as u64;
     let (mem, cpu, born) = one(&me)?;
     let mem = without_buffer(mem);
-    let mut r = Reading { at, mem, pids: vec![std::process::id()], procs: vec![(std::process::id(), born, Kind::Own, cpu)], threads: Default::default() };
+    let mut r = Reading { at, mem, own_mem: mem, pids: vec![std::process::id()], procs: vec![(std::process::id(), born, Kind::Own, cpu)], threads: Default::default() };
     for (i, tid) in followed_threads().into_iter().enumerate() {
         let cpu = if tid == 0 { None } else { std::fs::read_to_string(format!("/proc/self/task/{tid}/stat")).ok().and_then(|s| stat_times(&s)) };
         r.threads[i] = (tid, cpu.map_or(0.0, |c| c.0));
@@ -739,6 +757,12 @@ fn sample() -> Option<Reading> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_lot_of_memory_names_who_holds_it() {
+        let r = super::Reading { mem: 9700.0, own_mem: 300.0, procs: vec![(1, 0, super::Kind::Own, 0.0), (4_000_001, 0, super::Kind::Job, 0.0)], ..Default::default() };
+        super::own_tool("ffmpeg", 4_000_001);
+        assert_eq!(super::much_line("player", &r, None), "perf: a lot of memory (player) - 9700 MB, Echo itself 300, its programs 9400 (ffmpeg), VRAM -");
+    }
     #[test]
     fn ten_minute_line() {
         let mut a = super::Agg::default();

@@ -14,6 +14,9 @@ permissions:
   contents: write
 env:
   CHANNEL: ${{ github.ref_name == 'beta' && 'beta' || github.ref_name == 'dev' && 'dev' || 'stable' }}
+  # "yes" = the dev channel's Windows build draws with Skia (sharper text) and then needs Microsoft's C++ runtime on the PC. Not now: this
+  # dev build also goes to a player who only tests a fix, and it has to start on every PC
+  DEV_SKIA: "no"
   RELEASE_TAG: ${{ github.ref_name == 'beta' && 'beta' || github.ref_name == 'dev' && 'dev' || 'latest' }}
 # one publish at a time: two runs side by side both delete + re-create the "latest" release and the last one to
 # finish wins ("# AppImage update info" overtook "Light themes" and 1.0.68 was never offered). Queued, not cancelled.
@@ -78,7 +81,7 @@ jobs:
           cp dl/libmpv-2.dll src-tauri/libmpv-2.dll
           # 23 Dec 2026: the dev channel gets the second drawing engine with sharper text (prototype-native/src/engine.rs)
           FEAT=""
-          if [ "$CHANNEL" = dev ]; then
+          if [ "$CHANNEL" = dev ] && [ "$DEV_SKIA" = yes ]; then
             S=$(bash ci/skia.sh windows); eval "$S"; FEAT="$SKIA_ARGS"   # S first: eval "$(...)" would go on after an error
             # That build asks for Microsoft's C++ runtime (ci/skia.sh says why). It must not lie in the setup: the GPL lets a program use
             # it as a part of the system only as long as it isn't shipped along (gnu.org, GPL FAQ, WindowsRuntimeAndGPL). So this
@@ -347,8 +350,9 @@ jobs:
         id: native
         working-directory: prototype-native
         run: |
-          # 23 Dec 2026: the dev channel gets the second drawing engine with sharper text (src/engine.rs)
-          FEAT=""; if [ "$CHANNEL" = dev ]; then S=$(bash ../ci/skia.sh linux); eval "$S"; FEAT="$SKIA_ARGS"; fi
+          # 23 Dec 2026: the dev channel gets the second drawing engine with sharper text (src/engine.rs), beta too since 27 Dec 2026.
+          # Linux needs nothing on the PC for it, on Windows it stays with dev (ci/skia.sh)
+          FEAT=""; if [ "$CHANNEL" != stable ]; then S=$(bash ../ci/skia.sh linux); eval "$S"; FEAT="$SKIA_ARGS"; fi
           cargo build --release $FEAT
           ls -la target/release/echo-native-proto
           ldd target/release/echo-native-proto
@@ -377,6 +381,7 @@ jobs:
         run: |
           mkdir -p Echo-linux
           cp build.sh src-tauri/icons/icon.png Echo-linux/
+          [ "$CHANNEL" = stable ] || cp ci/skia-licence.txt Echo-linux/   # its licence asks for its text wherever the program goes
           # the plain binary: libmpv (video player) comes from the distro here - only the AppImage has it inside
           cp prototype-native/target/release/echo-native-proto Echo-linux/Echo
           cat > Echo-linux/README.txt <<'TXT'
@@ -432,6 +437,7 @@ jobs:
             'Categories=AudioVideo;Video;Recorder;' 'StartupWMClass=link.echoclip.Echo' 'X-GNOME-SingleWindow=true' > "$T/stage/echo.desktop"
           MPV=/usr/lib/x86_64-linux-gnu/libmpv.so.1
           test -e "$MPV"
+          [ "$CHANNEL" = stable ] || install -Dm644 ci/skia-licence.txt AppDir/usr/share/licenses/echo-clips/skia.txt
           "$T/linuxdeploy" --appdir AppDir -e "$T/stage/echo-clips" -d "$T/stage/echo.desktop" -i "$T/stage/echo-clips.png" \
             -l "$MPV" --exclude-library 'libva.so*' --exclude-library 'libva-*' --exclude-library 'libwayland-*' \
             --exclude-library 'libxkbcommon*' --exclude-library 'libdbus-1.so*'
@@ -444,6 +450,13 @@ jobs:
           for L in libxkbcommon-x11.so.0 libxcb-xkb.so.1; do patchelf --set-rpath '$ORIGIN' "AppDir/usr/lib/$L"; done
           readelf -d AppDir/usr/lib/libxkbcommon-x11.so.0 | grep -q 'RUNPATH.*\$ORIGIN' || { echo 'libxkbcommon-x11 has no $ORIGIN RUNPATH'; exit 1; }
           if ldd AppDir/usr/lib/libxkbcommon-x11.so.0 | grep 'not found'; then echo "bundled libxkbcommon-x11 misses libraries"; exit 1; fi
+          # three the bundled libmpv takes from the system and some systems don't have (Ubuntu 26.04: libva-wayland). Not in usr/lib, where
+          # they'd take the place of the PC's own: mpvprobe.rs `lend` loads one from here only when the PC has none
+          mkdir -p AppDir/usr/lib/spare
+          for L in libva-wayland.so.2 libva-x11.so.2 libjack.so.0; do
+            cp -L "/usr/lib/x86_64-linux-gnu/$L" AppDir/usr/lib/spare/
+            if ldd "AppDir/usr/lib/spare/$L" | grep 'not found'; then echo "the spare $L misses libraries"; exit 1; fi
+          done
           readelf -d AppDir/usr/bin/echo-clips | grep -qE 'R(UN)?PATH.*\$ORIGIN/\.\./lib' || { echo "echo-clips has no \$ORIGIN/../lib RUNPATH - bundled libraries would not be found"; exit 1; }
           readelf -d AppDir/usr/bin/echo-clips | grep -iE 'runpath|rpath' || true
           ls AppDir/usr/lib; du -sh AppDir
@@ -647,6 +660,55 @@ jobs:
           path: out/pictures
           if-no-files-found: ignore
 
+  # The same from an older version (27 Dec 2026): the newest Stable, beta and dev that are out become this build, on Windows and Linux.
+  # Going from Dev to the others also changes what draws the window. A Stable goes out only when all six are green (since 2.0.68).
+  update-from-older:
+    needs: [windows, linux]
+    if: (github.repository == 'Resister0/echoclip' || github.repository == 'sonela-app/echoclip')
+    strategy:
+      fail-fast: false
+      matrix:
+        from: [latest, beta, dev]
+        os: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ runner.os == 'Windows' && 'windows' || 'linux' }}
+          path: out
+      - name: The version that is out, checked with the updater's key
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILE: ${{ runner.os == 'Windows' && 'Echo-Setup.exe' || 'Echo-x86_64.AppImage' }}
+        run: |
+          gh release view ${{ matrix.from }} -R "$GITHUB_REPOSITORY" --json name -q .name
+          gh release download ${{ matrix.from }} -R "$GITHUB_REPOSITORY" -D older -p "$FILE" -p "$FILE.sig"
+          bash ci/check-sig.sh "older/$FILE"
+      - name: It becomes this build (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./ci/test-update.ps1 out -Older older/Echo-Setup.exe
+      - name: It becomes this build (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb xauth libegl1 libgl1 libxkbcommon-x11-0 libfontconfig1 libxcursor1 libxi6 libxrandr2 >/dev/null
+          echo "127.0.0.1 echoclip.link" | sudo tee -a /etc/hosts >/dev/null
+          xvfb-run -a -s "-screen 0 1280x800x24" bash ci/test-update-linux.sh older/Echo-x86_64.AppImage out/Echo-x86_64.AppImage
+      - name: This build updates itself from our own copy, and from GitHub when that one is bad (Linux)
+        # once is enough, so only next to "latest". A byte more at its end makes the same build another file: the swap can be seen
+        if: runner.os == 'Linux' && matrix.from == 'latest'
+        run: |
+          cp out/Echo-x86_64.AppImage same.AppImage && printf x >> same.AppImage
+          for own in good gone cut wrong; do
+            echo "::group::our own copy: $own"
+            xvfb-run -a -s "-screen 0 1280x800x24" bash ci/test-update-linux.sh same.AppImage out/Echo-x86_64.AppImage "$own" || bad="$bad $own"
+            echo "::endgroup::"
+          done
+          [ -z "$bad" ] || { echo "::error::Echo didn't become the new one with our own copy:$bad"; exit 1; }
+
   # Smoke tests of the files about to be released (7 Dec 2026, standard R11): an OS whose files fail here is left out
   # of the release (the release job drops its folder) - a broken or unsigned file never reaches anyone.
   smoke-windows:
@@ -713,8 +775,8 @@ jobs:
   release:
     # Stable goes out for Windows and Linux together or not at all (24 Dec 2026: with one missing, its download is gone for everybody until the
     # next build). Is one red, nothing is published; `gh run rerun <id> --failed` or a new push repairs it. Beta and dev take whatever passed.
-    needs: [windows, linux, smoke-windows, smoke-linux, update-test]
-    if: always() && ((needs.windows.result == 'success' && needs.smoke-windows.result == 'success' && needs.update-test.result == 'success' && needs.linux.result == 'success' && needs.smoke-linux.result == 'success') || ((github.ref_name == 'beta' || github.ref_name == 'dev') && ((needs.windows.result == 'success' && needs.smoke-windows.result == 'success' && needs.update-test.result == 'success') || (needs.linux.result == 'success' && needs.smoke-linux.result == 'success'))))
+    needs: [windows, linux, smoke-windows, smoke-linux, update-test, update-from-older]
+    if: always() && ((needs.windows.result == 'success' && needs.smoke-windows.result == 'success' && needs.update-test.result == 'success' && needs.update-from-older.result == 'success' && needs.linux.result == 'success' && needs.smoke-linux.result == 'success') || ((github.ref_name == 'beta' || github.ref_name == 'dev') && ((needs.windows.result == 'success' && needs.smoke-windows.result == 'success' && needs.update-test.result == 'success') || (needs.linux.result == 'success' && needs.smoke-linux.result == 'success'))))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -750,6 +812,34 @@ jobs:
           # 16 Dec 2026: this run made the copy, so its files match this run's signatures: echoclip.link then lets the
           # Windows updater download it there (a publish never deletes it, unlike "latest" - cloud/src/updurl.js)
           if find out -type f -name 'Echo-Setup.exe' | grep -q .; then echo "FIXED_COPY=1" >> "$GITHUB_ENV"; fi
+      - name: Tools for our own copy
+        # rclone as in the flatpak job, in a step without the keys (STANDARDS P10)
+        id: rclone
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          curl -fsSL --retry 5 -o /tmp/rclone.zip https://github.com/rclone/rclone/releases/download/v1.75.2/rclone-v1.75.2-linux-amd64.zip
+          echo "349ac8fba6ff65d6247043f1750cdcb518ec5d500ef91463a10d37c0ccdf3702  /tmp/rclone.zip" | sha256sum -c -
+          unzip -q -j /tmp/rclone.zip '*/rclone' -d /tmp/rclone && sudo install -m 755 /tmp/rclone/rclone /usr/local/bin/rclone
+      - name: Our own copy of the update files (files.echoclip.link)
+        # 28 Dec 2026: GitHub's server near somebody often fetches a new release from America first, and an update took minutes. Before the
+        # server hears of the release, so nobody is sent to a file that isn't there. Can't stop a release: without it Echo loads from GitHub.
+        if: steps.rclone.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_REGION: auto
+          RCLONE_CONFIG_R2_NO_CHECK_BUCKET: "true"
+          RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_FLATPAK_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_FLATPAK_SECRET_ACCESS_KEY }}
+        run: |
+          [ -n "$RCLONE_CONFIG_R2_ACCESS_KEY_ID" ] || { echo "no R2 keys - GitHub alone"; exit 0; }
+          msg=$(git log -1 --pretty=%s); case "$msg" in "#"*) echo "internal build - no copy"; exit 0;; esac
+          own=$(python3 ci/own-files.py up out "$(tr -d ' \r\n' < ci/version.txt)")
+          echo "OWN_FOLDER=$own" >> "$GITHUB_ENV"
       - name: Publish as the channel's release ("latest" = stable, "beta", "dev")
         env:
           GH_TOKEN: ${{ github.token }}
@@ -782,21 +872,35 @@ jobs:
           names=$(find out -type f \( -name 'Echo-Windows-portable.zip' -o -name 'Echo-Setup.exe' -o -name '*.tar.gz' -o -name '*.AppImage' -o -name '*.sig' \) -printf '%f\n' | jq -R . | jq -s .)
           if [ "$CHANNEL" = "stable" ]; then
             fixed=false; [ "${FIXED_COPY:-}" = 1 ] && fixed=true
-            jq -n --arg v "$V" --arg m "$msg" --argjson sigs "$sigs" --argjson files "$names" --argjson fixed "$fixed" '{version: $v, notes: $m, sigs: $sigs, files: $files, fixed: $fixed}' > rel.json
+            jq -n --arg v "$V" --arg m "$msg" --argjson sigs "$sigs" --argjson files "$names" --argjson fixed "$fixed" --arg own "${OWN_FOLDER:-}" '{version: $v, notes: $m, sigs: $sigs, files: $files, fixed: $fixed, own: $own}' > rel.json
           else
             # 18 Nov 2026: no more POST /channel/check first - it is rate limited per IP (GitHub's runners share IPs),
             # so a refusal silently skipped the dev build (2.0.12 never reached the testers). echoclip.link knows
             # channels since 17 Nov; its answer must name the channel, else this step fails (red, not a warning).
-            jq -n --arg v "$V" --arg m "$msg" --arg ch "$CHANNEL" --argjson sigs "$sigs" --argjson files "$names" '{version: $v, notes: $m, channel: $ch, sigs: $sigs, files: $files}' > rel.json
+            jq -n --arg v "$V" --arg m "$msg" --arg ch "$CHANNEL" --argjson sigs "$sigs" --argjson files "$names" --arg own "${OWN_FOLDER:-}" '{version: $v, notes: $m, channel: $ch, sigs: $sigs, files: $files, own: $own}' > rel.json
             for i in 1 2 3; do
               r=$(curl -sS -X POST -H "Content-Type: application/json" -H "x-release-key: $RELEASE_KEY" --data @rel.json https://echoclip.link/release/push || true)
               echo "echoclip.link: $r"
-              if grep -q "\"channel\":\"$CHANNEL\"" <<<"$r"; then exit 0; fi
+              if grep -q "\"channel\":\"$CHANNEL\"" <<<"$r"; then printf %s "$r" > pushed.json; exit 0; fi
               sleep 30
             done
             echo "::error::echoclip.link didn't take the $CHANNEL build - testers won't get it"; exit 1
           fi
-          curl -sS -f -X POST -H "Content-Type: application/json" -H "x-release-key: $RELEASE_KEY" --data @rel.json https://echoclip.link/release/push || echo "::warning::Telling echoclip.link failed - it falls back to asking GitHub"
+          curl -sS -f -X POST -H "Content-Type: application/json" -H "x-release-key: $RELEASE_KEY" --data @rel.json -o pushed.json https://echoclip.link/release/push || { rm -f pushed.json; echo "::warning::Telling echoclip.link failed - it falls back to asking GitHub"; }
+      - name: Tidy up our own copies
+        # only now, and only by the list in the server's answer: until it took this release it still offered the one before
+        if: env.OWN_FOLDER != ''
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_REGION: auto
+          RCLONE_CONFIG_R2_NO_CHECK_BUCKET: "true"
+          RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_FLATPAK_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_FLATPAK_SECRET_ACCESS_KEY }}
+        run: python3 ci/own-files.py tidy pushed.json
       - name: Announce on Discord
         # #announcements webhook = secret DISCORD_WEBHOOK in this repo; not set -> skipped
         env:

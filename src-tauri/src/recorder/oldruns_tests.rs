@@ -2,6 +2,7 @@ use super::*;
 use crate::recorder::{brokenpiece::tests as scratch, log_path, save::PIECE_LIST, Recorder};
 use crate::settings::Settings;
 use std::process::{Command, Stdio};
+use std::time::Instant;
 
 fn old(n: u32) -> Arc<Old> {
     Arc::new(Old { wrote: SystemTime::UNIX_EPOCH + Duration::from_secs(n as u64), name: format!("{n}"), length: None, at: Place::File(PathBuf::from("/no/such/piece")) })
@@ -69,7 +70,26 @@ fn record(dir: &Path, k: &Kind, secs: u32) -> bool {
     }
     c.args(["-c:a", if av1 { "pcm_s16le" } else { "s302m" }, "-strict", "-2", "-ac", "2", "-f", "segment", "-segment_time", "2", "-segment_wrap", "50", "-reset_timestamps", "1"]);
     c.args(["-segment_format", if av1 { "matroska" } else { "mpegts" }, "-segment_list_type", "csv", "-segment_list"]).arg(dir.join(PIECE_LIST));
-    if !c.arg(membuf::target(dir)).stderr(Stdio::null()).status().is_ok_and(|s| s.success()) {
+    c.arg(membuf::target(dir)).stderr(Stdio::null());
+    // 27 Dec 2026: the AV1 encoder froze once before its first picture, and the test waited for it for ten minutes
+    let mut done = None;
+    for _ in 0..2 {
+        let Ok(mut f) = c.spawn() else { return false };
+        let since = Instant::now();
+        while done.is_none() && since.elapsed() < Duration::from_secs(40) {
+            done = f.try_wait().unwrap();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        if done.is_some() {
+            break;
+        }
+        let _ = f.kill();
+        let _ = f.wait();
+        // the piece it had begun: on the drive the next try writes over it, in memory it would stay as one more
+        std::thread::sleep(Duration::from_millis(300));
+        membuf::wipe(dir);
+    }
+    if !done.expect("ffmpeg froze twice while it made the test's clip").success() {
         return false;
     }
     std::thread::sleep(Duration::from_millis(300)); // the last bytes on their way into memory
@@ -150,8 +170,42 @@ fn clips_inside_scratch() {
         let Some((pictures, said, _)) = one("libx264", other, false, now, pause) else { continue };
         assert_eq!((pictures, said.as_str()), (240, ""), "{what}");
     }
+    after_the_game(&root);
     let log = std::fs::read_to_string(log_path()).unwrap_or_default();
     assert!(n == 1 || log.contains("3 piece(s) from before") && log.contains("another format"), "{log}");
+}
+
+/// The game closed and the recorder stopped: its last moments can be saved, until privacy mode or a new start
+fn after_the_game(root: &Path) {
+    for (codec, memory, pictures) in [("libx264", false, 600), ("libx264", true, 600), ("libsvtav1", true, 480)] {
+        let dir = root.join(format!("after_{codec}_{memory}"));
+        let mut rec = Recorder::new(Settings { clips_dir: root.join("clips").to_string_lossy().to_string(), app_tracks: false, codec: if codec == "libx264" { "h264" } else { "av1" }.into(), ..Default::default() });
+        rec.buf_dir = dir.clone();
+        std::fs::create_dir_all(&dir).unwrap();
+        if memory {
+            membuf::open(&dir, 60, 50_000_000);
+        }
+        if !record(&dir, &Kind { codec, size: "160x90" }, 10) {
+            continue;
+        }
+        crate::recorder::REC_STARTED_MS.store(0, Ordering::Relaxed);
+        rec.set_pause("nogame");
+        assert!(!rec.saves_after_game(), "pieces of an Echo from before");
+        rec.set_pause("");
+        crate::recorder::REC_STARTED_MS.store(1, Ordering::Relaxed);
+        rec.set_pause("nogame");
+        membuf::stopped(&dir);
+        times(&dir, 60);
+        assert!(rec.saves_after_game());
+        let clip = root.join(format!("after_{codec}_{memory}.mp4"));
+        rec.save_to(Some(8), Some(clip.clone())).unwrap();
+        let (n, said, off) = look(&clip);
+        assert_eq!((n, said.as_str()), (pictures, ""), "{codec}, in memory: {memory}");
+        assert!(off.iter().all(|o| o.abs() < 0.02), "{codec}: {off:?}");
+        rec.set_pause("privacy");
+        assert!(!rec.saves_after_game(), "privacy mode");
+        membuf::close(&dir);
+    }
 }
 
 /// the pieces in the buffer end every 2 s, the newest one `ago` seconds ago

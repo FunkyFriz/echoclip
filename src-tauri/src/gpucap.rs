@@ -929,6 +929,8 @@ impl Capture {
             };
             let venum = vdev.CreateVideoProcessorEnumerator(&cdesc).map_err(e("VP enumerator"))?;
             let vproc = vdev.CreateVideoProcessor(&venum, 0).map_err(e("VideoProcessor"))?;
+            // On by default: the driver may then "improve" the picture by itself (contrast, colours, sharpness). A clip shows what was on screen.
+            vctx.VideoProcessorSetStreamAutoProcessingMode(&vproc, 0, false);
             // Colours: the desktop is full-range sRGB; players expect TV-range (16-235) BT.709 YUV.
             // Without this the processor wrote full-range values into a stream labelled TV-range -> dark, crushed clips.
             if let Ok(vc1) = vctx.cast::<ID3D11VideoContext1>() {
@@ -1535,6 +1537,8 @@ impl FrameSrc for Capture {
 pub static TEST_REFUSE_MAX_QP: AtomicBool = AtomicBool::new(false);
 
 struct Encoder {
+    /// goes first: shuts the encoder down before the rest lets go of it (encshut.rs)
+    _end: crate::encshut::Ender,
     mft: IMFTransform,
     api: Option<ICodecAPI>,
     events: IMFMediaEventGenerator,
@@ -1672,6 +1676,7 @@ impl Encoder {
             }
             CoTaskMemFree(Some(acts as *const _));
             let mft = picked.ok_or(if last_err.is_empty() { "null activate".to_string() } else { last_err })?;
+            let end = crate::encshut::Ender(mft.clone(), log);
 
             let attrs = mft.GetAttributes().map_err(e("GetAttributes"))?;
             attrs.SetUINT32(&MF_TRANSFORM_ASYNC_UNLOCK, 1).map_err(e("ASYNC_UNLOCK"))?;
@@ -1768,7 +1773,7 @@ impl Encoder {
             mft.ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0).map_err(e("START_OF_STREAM"))?;
             // (the dark-scene cap changes the max QP: not with a recording's own rate control)
             let max_qp = own.is_none() && api.as_ref().map_or(false, |a| a.IsSupported(&CODECAPI_AVEncVideoMaxQP).is_ok());
-            Ok(Encoder { mft, api, events, _mgr: mgr, mean_bps: avg_target, max_qp })
+            Ok(Encoder { _end: end, mft, api, events, _mgr: mgr, mean_bps: avg_target, max_qp })
         }
     }
 

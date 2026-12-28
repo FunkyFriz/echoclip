@@ -138,9 +138,9 @@ export async function profilePage(req, env, handle, L) {
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:type" content="profile">
 <meta property="og:url" content="${origin}/u/${h.handle}">
-<meta property="og:image" content="${h.avatar ? origin + h.avatar : origin + "/og-card.jpg?v=3"}">
+<meta property="og:image" content="${h.avatar ? origin + h.avatar : origin + "/og-card.jpg?v=4"}">
 <meta name="twitter:card" content="summary">${card}${h.listed ? "" : `<meta name="robots" content="noindex">`}
-<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml">
 ${SHELL_HEAD}
 <script src="/say.js"></script>
 <style>

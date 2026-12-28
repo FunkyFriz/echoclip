@@ -266,7 +266,14 @@ pub(super) fn window_game(instance: &str, class: &str, title: &str, fullscreen: 
 
 #[cfg(test)]
 mod one_name_tests {
-    use super::{game_name_raw, icon_files, same_game, seen_as, Path};
+    use super::{first_try, game_name_raw, icon_files, is_java, same_game, seen_as, Path};
+
+    #[test]
+    fn java_s_picture_is_no_game_s_and_each_game_is_tried_once() {
+        assert!(is_java(r"C:\Program Files\Java\bin\javaw.exe") && is_java("java"));
+        assert!(!is_java(r"D:\Games\VRChat\VRChat.exe") && !is_java(r"C:\javaw\Game.exe"));
+        assert!(first_try("icon test") && !first_try("icon test") && first_try("icon test 2") && !first_try(""));
+    }
 
     #[test]
     fn a_game_without_an_icon_of_its_own_takes_the_account_s_or_the_website_s() {
@@ -352,7 +359,7 @@ mod window_game_tests {
 
 /// Flatpak version of linux_game(): the playing sound streams (pactl) say which program plays them.
 /// Wine / Proton games (Steam, Lutris, Heroic) show up as "<game>.exe" or as wine with the exe as the app
-/// name; a native game counts once it was seen as a game before (games.json) or is Minecraft.
+/// name; which native games count: stream_game().
 /// A game that hasn't made a sound yet isn't found (logged once per game when it is).
 #[cfg(target_os = "linux")]
 fn linux_game_from_streams() -> Option<(String, u32, String)> {
@@ -377,16 +384,24 @@ pub fn known_game_stems() -> Vec<String> {
 }
 
 /// A sound stream's game, by its binary and app name: (game name, exe). Wine / Proton games show up as "<game>.exe"
-/// or as wine with the exe as the app name; a native game counts once it was seen as a game before, or Minecraft.
+/// or as wine with the exe as the app name; a native game counts once it was seen as a game before or added by hand, or
+/// when it's in NATIVE or Minecraft.
 pub fn stream_game(binary: &str, app_name: &str, known_stems: &[String]) -> Option<(String, String)> {
     const WINE: &[&str] = &["wine", "wine64", "wine-preloader", "wine64-preloader", "wineserver", "proton"];
     const NOT_GAMES: &[&str] = &["steam", "steamwebhelper", "pipewire", "wireplumber", "kwin_wayland", "plasmashell", "gnome-shell",
         "speech-dispatcher", "sd_espeak-ng", "xdg-desktop-portal", "telegram-desktop", "signal-desktop", "slack", "zoom", "teams",
         "mpv", "totem", "celluloid", "haruna", "smplayer", "kdeconnectd", "obs", "gpu-screen-recorder", "echo", "echo-clips"];
+    // native Linux games known by their program: found the first time too (exact names - game_name()'s list goes by prefix,
+    // and "cod" would take codium)
+    const NATIVE: &[&str] = &["cs2", "dota2"];
     #[cfg(target_os = "linux")]
     if linux_app_group(binary, app_name).is_some() { return None; }
+    // a stream can come without its program (native CS2 on PipeWire: only application.name = "cs2") - its name stands in
+    let nameless = binary.is_empty();
+    let binary = if nameless { app_name.trim() } else { binary };
     let b = binary.to_lowercase();
-    if NOT_GAMES.contains(&b.as_str()) { return None; }
+    // "wine" standing in for itself names no game
+    if NOT_GAMES.contains(&b.as_str()) || (nameless && WINE.contains(&b.as_str())) { return None; }
     let (stem, exe) = if b.ends_with(".exe") {
         (Path::new(binary).file_stem().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default(), binary.to_string())
     } else if WINE.contains(&b.as_str()) {
@@ -396,11 +411,35 @@ pub fn stream_game(binary: &str, app_name: &str, known_stems: &[String]) -> Opti
         (n.trim_end_matches(".exe").trim_end_matches(".EXE").to_string(), n.to_string())
     } else if app_name.to_lowercase().contains("minecraft") {
         ("minecraft".to_string(), "Minecraft".to_string())
-    } else if !b.is_empty() && known_stems.contains(&b) {
+    } else if NATIVE.contains(&b.as_str()) || super::mygames::my_game(&b).is_some() || (!b.is_empty() && known_stems.contains(&b)) {
         (binary.to_string(), binary.to_string())
     } else { return None };
     let title = if stem == "minecraft" { "Minecraft".to_string() } else { String::new() };
     Some((game_name(&stem, &title, true)?, exe))
+}
+
+#[cfg(test)]
+mod native_stream_tests {
+    use super::stream_game;
+
+    /// the Flatpak on Wayland: a native game no games.json knows yet was never found by its sound
+    #[test]
+    fn a_native_game_is_found_the_first_time() {
+        let name = |binary: &str, app: &str| stream_game(binary, app, &[]).map(|g| g.0);
+        assert_eq!(name("cs2", "SDL Application").as_deref(), Some("Counter-Strike 2"));
+        assert_eq!(name("dota2", "SDL Application").as_deref(), Some("Dota 2"));
+        assert_eq!(name("wine-preloader", "Garry's Mod").as_deref(), Some("Garry's Mod"), "Proton as before");
+        // a tester's CS2 (TUXEDO OS, 27 Dec 2026): the stream names no program
+        assert_eq!(name("", "cs2").as_deref(), Some("Counter-Strike 2"));
+        assert!(super::stream_is_game("", "cs2", "Counter-Strike 2", "cs2", &[]), "its sound goes on the game track");
+        assert_eq!(name("", "eldenring.exe").as_deref(), Some("Elden Ring"), "a Proton game without its program");
+        for app in ["speech-dispatcher-dummy", "Firefox", "mpv", "SDL Application", "wine", "wine-preloader", "Proton", ""] {
+            assert_eq!(name("", app), None, "{app}");
+        }
+        for other in ["codium", "cs2-helper", "someplayer", ""] {
+            assert_eq!(name(other, "SDL Application"), None, "{other}");
+        }
+    }
 }
 
 /// Flatpak: the game came from its window (no pid the sandbox can follow) - does this sound stream belong to it? By the
@@ -469,10 +508,12 @@ pub fn remember_game_pid(name: &str, exe: &str, pid: u32) {
     let stem = exe_stem(exe);
     let bare: Vec<String> = m.iter().filter(|(k, e)| *e == exe && !k.eq_ignore_ascii_case(name) && k.eq_ignore_ascii_case(tidy_stem(&stem)) && same_game(k, name)).map(|(k, _)| k.clone()).collect();
     if bare.is_empty() && m.get(name).map_or(false, |e| e == exe) {
-        // Linux: a game seen before still without an icon gets another try (once per run)
-        #[cfg(target_os = "linux")]
+        // a game seen before still without an icon gets another try (once per run)
         if super::streamed::own_icon(exe) {
+            #[cfg(target_os = "linux")]
             linux_game_icon(name, exe, pid, &icon);
+            #[cfg(windows)]
+            windows_game_icon(name, exe, &icon);
         }
         return;
     }
@@ -488,19 +529,43 @@ pub fn remember_game_pid(name: &str, exe: &str, pid: u32) {
     }
     #[cfg(target_os = "linux")]
     linux_game_icon(name, exe, pid, &icon);
-    // exe icon -> png (once)
-    if !exe.is_empty() && !icon.exists() {
-        let _ = fs::create_dir_all(app_dir().join("icons"));
-        #[cfg(windows)]
-        if let Some(px) = crate::winutil::exe_icon_bgra(exe, 64) {
-            // raw pixels -> PNG with ffmpeg
-            let raw = std::env::temp_dir().join("echo_icon.raw");
-            if fs::write(&raw, &px).is_ok() {
-                let _ = ffmpeg().args(["-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", "64x64", "-i"])
-                    .arg(&raw).args(["-frames:v", "1"]).arg(&icon).stdout(Stdio::null()).stderr(Stdio::null()).status();
-                let _ = fs::remove_file(&raw);
-            }
-        }
+    #[cfg(windows)]
+    windows_game_icon(name, exe, &icon);
+}
+
+/// Each game is tried once per run: true = now, by whoever asked first
+fn first_try(name: &str) -> bool {
+    static TRIED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    let Ok(mut t) = TRIED.lock() else { return false };
+    let new = !name.is_empty() && !t.iter().any(|x| x == name);
+    if new {
+        t.push(name.to_string());
+    }
+    new
+}
+
+/// Java's own program: its picture is the coffee cup, never the game's (Minecraft has one on the website's list)
+#[cfg(any(windows, test))]
+fn is_java(exe: &str) -> bool {
+    matches!(exe_stem(exe).to_lowercase().as_str(), "java" | "javaw")
+}
+
+/// Windows: the icon in the game's .exe. It was only tried when a game was seen for the very first time (28 Dec 2026): an update that
+/// had the file open, or no ffmpeg yet, and the game kept its letter for good.
+#[cfg(windows)]
+fn windows_game_icon(name: &str, exe: &str, icon: &Path) {
+    if exe.is_empty() || is_java(exe) || icon.exists() || !first_try(name) { return; }
+    let _ = fs::create_dir_all(app_dir().join("icons"));
+    let Some(px) = crate::winutil::exe_icon_bgra(exe, 64) else {
+        log_line(&format!("game icon: {name} - none in its program"));
+        return;
+    };
+    // raw pixels -> PNG with ffmpeg
+    let raw = std::env::temp_dir().join(format!("echo_icon-{}.raw", safe_name(name)));
+    if fs::write(&raw, &px).is_ok() {
+        let _ = ffmpeg().args(["-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", "64x64", "-i"])
+            .arg(&raw).args(["-frames:v", "1"]).arg(icon).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        let _ = fs::remove_file(&raw);
     }
 }
 
@@ -508,12 +573,7 @@ pub fn remember_game_pid(name: &str, exe: &str, pid: u32) {
 /// Each game is tried once per run; nothing found = the folder keeps its letter.
 #[cfg(target_os = "linux")]
 fn linux_game_icon(name: &str, exe: &str, pid: u32, icon: &Path) {
-    static TRIED: Mutex<Vec<String>> = Mutex::new(Vec::new());
-    if icon.exists() || name.is_empty() { return; }
-    match TRIED.lock() {
-        Ok(mut t) if !t.iter().any(|x| x == name) => t.push(name.to_string()),
-        _ => return,
-    }
+    if icon.exists() || !first_try(name) { return; }
     let _ = fs::create_dir_all(app_dir().join("icons"));
     // in the background: a search through Wine prefixes can take a moment (the library picks the file up when it's there)
     let (name, exe, icon) = (name.to_string(), exe.to_string(), icon.to_path_buf());
@@ -523,14 +583,18 @@ fn linux_game_icon(name: &str, exe: &str, pid: u32, icon: &Path) {
     });
 }
 
-/// Start-up (Linux): games in games.json without an icon get one, in the background (once per run).
+/// Start-up: games in games.json without an icon get one, in the background (once per run).
 pub fn backfill_game_icons() {
+    let games = games_seen();
+    let all = games.into_iter().filter(|(_, e)| super::streamed::own_icon(e)).map(|(n, e)| (app_dir().join("icons").join(format!("{}.png", safe_name(&n))), n, e));
     #[cfg(target_os = "linux")]
+    for (icon, name, exe) in all {
+        linux_game_icon(&name, &exe, 0, &icon);
+    }
+    #[cfg(windows)]
     {
-        let games: std::collections::BTreeMap<String, String> = games_seen();
-        for (name, exe) in games.iter().filter(|(_, e)| super::streamed::own_icon(e)) {
-            linux_game_icon(name, exe, 0, &app_dir().join("icons").join(format!("{}.png", safe_name(name))));
-        }
+        let all: Vec<_> = all.filter(|(icon, _, exe)| !icon.exists() && Path::new(exe).is_file()).collect();
+        std::thread::spawn(move || all.iter().for_each(|(icon, name, exe)| windows_game_icon(name, exe, icon)));
     }
 }
 

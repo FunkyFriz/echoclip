@@ -64,6 +64,7 @@ impl Recorder {
         done.store(true, Ordering::Relaxed);
         DL_PROGRESS.lock().unwrap().remove(rel);
         r?;
+        super::nomusic::take_out(&out);
         log_line(&format!("cloud: downloaded {rel} in {:.0}s{}", t0.elapsed().as_secs_f32(), if fast.is_ok() { " (streaming server)" } else { "" }));
         let held = super::statelock::hold();
         let mut st = self.cloud_state();

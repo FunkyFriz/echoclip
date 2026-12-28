@@ -43,7 +43,7 @@ pub fn window_hint(hint: &str) -> String {
     if !HW.get().is_some_and(|h| h.os.starts_with("Windows 10")) {
         return hint.to_string();
     }
-    format!("{} {}", crate::i18n::tr(hint), crate::i18n::tr("Windows 10 draws a yellow border around the game while Echo records this way. Whole monitor has no border."))
+    crate::i18n::tr_all(&[hint.to_string(), " ".into(), "Windows 10 draws a yellow border around the game while Echo records this way. Whole monitor has no border.".into()])
 }
 
 /// Intel HD / UHD and the Radeon parts of AMD processors; Iris Xe, Arc, 680M / 780M and real cards manage 60 FPS easily.
@@ -162,6 +162,13 @@ pub fn set_player_decode(hwdec: &str, codec: &str) -> String {
         *d = now;
     }
     line
+}
+
+/// The colours of the opened clip as mpv reads them, and what it makes of them for the screen: the end of the line above. A clip that is too
+/// strong or too pale in Echo only shows here (28 Dec 2026). "-" = mpv doesn't say (the screen's part on Linux, or before the first picture).
+pub fn player_colours(get: impl Fn(&str) -> Option<String>) -> String {
+    let part = |of: &str| ["colorlevels", "colormatrix", "primaries", "gamma"].map(|k| get(&format!("{of}/{k}")).filter(|v| !v.is_empty()).unwrap_or_else(|| "-".into())).join(" ");
+    format!(", colours {} -> screen {}", part("video-params"), part("video-target-params"))
 }
 
 /// percent-encoding for a query value (RFC 3986 unreserved characters stay)
@@ -470,6 +477,18 @@ fn recording(cfg: &Settings, mode: &str) -> (String, u32, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_log_names_the_colours_of_the_clip_and_of_the_screen() {
+        let of = |k: &str| match k {
+            "video-params/colorlevels" => Some("limited".to_string()),
+            "video-params/colormatrix" => Some("bt.709".into()),
+            "video-target-params/gamma" => Some("pq".into()),
+            "video-target-params/primaries" => Some(String::new()),
+            _ => None,
+        };
+        assert_eq!(super::player_colours(of), ", colours limited bt.709 - - -> screen - - - pq");
+    }
 
     #[test]
     fn encodes_and_sizes() {

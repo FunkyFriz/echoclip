@@ -1023,8 +1023,7 @@ impl Editor {
 
     /// the ffmpeg filter graph for the edit: (graph, video label, has audio, output length, output height)
     pub fn export_graph(&self, preset: &str, w: u32, h: u32, has_audio: bool, ass: Option<&Path>, sized_h: Option<u32>) -> Result<(String, String, bool, f64), String> {
-        let mut segs: Vec<&crate::editor::Seg> = self.p.segs.iter().filter(|s| s.end - s.start >= 0.05).collect();
-        segs.sort_by(|a, b| a.at.partial_cmp(&b.at).unwrap_or(std::cmp::Ordering::Equal));
+        let segs = self.export_pieces();
         if segs.is_empty() {
             return Err("nothing left on the timeline".into());
         }
@@ -1045,6 +1044,9 @@ impl Editor {
         let mut keep = crate::ed_tracks::Keep::new(if audio { self.kept_tracks(preset, has_audio) } else { 0 });
         // reversed pieces: files made before the export (run_export), inputs after the stickers (Echo's reverse_piece)
         let revs = self.rev_jobs(has_audio);
+        // a piece that goes back in its file reads it again (ed_inputs.rs)
+        let reads = self.export_reads(1 + files.len() + sticks.len() + revs.len());
+        let from = |n: usize, t: f64| reads.at(n, t, seek);
         let rev_inp = |s: &crate::editor::Seg| revs.iter().position(|r| r.start == s.start && r.end == s.end && r.src == s.src().map(PathBuf::from).unwrap_or_else(|| self.clip.clone())).map(|r| 1 + files.len() + sticks.len() + r);
         let mut g: Vec<String> = vec![];
         let mut units: Vec<(String, String)> = vec![];
@@ -1086,6 +1088,7 @@ impl Editor {
             let vf = fades("fade", s.fi, s.fo, slen);
             let af = fades("afade", s.fi, s.fo, slen);
             let k = inp(s.src());
+            let n = reads.seg(i, k);
             let amute = s.extra.get("amute").and_then(|x| x.as_bool()) == Some(true);
             let src_sound = k == 0 || s.src().and_then(|f| self.srcs.get(f)).is_some_and(|x| x.0);
             let mut silent = amute || !src_sound;
@@ -1094,7 +1097,7 @@ impl Editor {
                 g.push(format!("color=c=black:s={w}x{h}:r=60:d={total:.3},{VF}{vf}[v{i}]"));
                 silent = true;
             } else if s.freeze() {
-                g.push(format!("[{k}:v]trim=start={:.3}:duration=0.25,setpts=PTS-STARTPTS,{}{VF},trim=end_frame=1,tpad=stop_mode=clone:stop_duration={total:.3},trim=duration={total:.3},setpts=PTS-STARTPTS{gr}{vf}[v{i}]", at(k, s.start), fit(k)));
+                g.push(format!("[{n}:v]trim=start={:.3}:duration=0.25,setpts=PTS-STARTPTS,{}{VF},trim=end_frame=1,tpad=stop_mode=clone:stop_duration={total:.3},trim=duration={total:.3},setpts=PTS-STARTPTS{gr}{vf}[v{i}]", from(n, s.start), fit(k)));
                 silent = true;
             } else if let Some(r) = s.rev().then(|| rev_inp(s)).flatten() {
                 let pad = if ext > 0.0 { format!(",tpad=stop_mode=clone:stop_duration={ext:.3}") } else { String::new() };
@@ -1111,13 +1114,13 @@ impl Editor {
                 let end2 = if s_dur > 0.0 { (s.end + ext * sp).min(s_dur.max(s.end)) } else { s.end + ext * sp };
                 let short = ext - (end2 - s.end) / sp;
                 let pad = if short > 0.01 { format!(",tpad=stop_mode=clone:stop_duration={short:.3}") } else { String::new() };
-                g.push(format!("[{k}:v]trim=start={:.3}:end={:.3},setpts=(PTS-STARTPTS)/{sp:.4},{}{VF}{pad}{gr}{vf}[v{i}]", at(k, s.start), at(k, end2), fit(k)));
+                g.push(format!("[{n}:v]trim=start={:.3}:end={:.3},setpts=(PTS-STARTPTS)/{sp:.4},{}{VF}{pad}{gr}{vf}[v{i}]", from(n, s.start), from(n, end2), fit(k)));
                 if audio && !silent {
                     // another file's sound can be a little shorter than its picture: padded to the exact length
                     let ap = if ext > 0.0 || k > 0 { format!(",apad=whole_dur={total:.3},atrim=duration={total:.3}") } else { String::new() };
-                    let ch = format!("atrim=start={:.3}:end={:.3},asetpts=PTS-STARTPTS,{},{AF}{ap}{af}", at(k, s.start), at(k, end2), atempo(sp));
-                    g.push(format!("[{k}:a:0]{ch}[a{i}]"));
-                    keep.cut(&format!("a{i}"), k, &ch, total);
+                    let ch = format!("atrim=start={:.3}:end={:.3},asetpts=PTS-STARTPTS,{},{AF}{ap}{af}", from(n, s.start), from(n, end2), atempo(sp));
+                    g.push(format!("[{n}:a:0]{ch}[a{i}]"));
+                    keep.cut(&format!("a{i}"), (k == 0).then_some(n), &ch, total);
                 }
             }
             if audio && silent {
@@ -1182,7 +1185,7 @@ impl Editor {
             last = "vz".into();
         }
         // layers, colour boxes and stickers (ed_boxes.rs), on the webcam's own video too
-        let over = crate::ed_boxes::Over { e: self, w, h, files: &files, sticks: &sticks, seek };
+        let over = crate::ed_boxes::Over { e: self, w, h, files: &files, sticks: &sticks, seek, reads: &reads };
         over.draw(&mut g, &mut last, "");
         if let Some(l) = cam_from.as_mut() {
             over.draw(&mut g, l, "c");
@@ -1601,6 +1604,9 @@ impl Editor {
         let revs = self.rev_jobs(has_audio);
         for r in &revs {
             inputs.push((vec![], r.out.clone()));
+        }
+        for r in self.export_reads(1 + inputs.len()).again {
+            inputs.push((crate::ed_inputs::Reads::args(&r), r.src.map_or_else(|| self.clip.clone(), PathBuf::from)));
         }
         Ok(ExportPlan { ff: ff.to_path_buf(), src: self.clip.clone(), inputs, out, graph_ass, graph_plain: (gp, lp), ass_file, ass_text, audio, total, kbps, sized, revs, sound, seek: self.export_seek(), tracks: self.kept_tracks(preset, has_audio) })
     }

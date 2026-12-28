@@ -505,7 +505,7 @@ main.sub .cz > .cz-sec { padding-top: var(--s-6); }
 .cz-face > span { text-box: trim-both cap alphabetic; } span.st-av:not(:has(*)) { display: block; text-align: center; align-content: center; text-box: trim-both cap alphabetic; }
 .cz-face img, .cz-face video { width: 100%; height: 100%; object-fit: cover; }
 .cz-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
-.cz-form label { display: grid; gap: 6px; font-size: 14px; color: var(--muted); position: relative; } .cz-form .wide { grid-column: 1 / -1; }
+.cz-form label { display: grid; gap: 6px; align-content: start; font-size: 14px; color: var(--muted); position: relative; } .cz-form .wide { grid-column: 1 / -1; }
 .cz select, .cz input:not([type]), .cz textarea { height: 42px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--p-bg); color: var(--ink); font: inherit; font-size: 15px; min-width: 0; width: 100%; }
 .cz textarea { height: auto; padding: 10px 12px; resize: vertical; line-height: 1.45; }
 .cz select:focus, .cz input:focus, .cz textarea:focus { outline: none; border-color: var(--p-accent); }
@@ -721,8 +721,12 @@ main.sub .ec-tipcard b { display: flex; align-items: center; gap: 10px; font-siz
 main.sub .ec-tipcard .ec-tip__ic { width: 34px; height: 34px; border-radius: 10px; } main.sub .ec-tipcard .ec-tip__ic svg { width: 18px; height: 18px; }
 main.sub .ec-tipcard p { margin: 0; font-size: 14px; color: var(--muted); } main.sub .ec-tipcard .btn { width: 100%; height: 48px; font-size: 16px; }
 main.sub .ec-tipcard .ec-pay { margin-top: 6px; }
+/* from Community or a profile: the picture of a profile stands where the tip is */
+html:not(.from-look) .ph-look, html.from-look .ph-any { display: none !important; }
+html.from-look main.sub .ec-phead { grid-template-columns: minmax(0, 1fr) minmax(0, 420px); }
+main.sub .ph-pic { display: block; border-radius: 14px; } main.sub .ph-pic img { display: block; width: 100%; height: auto; border-radius: 14px; transition: transform .2s; } main.sub .ph-pic:hover img { transform: translateY(-2px); }
 /* narrow: one slim row, so the plans still come right after the heading */
-@media (max-width: 900px) { main.sub .ec-phead { grid-template-columns: 1fr; gap: 20px; }
+@media (max-width: 900px) { main.sub .ec-phead, html.from-look main.sub .ec-phead { grid-template-columns: 1fr; gap: 20px; } main.sub .ph-pic { max-width: 520px; }
   main.sub .ec-tipcard { grid-template-columns: 1fr auto; align-items: center; padding: 12px 12px 12px 16px; border-radius: 14px; max-width: 520px; }
   main.sub .ec-tipcard p, main.sub .ec-tipcard .ec-pay { display: none; } main.sub .ec-tipcard b { font-size: 15px; }
   main.sub .ec-tipcard .btn { width: auto; height: 40px; padding: 0 16px; font-size: 15px; } }

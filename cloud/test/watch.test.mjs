@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { because, reasonOf, setupError, whyKey } from "../src/whyerr.js";
 import assert from "node:assert/strict";
 import { watched, routeGroup, errorFindings, backupProblems, weeklyText, runErrors, runBackupDrill, runWeekly, REPOS } from "../src/watch.js";
+import { testSite } from "./testsite.mjs";
 
 test("route groups stay few", () => {
   assert.equal(routeGroup("post", "/upload/part"), "POST /upload");
@@ -164,4 +165,15 @@ test("errors that couldn't be counted while the database was gone are in the nex
 
 test("the database check has a name of its own", () => {
   assert.equal(routeGroup("GET", "/health/db"), "GET /health/db"); assert.equal(routeGroup("GET", "/health"), "GET /health");
+});
+
+test("the weekly report's CPU is in percent (the table counts tenths)", async () => {
+  const s = await testSite(), now = Date.parse("2026-12-14T03:23:00Z") / 1000;
+  s.db.exec("CREATE TABLE IF NOT EXISTS releases (version TEXT PRIMARY KEY, notes TEXT NOT NULL, at INTEGER NOT NULL, sha TEXT, paused INTEGER NOT NULL DEFAULT 0)");
+  s.db.prepare("INSERT INTO releases (version, notes, at) VALUES ('2.0.60', 'x', ?)").run(now - 3 * 86400);
+  s.db.prepare("INSERT INTO perf (at, day, h, os, ver, state, m, c, n) VALUES (1, '2026-12-13', 'a', 'windows', '2.0.60', 'tray', 47, 9, 100)").run();
+  const said = [];
+  s.env.ALERT_WEBHOOK = "https://discord.example/x";
+  await runWeekly(s.env, now, async (url, o) => { said.push(JSON.parse(o.body).content); return { ok: true }; }, async () => ({ ok: false }));
+  assert.match(said.join("\n"), /2\.0\.60: .*0\.9 % CPU, 47 MB/);
 });

@@ -20,6 +20,7 @@ mod pcinfo; // 3 Dec 2026: the "this PC" part of a sent log
 mod icons;
 mod mousekeys; // 10 Dec 2026: mouse buttons as hotkeys (Settings side)
 mod i18n; // 29 Nov 2026: app languages (Tr.t in the .slint files, tr() in Rust)
+mod i18n_ar;
 mod import;
 mod importmedal;
 mod importplaces;
@@ -27,7 +28,7 @@ mod importrun;
 mod importsounds;
 mod scroll_bench;
 mod edrender;
-mod edseek; // where an export starts reading the clip
+mod edseek; mod ed_inputs; // where an export starts reading the clip, and how often it opens it
 #[cfg(test)]
 mod ed_export_tests; // real exports: a crossfade and a backwards piece
 mod watchdog; // 16 Dec 2026: the recorder's watchdog is loud once, then quiet
@@ -35,6 +36,7 @@ mod savewait; // 16 Dec 2026: Quit and Restart wait for a clip being saved
 mod updswap; mod updrun; mod updback; // an update that looks like a restart (Windows)
 mod weblink;
 mod folders;
+mod foxmark; // the logo at the top left, in the theme's colours
 mod clipsdir;
 mod cloudtext;
 mod edmath;
@@ -73,6 +75,7 @@ mod lib_merge; // folder right-click "Merge into …"
 mod diskwatch; // room on the buffer / clips drive (warning on the status card)
 mod drop; // drag and drop files onto the window (import / editor)
 mod pcstart; // Start with your PC, on for new installs
+mod oldicon; // Windows' own copy of Echo's icon, after a new picture
 mod copy_home; // Home's Copy for Discord fits Discord
 mod clipcheck; // the first clip after an update is looked at once
 mod dayone; // do new people keep Echo, do clips save: three totals
@@ -94,6 +97,7 @@ mod cleanup; // what can go in Echo Cloud's Manage space, and which clip an edit
 mod lib_pick;
 mod lib_sound;
 mod lib_net;
+mod netget; mod updget;
 mod lib_set;
 mod cloud;
 mod community;
@@ -127,7 +131,7 @@ mod pl_media;
 mod blur_gpu; // editor blur boxes in the preview, as a GPU shader
 mod pl_layer; // editor video layers (PiP) in the preview
 mod pl_sticker;
-mod pl_actions;
+mod pl_actions; mod clip_work;
 mod ed_sound; // how loud a clip's tracks are, kept
 mod trim_join; // a trim between two keyframes, quick and with nothing left over
 mod pl_cuts; // 9 Nov: cut out parts on the player's strip (Shift+drag, X)
@@ -142,6 +146,9 @@ mod specs; // 10 Nov: the PC's hardware model names + recording settings, sent w
 mod hover_vid; // 9 Nov: card hover preview = the real clip (was a flipbook)
 mod discord; // 9 Nov: Echo's Discord status ("Playing Echo")
 mod gamepic; // 26 Dec: the game's icon in it
+mod foldicon; // which picture a folder has
+mod dragbox; // dragging a box over the clips picks them
+mod steampic; // a game's icon from Steam
 mod idle; // 9 Nov: efficiency mode for the UI side while hidden in the tray
 mod memtrim; // 11 Nov 2026: trim memory again when it grows while hidden (recorder restarts touch driver set-up memory)
 mod sheet_tiles; // 11 Nov 2026: the player's seek pictures as 60 small images (the whole sheet per picture = ~400 MB VRAM)
@@ -200,7 +207,7 @@ mod deaths; // 21 Dec 2026: where you died (CS2, Dota 2), red marks next to the 
 mod keys; // keys on clips: noting (echo-core keytrail), saving, what's down at a moment
 mod goodbye; // the uninstaller asks why
 mod rowfit; // how many clips fit in a row
-mod pl_tracks; mod mixfind; // Trim > Audio: the clip's sounds one by one
+mod pl_tracks; // Trim > Audio: the clip's sounds one by one
 mod crashback; // Echo starts again by itself after a crash
 mod crashmark; // 7 Dec 2026: a crash is counted in the next update check; server off-switches
 mod saveprog; // 7 Dec 2026: the long recording's "Saving recording…" card with its progress
@@ -625,6 +632,7 @@ fn apply_theme(a: &AppWindow, st: &settings::Store) {
     t.set_on_accent(p.on_accent);
     t.set_hi_text(p.hi_text);
     t.set_accent_text(p.accent_text);
+    lib_color::logo(a, &p);
 }
 
 fn open_url(u: &str) {
@@ -1060,6 +1068,7 @@ fn main() {
             a.set_list_name(name.into());
             home_fill(&a, &lib);
             storage::lib_changed(&a, &lib);
+            lib_cards::ed_home::again(&a);
         })
     };
     app.global::<Play>().set_show_stats(std::env::var("ECHO_STATS").is_ok());
@@ -1071,6 +1080,7 @@ fn main() {
     }
     UI_SYNC.with(|f| *f.borrow_mut() = Some(sync.clone()));
     lib_cards::wire(&app, lib.clone(), sync.clone());
+    lib_cards::ed_home::setup(&app);
     lib_prefs::wire(&app, &lib, sync.clone());
     lib_shots::wire(&app, clips_dir.clone());
 
@@ -1378,6 +1388,8 @@ fn main() {
                     let d = root.join(folder.as_str());
                     open_folder(std::path::Path::new(&d));
                 }
+                "icon" => lib_merge::icon_ui(&a, folder.to_string(), sync.clone()),
+                "icon-x" => { foldicon::clear(&folder); sync(true); }
                 "delete" => {
                     match lib.delete_folder(&folder) {
                         Ok(()) => {
@@ -1733,6 +1745,7 @@ fn main() {
                     page.into_iter().for_each(|y| copy::home::show(&a, y));
                     return;
                 }
+                if p == "Editor" { return lib_cards::ed_home::open(&a); }
                 if p == "Settings" {
                     a.set_view("settings".into());
                     sref();
@@ -2373,20 +2386,13 @@ fn main() {
             storage::open_pc(&a);
         });
     }
-    // sidebar status card's Echo Profile row (Echo's #acctrow): click = Settings > Cloud (goCloudSettings), x = hide
+    // me at the bottom left with Community off: the sign-in and the profile are a page in Settings
     {
         let w = app.as_weak();
-        app.on_acct_act(move |k| {
+        app.on_acct_open(move || {
             let Some(a) = w.upgrade() else { return };
-            if k == "hide" {
-                rec_core::set_acct_hidden(true);
-                a.set_acct_on(false);
-                toast(&a, "Hidden - sign in any time under Settings → Echo Profile");
-            } else {
-                // the sign-in and the profile live on their own page since the Settings menu split them out
-                a.invoke_page("Settings".into());
-                a.global::<S>().invoke_pick("profile".into());
-            }
+            a.invoke_page("Settings".into());
+            a.global::<S>().invoke_pick("profile".into());
         });
     }
     // ---------- editor: edui.rs ----------
@@ -2703,6 +2709,7 @@ fn main() {
                     });
                     return;
                 }
+                let held = clip_work::moves(&rel); // from the click on: Replace waits for the new name
                 let (at, paused) = match p.borrow().mpv.as_ref() {
                     Some(m) => {
                         let at = m.get_f64("time-pos").unwrap_or(0.0);
@@ -2716,7 +2723,7 @@ fn main() {
                 // the file rename (and its ~4 s retry while mpv lets go) runs on a worker
                 let l2 = lib.clone();
                 slint::Timer::single_shot(Duration::from_millis(150), move || l2.rename_clip_bg(idx, &v, move |res| {
-                    let Some(a) = w.upgrade() else { return };
+                    drop(held); let Some(a) = w.upgrade() else { return };
                     let c = lib.clip(idx);
                     let pl = a.global::<Play>();
                     pl.set_title(c.shown.as_str().into());
@@ -2863,6 +2870,7 @@ fn main() {
                 return; // a cloud-only clip is downloaded first, then Save copy runs again
             }
             let c = lib.clip(idx);
+            if clip_work::moving(&cloud::rel_of(&c)) { return cloud::when_free(&a, vec![cloud::rel_of(&c)], "", |a| a.global::<Play>().invoke_trim_save()); }
             let d = p.borrow().duration;
             let (s0, s1) = (pl.get_t0() as f64 * d, pl.get_t1() as f64 * d);
             if d <= 0.0 || s1 - s0 < 0.3 {
@@ -2890,17 +2898,16 @@ fn main() {
             }
             // made in .thumbs (a dot folder the library skips), then moved next to the clip: no half-made card
             let tmp = root.join(".thumbs").join(format!("{base}.saving.{ext}"));
-            let exact = pl.get_exact();
             pl.set_busy(true);
             // its own progress box in the notes stack (its bar follows ffmpeg's progress)
-            let pb = prog_box(if has_cuts || exact { "Exporting (re-encoding)…" } else { "Exporting…" }); // Echo's texts
+            let pb = prog_box(if has_cuts { "Exporting (re-encoding)…" } else { "Exporting…" }); // Echo's texts
             prog_set(pb, None, None, Some(0.0));
             let (src, w2, root2) = (c.path.clone(), w.clone(), root.clone());
             let tdir = root.join(".thumbs");
             let (mix, whole) = (pl_cuts::sound::wanted(&c.path), !has_cuts && s0 < 0.05 && s1 > d - 0.05);
             let job = move || -> Result<(PathBuf, PathBuf, Option<f64>), String> {
-                // Exact / cuts re-encode with Echo's chain (AMF -> NVENC -> QSV -> libx264)
-                pl_tracks::save(&ff, &src, whole, mix.as_ref(), &tmp, &|to| pl_actions::encode_trim(&ff, &src, s0, s1, exact, &keep, has_cuts, d, to, &pl_actions::bar_ticker(pb)), s1 - s0, &pl_actions::bar_ticker(pb))?;
+                // cuts re-encode with Echo's chain (AMF -> NVENC -> QSV -> libx264)
+                pl_tracks::save(&ff, &src, whole, mix.as_ref(), &tmp, &|to| pl_actions::encode_trim(&ff, &src, s0, s1, &keep, has_cuts, d, to, &pl_actions::bar_ticker(pb)), s1 - s0, &pl_actions::bar_ticker(pb))?;
                 if let Err(e) = std::fs::rename(&tmp, &out) {
                     let _ = std::fs::remove_file(&tmp);
                     return Err(e.to_string());
@@ -2922,7 +2929,7 @@ fn main() {
                     .arg(&thumb)
                     .stdin(std::process::Stdio::null())
                     .output();
-                // its real length (a copy without "Exact" starts at the keyframe before the selection)
+                // its real length
                 let probe = edrender::ffprobe(&ff); // next to ffmpeg (ECHO_FFMPEG too), else PATH
                 let mut pc = std::process::Command::new(probe);
                 #[cfg(windows)]
@@ -2941,8 +2948,9 @@ fn main() {
                 }
                 Ok((out, thumb, len))
             };
+            let held = clip_work::reads(&cloud::rel_of(&c));
             std::thread::spawn(move || {
-                let r = job();
+                let r = job(); drop(held);
                 let _ = slint::invoke_from_event_loop(move || {
                     prog_done(pb, 0);
                     let Some(a) = w2.upgrade() else { return };
@@ -3759,7 +3767,7 @@ fn main() {
             let vfps = m.val_f64("container-fps").unwrap_or(0.0);
             if !p.info_done && !vw.is_empty() {
                 p.info_done = true;
-                log_to(&mut p.log, crate::specs::set_player_decode(&hw, &codec));
+                log_to(&mut p.log, crate::specs::set_player_decode(&hw, &codec) + &crate::specs::player_colours(|k| m.get(k)));
                 if let Some(idx) = p.clip {
                     let c = lib.clip(idx);
                     pl.set_info_chips(info_chips(&c, Some((vh.clone(), codec.clone(), vfps))));
@@ -3794,6 +3802,7 @@ fn main() {
         });
     }
 
+    lib_cards::ed_home::at_start(&app);
     // test hook: ECHO_PAGE=settings:<section> (or settings:?<search>) opens the Settings page at start
     if let Ok(pg) = std::env::var("ECHO_PAGE") {
         if let Some(sec) = pg.strip_prefix("settings:") {

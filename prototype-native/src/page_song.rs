@@ -93,7 +93,7 @@ pub fn show(g: &Pg, song: &serde_json::Value, file: &str, link: &str) {
     let title: String = song["title"].as_str().unwrap_or("").chars().take(60).collect();
     g.set_song(if file.is_empty() && link.is_empty() { String::new() } else if title.is_empty() { crate::i18n::tr("Song") } else { title }.into());
     g.set_song_own(!file.is_empty());
-    g.set_song_sub(if file.is_empty() { crate::i18n::tr("Opens {}").replace("{}", site) } else { String::new() }.into());
+    g.set_song_sub(if file.is_empty() { crate::i18n::tr_with("Opens {}", site) } else { String::new() }.into());
     g.set_song_vol(level() as i32);
     if !g.get_song_on() {
         g.set_song_at("0:00".into());

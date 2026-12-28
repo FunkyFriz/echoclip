@@ -73,6 +73,7 @@ fn start() -> Sender<(usize, PathBuf, PathBuf)> {
                     lib.probed.borrow_mut().insert(idx, d);
                 }
                 lib.changed(idx);
+                crate::lib_cards::ed_home::made(&clip);
             });
         }
     });

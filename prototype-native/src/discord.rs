@@ -15,6 +15,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 /// Developer Portal app "Echo" (public id, not a secret). Art asset key "echo" = the logo.
 const CLIENT_ID: &str = "1568425616208953395";
 
+/// what Discord says when the mouse is on Echo's logo; English for everybody, like the lines beside it
+const ABOUT: &str = "Echo - lightweight game clipper with instant replays";
+
 /// clips saved since Echo started (rec_core's save bumps it)
 pub static CLIPS: AtomicU32 = AtomicU32::new(0);
 
@@ -46,11 +49,11 @@ fn activity(game: Option<&str>, more: Option<&More>, pic: Option<&str>, since: u
     let mut a = serde_json::json!({
         "type": 0,
         "timestamps": { "start": since },
-        "assets": { "large_image": "echo", "large_text": "Echo - instant replays and clips" },
+        "assets": { "large_image": "echo", "large_text": ABOUT },
         "buttons": [ { "label": "Get Echo", "url": "https://echoclip.link" } ],
     });
     if let (Some(g), Some(at)) = (game, pic) {
-        a["assets"] = serde_json::json!({ "large_image": at, "large_text": g, "small_image": "echo", "small_text": "Echo - instant replays and clips" });
+        a["assets"] = serde_json::json!({ "large_image": at, "large_text": g, "small_image": "echo", "small_text": ABOUT });
     }
     a["details"] = first.into();
     if game.is_some() {

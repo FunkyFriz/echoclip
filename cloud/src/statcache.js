@@ -35,6 +35,16 @@ export async function remake(env, k, compute, nowS) {
   return p;
 }
 
+/// May this call make key k again? One in `wait` seconds may, over all copies of the server. A remake that failed left the copy old, so every
+/// look at the page started the whole count again next to the ones still running (26 Dec 2026: one question asked 172 times instead of 96
+/// at most, and "overloaded" for everybody else). The database not answering is a no: it has enough to do.
+async function turn(env, k, wait, nowS) {
+  try {
+    return !!(await env.DB.prepare("INSERT INTO statcache (k, at, v) VALUES (?, ?, '1') ON CONFLICT(k) DO UPDATE SET at = excluded.at WHERE statcache.at <= excluded.at - ? RETURNING at")
+      .bind(`${k}:turn`, nowS, wait).first());
+  } catch { return false; }
+}
+
 /// the numbers for key k: a copy younger than maxAge seconds as it is; an older copy now + a remake in the background;
 /// none (or one older than `tooOld`) = made now. `after` ms: the remake waits that long, so its queries don't hold up the
 /// answer that's being put together. Returns { v, age } (age in seconds, 0 = just made).
@@ -45,6 +55,7 @@ export async function kept(env, ctx, k, maxAge, compute, { tooOld = 6 * 3600, af
   const age = row ? nowS - row.at : Infinity;
   if (row && age < maxAge) return { v: JSON.parse(row.v), age };
   if (row && age < tooOld) {
+    if (!(await turn(env, k, Math.min(maxAge, 600), nowS))) return { v: JSON.parse(row.v), age };
     const p = (after ? new Promise((r) => { setTimeout(r, after); }) : Promise.resolve()).then(() => remake(env, k, compute, nowS)).catch((e) => console.log("statcache:", k, e && e.message));
     if (ctx && ctx.waitUntil) ctx.waitUntil(p);
     return { v: JSON.parse(row.v), age };

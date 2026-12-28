@@ -23,6 +23,8 @@ export const LOOKS = {
   "own-cloud": "Line: back up to your own cloud for free",
   how: "Line: payment, tax, cancelling",
   early: "Line: the Early Premium badge",
+  "plan-end": "Line: what happens when a plan ends",
+  "look-pic": "The profile picture at the top (from Community or a profile)",
   "x-pic-page": "Extra: the picture of a profile",
   "x-pic-links": "Extra: the picture of a link's settings",
   "x-name": "Extra: a name for your link",

@@ -105,7 +105,7 @@ pub fn refresh(a: &AppWindow, clips: &Path) {
         .iter()
         .map(|(p, t, b)| Shot {
             name: p.file_stem().unwrap_or_default().to_string_lossy().to_string().into(),
-            when: format!("{} · {}", crate::library::ago(*t), crate::library::fmt_size(*b)).into(),
+            when: format!("{} · {}", crate::i18n::tr(&crate::library::ago(*t)), crate::library::fmt_size(*b)).into(),
             img: Default::default(),
             picked: PICKED.with(|k| k.borrow().contains(p)),
         })

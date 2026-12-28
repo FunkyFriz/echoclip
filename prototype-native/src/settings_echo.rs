@@ -190,14 +190,10 @@ impl Store {
         }
         wrong.push(self.sw("play_cpu", "Play clips without the graphics card", "For coloured noise or stripes in the player. Uses more of your processor."));
 
-        let mut first = vec![
+        let first = vec![
             self.button("Tour", "The most useful buttons, one by one.", "Show me around", "tour"),
             self.button("Setup", "The questions from the first start.", "Show again", "welcome"),
         ];
-        // with Community on that box is never in the sidebar
-        if !crate::community::mode::shows("row") {
-            first.push(self.button("Echo Profile box", "In the sidebar, in case you hid it.", "Show again", "hometips"));
-        }
         // share links and profiles are content others see: their rules + how to report, from the app (Store policy 11.12)
         let mut rules = self.button("Rules for shared clips", "Every shared clip, profile and comment has a Report link on its page.", "Guidelines", "guidelines");
         (rules.btn2, rules.act2) = ("Terms".into(), "terms".into());

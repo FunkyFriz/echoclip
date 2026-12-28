@@ -590,7 +590,7 @@ pub mod invites {
     }
     fn about_for(waiting: u64) -> String {
         match waiting {
-            0 => "Once your friend really uses Echo, you both get 1 GB more in Echo Cloud, up to 10 GB each".into(),
+            0 => "If your friend keeps using Echo, you both get 1 GB more in Echo Cloud, up to 10 GB each".into(),
             1 => "1 friend is on the way. A friend counts after using Echo for a few days while signed in and sharing a clip or saving one to Echo Cloud".into(),
             n => format!("{n} friends are on the way. A friend counts after using Echo for a few days while signed in and sharing a clip or saving one to Echo Cloud"),
         }
@@ -768,7 +768,7 @@ pub mod invites {
         use super::*;
         #[test]
         fn friends_on_the_way_are_a_number_and_what_is_missing() {
-            assert!(about_for(0).starts_with("Once your friend"));
+            assert!(about_for(0).starts_with("If your friend"));
             assert!(about_for(1).starts_with("1 friend is on the way."));
             assert!(about_for(4).starts_with("4 friends are on the way."));
             // how many friends is the only number in it

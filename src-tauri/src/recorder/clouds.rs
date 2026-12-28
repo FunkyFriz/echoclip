@@ -481,7 +481,7 @@ const GDRIVE_CLIENT_SECRET: &str = env!("ECHO_GDRIVE_SECRET");
 /// The page the browser shows after signing in to Google Drive / pCloud (rclone's own is a bare "Success! All done.
 /// Please go back to rclone."). Passed as rclone's config_template key (Go template: .OK .Name .Description .Code);
 /// it isn't saved in rclone.conf - tested with rclone 1.75.2. ONE line: rclone refuses values with \n.
-const OAUTH_PAGE: &str = r##"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ if .OK }}Connected to Echo{{ else }}Echo couldn't connect{{ end }}</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(900px 500px at 50% -10%,#2a2150 0%,#0e0f13 60%);color:#eceef2;font:15px/1.55 system-ui,"Segoe UI",Roboto,Arial,sans-serif;padding:24px}.c{width:100%;max-width:440px;background:#16181d;border:1px solid #262a31;border-radius:18px;padding:34px 30px 28px;text-align:center;box-shadow:0 30px 80px #0008}.logo{width:56px;height:56px;border-radius:15px;margin:0 auto 18px;display:grid;place-items:center;background:linear-gradient(135deg,#8b7cf6,#6d5ce8);box-shadow:0 10px 30px #7c5cff55}.st{width:44px;height:44px;border-radius:50%;margin:-4px auto 14px;display:grid;place-items:center;font-size:22px;font-weight:700}.ok{background:#3fb27f22;color:#3fb27f}.bad{background:#e5534b22;color:#e5534b}h1{font-size:22px;margin:0 0 8px}p{color:#a0a6b1;margin:0 0 6px}.small{font-size:12.5px;color:#6b7280;margin-top:18px}.err{margin-top:14px;text-align:left;background:#0e0f13;border:1px solid #262a31;border-radius:10px;padding:10px 12px;font-size:12.5px;color:#c9ccd3;word-break:break-word}</style></head><body><div class="c"><div class="logo"><svg viewBox="0 0 64 64" width="34" height="34" aria-hidden="true"><g opacity=".72"><path d="M11.8 40 A21.75 21.75 0 1 1 35.6 53.5 A1.75 1.75 0 0 1 35 50 A18.25 18.25 0 1 0 15 38.7 A1.75 1.75 0 0 1 11.8 40Z" fill="#fff" stroke-width="0"/><path d="M18 16.7 L9.4 21.2 L17.7 26.4Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></g><path d="M27.6 21.4 L43.2 31.9 L27.6 42.4Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></div>{{ if .OK }}<div class="st ok">&#10003;</div><h1>You're connected</h1><p>Your cloud is now linked to Echo.</p><p>You can close this tab and go back to Echo - it finishes setting up by itself.</p>{{ else }}<div class="st bad">!</div><h1>That didn't work</h1><p>Echo couldn't connect to your cloud. Close this tab, go back to Echo and try again.</p><div class="err">{{ .Name }}{{ if .Description }}<br>{{ .Description }}{{ end }}{{ if .Code }}<br>Code: {{ .Code }}{{ end }}</div>{{ end }}<p class="small">Echo · echoclip.link</p></div></body></html>"##;
+const OAUTH_PAGE: &str = r##"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ if .OK }}Connected to Echo{{ else }}Echo couldn't connect{{ end }}</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(900px 500px at 50% -10%,#2a2150 0%,#0e0f13 60%);color:#eceef2;font:15px/1.55 system-ui,"Segoe UI",Roboto,Arial,sans-serif;padding:24px}.c{width:100%;max-width:440px;background:#16181d;border:1px solid #262a31;border-radius:18px;padding:34px 30px 28px;text-align:center;box-shadow:0 30px 80px #0008}.logo{width:56px;height:56px;border-radius:15px;margin:0 auto 18px;overflow:hidden;background:linear-gradient(149deg,#9072ff 7%,#6447e6 93%);box-shadow:0 10px 30px #7c5cff55}.st{width:44px;height:44px;border-radius:50%;margin:-4px auto 14px;display:grid;place-items:center;font-size:22px;font-weight:700}.ok{background:#3fb27f22;color:#3fb27f}.bad{background:#e5534b22;color:#e5534b}h1{font-size:22px;margin:0 0 8px}p{color:#a0a6b1;margin:0 0 6px}.small{font-size:12.5px;color:#6b7280;margin-top:18px}.err{margin-top:14px;text-align:left;background:#0e0f13;border:1px solid #262a31;border-radius:10px;padding:10px 12px;font-size:12.5px;color:#c9ccd3;word-break:break-word}</style></head><body><div class="c"><div class="logo"><svg width="56" height="56" viewBox="0 0 1024 1024" aria-hidden="true"><path fill="#5f44dd" d="M-14 675C240 724 560 733 760 700C870 682 960 640 1038 578V1040H-14Z"/><path fill="#513aba" d="M-14 820C220 725 430 705 610 708C760 711 900 748 1038 778V1040H-14Z"/><path fill="#cbbdff" d="M638 172C642 143 653 118 674 100C727 128 761 202 749 309L689 315L630 231ZM140 601L176 457L252 382L403 382L571 432L710 491L682 508L640 549L622 583L487 625L370 735L262 810C197 742 159 687 140 601Z"/><path fill="#fff" d="M262 810C369 630 490 555 640 549C689 549 794 570 860 475C864 470 867 471 871 477C882 493 885 523 885 555C885 713 745 912 516 916C422 916 327 878 262 810Z"/><path fill="#bcaaff" d="M746 547L701 574L672 600L646 630L624 665L648 656L666 650L704 644L722 643L740 645L756 649L766 652L692 763L746 753L779 744L811 733L840 719L851 698L867 657L874 636L882 595L885 555L884 528L880 500L874 481L868 473L863 472L843 496L834 505L815 521L785 536L764 543Z"/><path fill="#2a1e62" d="M640 549C689 543 794 563 860 475C794 599 689 578 640 549Z"/><path fill="#fff" d="M140 601C109 452 182 352 238 296C301 233 403 195 487 190C487 158 496 118 519 90C578 101 627 157 648 225C695 244 728 271 749 312C774 362 757 412 812 461L821 486C769 513 723 518 682 508C610 490 525 420 405 420C286 420 170 481 140 601Z"/><path fill="#1e1545" d="M575 334C616 374 678 406 754 396C734 435 714 444 685 444C656 444 599 422 575 334Z"/><path fill="#cbbdff" d="M535 127C578 143 605 177 617 217C586 225 548 217 519 200C517 175 522 150 535 127Z"/><path fill="#7c61f6" d="M684 132C719 160 741 207 740 268C729 246 706 226 676 214C670 185 672 157 684 132Z"/><path fill="#fff" d="M812 461C822 470 831 481 821 486L804 486Z"/></svg></div>{{ if .OK }}<div class="st ok">&#10003;</div><h1>You're connected</h1><p>Your cloud is now linked to Echo.</p><p>You can close this tab and go back to Echo - it finishes setting up by itself.</p>{{ else }}<div class="st bad">!</div><h1>That didn't work</h1><p>Echo couldn't connect to your cloud. Close this tab, go back to Echo and try again.</p><div class="err">{{ .Name }}{{ if .Description }}<br>{{ .Description }}{{ end }}{{ if .Code }}<br>Code: {{ .Code }}{{ end }}</div>{{ end }}<p class="small">Echo · echoclip.link</p></div></body></html>"##;
 
 /// a clip was uploaded since "rclone serve" listed the folders: restart it before the next stream
 pub(super) static SERVE_STALE: AtomicBool = AtomicBool::new(false);
@@ -784,7 +784,7 @@ impl Recorder {
         // The other clouds' clips come back with the next listing (the sync runs right after).
         let held = super::statelock::hold();
         let mut st = self.cloud_state();
-        st.files.clear();
+        upasked::signed_out(&mut st, all.is_empty());
         self.save_cloud_state(&st);
         drop(held);
         rebuild_echo_remote(&all)?;
@@ -814,7 +814,7 @@ impl Recorder {
         // signed out: no cloud-only clips in the library, no old links handed out
         let held = super::statelock::hold();
         let mut st = self.cloud_state();
-        st.files.clear();
+        upasked::signed_out(&mut st, true);
         self.save_cloud_state(&st);
         drop(held);
         super::listfile::remove(&self.thumbs_dir().join("links.json"));
@@ -1062,6 +1062,7 @@ impl Recorder {
                 self.save_links(&m);
             }
         }
+        self.asked_renamed(&old_rel, &new_rel);
         if !self.cloud_on() || !self.cloud_state().files.iter().any(|f| f.rel == old_rel) {
             return;
         }
@@ -1075,6 +1076,7 @@ impl Recorder {
         // cloud-savings marks follow the clip (the server moves its own with /move)
         if st.share_only.remove(&old_rel) { st.share_only.insert(new_rel.clone()); }
         if let Some(v) = st.smaller.remove(&old_rel) { st.smaller.insert(new_rel.clone(), v); }
+        if let Some(v) = st.whole.remove(&old_rel) { st.whole.insert(new_rel.clone(), v); }
         if st.h264.remove(&old_rel) { st.h264.insert(new_rel.clone()); }
         st.own.renamed(&old_rel, &new_rel);
         if let Some(v) = st.dups.remove(&old_rel) { st.dups.insert(new_rel.clone(), v); }
@@ -1284,23 +1286,25 @@ impl Recorder {
         let in_cloud: std::collections::HashSet<String> = files.iter().map(|f| f.rel.clone()).collect();
         changed |= self.free_waiting(cfg.cloud_free_after, &in_cloud);
         changed |= self.cloud_limit_keep(cfg.cloud_max_gb, &files);
-        { let root = self.clips_dir(); uphold::keep(|rel| cfg.cloud_upload != "off" && !in_cloud.contains(rel) && root.join(rel).exists()); }
+        let asked = self.asked_left(&in_cloud); // picked in the Library: they go up whatever the setting says
+        { let root = self.clips_dir(); uphold::keep(|rel| (cfg.cloud_upload != "off" || asked.contains(rel)) && !in_cloud.contains(rel) && root.join(rel).exists()); }
         // 1) uploads
         let mut through = true;
-        if cfg.cloud_upload != "off" {
-            let favs = self.favorites();
+        if cfg.cloud_upload != "off" || !asked.is_empty() {
+            let favs = if cfg.cloud_upload != "off" { self.favorites() } else { Default::default() };
             let st0 = self.cloud_state();
             let no_up = st0.no_upload.clone();
             let taken = st0.own.over_the_limit(&self.clips_dir());
             // "game": like "all", but only once the game is closed (no upload traffic while playing)
             let game_running = self.last_game.lock().unwrap().as_ref().map_or(false, |(_, t)| t.elapsed().as_secs() < 15);
             let every = cfg.cloud_upload == "all" || (cfg.cloud_upload == "game" && !game_running);
-            let rel_of = |c: &ClipInfo| if c.folder.is_empty() { format!("{}.mp4", c.name) } else { format!("{}/{}.mp4", c.folder, c.name) };
+            let rel_of = upasked::name_in_cloud;
+            let auto = |c: &ClipInfo| favs.contains(&c.name) || (every && c.modified >= cfg.cloud_since);
             // cloud-savings: a clip uploaded only for a share link that now counts as backed up (favourite / auto
             // upload): Echo Cloud keeps it when the link expires
             let clips = self.list_clips();
             let keep: Vec<String> = clips.iter().map(|c| (rel_of(c), c)).filter(|(rel, c)| {
-                st0.share_only.contains(rel) && in_cloud.contains(rel) && (favs.contains(&c.name) || (every && c.modified >= cfg.cloud_since))
+                st0.share_only.contains(rel) && in_cloud.contains(rel) && (asked.contains(rel) || auto(c))
             }).map(|(rel, _)| rel).collect();
             // ... and one whose PC copy was deleted (it's the only copy now; the native library writes keep_remote itself)
             let root = self.clips_dir();
@@ -1310,14 +1314,14 @@ impl Recorder {
             if let Err(e) = self.ec_keep(&keep) { log_line(&format!("echo cloud: couldn't keep share-link uploads: {e}")); }
             let todo: Vec<ClipInfo> = clips.into_iter().filter(|c| {
                 let rel = rel_of(c);
-                !in_cloud.contains(&rel) && (favs.contains(&c.name) || (every && c.modified >= cfg.cloud_since))
+                !in_cloud.contains(&rel) && (asked.contains(&rel) || auto(c))
                     // the same clip twice on this PC: Echo Cloud has it once, as the other name
                     && !st0.dups.get(&rel).map_or(false, |o| in_cloud.contains(o))
                     && !UP_SKIPPED.lock().unwrap().contains(&rel) // cancelled by hand: not again on its own
                     && !uphold::waits(&rel, ec_space_left()) // couldn't go up a while ago
                     && !up_busy(&rel) // a share link is sending it right now (it'll be in the cloud after that)
-                    && !no_up.contains(&rel) // its cloud copy was deleted on purpose (cloud space manager)
-                    && (favs.contains(&c.name) || !taken(&rel)) // the Cloud limit took it
+                    && (asked.contains(&rel) || !no_up.contains(&rel)) // its cloud copy was deleted on purpose (cloud space manager)
+                    && (asked.contains(&rel) || favs.contains(&c.name) || !taken(&rel)) // the Cloud limit took it
                     && { let done = now_unix().saturating_sub(c.modified) > 20; through &= done; done } // not still being written; last, it says so for the next round
             }).collect();
             let mut round = uphold::Round::default();
@@ -1336,9 +1340,14 @@ impl Recorder {
                         through = false;
                         continue;
                     }
-                    Err(_) => { through = false; break }
+                    Err(e) => {
+                        through = false;
+                        if e == "Upload cancelled" && asked.contains(&rel_of(c)) { self.asked_cancelled(); }
+                        break;
+                    }
                 }
-                if cfg.cloud_free_after { changed |= self.free_or_later(&rel_of(c), &c.path); }
+                // one picked by hand stays on this PC, like one uploaded from its cloud menu
+                if cfg.cloud_free_after && auto(c) { changed |= self.free_or_later(&rel_of(c), &c.path); }
             }
             round.end();
             // however it ended: "2 of 3" stood at the next upload by hand

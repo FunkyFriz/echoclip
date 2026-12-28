@@ -156,8 +156,8 @@ export async function clipsPage(req, env) {
   const html = `<!doctype html>
 <html lang="en" data-type="software" data-radius="round" data-ground="sage" data-buttons="arrow" data-motion><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} - Echo</title><meta name="description" content="${desc}"><meta name="theme-color" content="#7c5cff">${index ? `<link rel="canonical" href="${u.origin}/clips">` : '<meta name="robots" content="noindex">'}
-<meta property="og:site_name" content="Echo"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${desc}"><meta property="og:image" content="${u.origin}/og-card.jpg?v=3"><meta name="twitter:card" content="summary_large_image">${card}
-<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<meta property="og:site_name" content="Echo"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${desc}"><meta property="og:image" content="${u.origin}/og-card.jpg?v=4"><meta name="twitter:card" content="summary_large_image">${card}
+<link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml">
 ${HEAD}
 <script src="/say.js"></script>
 <link rel="stylesheet" href="/medal.css"><style>${CSS}${CARD_CSS}${STAGE_CSS}</style></head><body>

@@ -32,7 +32,7 @@
   // a small drawing of the card (src/linkcard.js makes the real one), with everything that's switched on
   function cardPic(p) {
     const m = p.mine || {}, on = p.parts || {}, basic = p.card === "basic", col = (c) => (/^#[0-9a-f]{6}$/i.test(c || "") ? c : "#6a4cf5");
-    const face = on.who ? `<img src="${esc(m.face || "/echo-card.png")}" alt="">` : "", c = m.clip || {};
+    const face = on.who ? `<img src="${esc(m.face || "/echo-card.png?v=2")}" alt="">` : "", c = m.clip || {};
     const wide = !m.named || on.who ? m.strip : m.bare;   // the picture Discord gets itself
     const strip = p.card !== "banner" ? "" : wide ? `<div class="lc-strip"><img class="lc-wide" src="${esc(wide)}" alt=""></div>` : `<div class="lc-strip">${face}${on.who ? `<b>${esc(m.name)}</b>` : ""}</div>`;
     const drawn = strip && (m.named || !wide), line = [on.who && !drawn && esc(m.name), on.game && esc(c.game || "Minecraft"), on.time && esc(c.length || "0:24") + (m.clip && !c.fps ? "" : ` · <b>${esc(c.fps || "120 fps")}</b>`)].filter(Boolean).join(" · ");

@@ -22,6 +22,7 @@ pub use linkprog::{up_line, LINK_UP};
 #[path = "copyguess.rs"]
 mod copyguess; // is the smaller copy worth finishing?
 pub(super) use copyguess::keep_times;
+use super::nomusic::Goes;
 use copyguess::{copy_base, copy_limit, copy_room, guess_mark, marked, Guess, MIN_SAVING};
 
 /// Constant quality per encoder - picked from my measurements (looks the same
@@ -84,17 +85,20 @@ pub(super) fn video_secs(p: &Path) -> f64 {
 }
 
 impl Recorder {
-    /// The file that goes up to Echo Cloud for `path`, and whether it is a temporary copy (deleted after the upload).
+    /// The file that goes up to Echo Cloud for `path`, and what it is (`Goes`: anything but the clip itself is deleted after the upload).
     /// `rel` only names the log lines. Falls back to the clip itself (AV1: its H.264 copy) when converting fails
     /// or doesn't save at least 15 %. `stage` gets ("smaller" | "h264", 0..1) while a copy is made (progress box).
     /// `plan`: the copy may already go up while it is made; `live` is then that upload (the caller finishes it).
     pub(super) fn cloud_copy(&self, path: &str, rel: &str, stage: &dyn Fn(&str, f64), plan: Option<super::partup::PartPlan>,
-                             live: &mut Option<super::partup::PartUp>) -> Result<(String, bool), String> {
+                             live: &mut Option<super::partup::PartUp>) -> Result<(String, Goes), String> {
         let cancel = || super::up_cancelled(rel);
         let h264 = |f: f64| stage("h264", f);
         match self.small_copy(path, rel, stage, &cancel, plan, live, false) {
-            Ok(Some(p)) => Ok((p.to_string_lossy().to_string(), true)),
-            Ok(None) => self.shareable_with(path, &h264, &cancel).map(|p| (p, false)),
+            Ok(Some(p)) => Ok((p.to_string_lossy().to_string(), Goes::Small)),
+            Ok(None) => match self.copy_files(path, rel) {
+                Ok((two, ..)) if !is_av1(path) && nomusic::fits(Path::new(path), super::ec_space_left()) && nomusic::beside(Path::new(path), &two, &cancel) => Ok((two.to_string_lossy().to_string(), Goes::Whole)),
+                _ => self.shareable_with(path, &h264, &cancel).map(|p| (p, Goes::Itself)),
+            },
             Err(e) => {
                 if super::take_cancel(rel) {
                     // cancelled by hand: not again on its own (like a cancelled upload)
@@ -181,6 +185,7 @@ impl Recorder {
         let t0 = Instant::now();
         let dur = self.thumb(path).map(|t| t.duration).unwrap_or(0.0).max(1.0);
         stage("smaller", 0.0);
+        let second = super::nomusic::filter(&src);
         let how = std::cell::RefCell::new(String::new());
         let upping = std::cell::RefCell::new(live);
         // a copy about as big as the clip (one from the editor, or already small) is stopped early: copyguess.rs
@@ -213,6 +218,7 @@ impl Recorder {
             if vaapi { vf.push("format=nv12,hwupload"); }
             if !vf.is_empty() { c.args(["-vf", &vf.join(",")]); }
             c.args(venc);
+            if spot.is_none() { super::nomusic::add(&mut c, &second, 1); }
             Some(c)
             };
             let Some(mut c) = front(None) else { return false };
@@ -409,6 +415,7 @@ impl Recorder {
         st.own.renamed(&other_rel, rel);
         if st.share_only.remove(&other_rel) { st.share_only.insert(rel.to_string()); }
         if let Some(v) = st.smaller.remove(&other_rel) { st.smaller.insert(rel.to_string(), v); }
+        if let Some(v) = st.whole.remove(&other_rel) { st.whole.insert(rel.to_string(), v); }
         if st.h264.remove(&other_rel) { st.h264.insert(rel.to_string()); }
         self.save_cloud_state(&st);
         // its share link moved with it on the server
@@ -488,7 +495,7 @@ impl Recorder {
     pub fn cloud_copy_kind(&self, path: &str) -> &'static str {
         let Some(rel) = self.rel_of(path) else { return "" };
         let st = self.cloud_state();
-        if st.h264.contains(&rel) { "h264" } else if st.smaller.contains_key(&rel) { "smaller" } else { "" }
+        if st.h264.contains(&rel) { "h264" } else if nomusic::is_copy(&st, &rel) { "smaller" } else { "" }
     }
 
     /// "Free up space" asks first when the cloud's copy isn't the clip itself: (kind as in cloud_copy_kind(), the
@@ -499,7 +506,7 @@ impl Recorder {
         let local = fs::metadata(path).map_or(0, |m| m.len());
         let st = self.cloud_state();
         if let Some([c, l]) = st.smaller.get(&rel) {
-            if *l == local { return (if st.h264.contains(&rel) { "h264" } else { "smaller" }, *c, local); }
+            if *l == local { return (if st.h264.contains(&rel) { "h264" } else if nomusic::is_copy(&st, &rel) { "smaller" } else { "" }, *c, local); }
         }
         match st.files.iter().find(|f| f.rel == rel) {
             Some(f) if f.size > 0 && f.size != local && is_av1(path) => ("h264", f.size, local),
@@ -908,7 +915,7 @@ impl Recorder {
         let before = st.files.iter().any(|f| f.rel == rel);
         st.own.sent(rel, now_unix(), before);
         st.dups.remove(rel);
-        if kept_share_only { st.share_only.insert(rel.to_string()); } else { st.share_only.remove(rel); }
+        if kept_share_only { st.share_only.insert(rel.to_string()); } else { st.share_only.remove(rel); st.asked.remove(rel); }
         st.smaller.remove(rel);
         st.h264.remove(rel);
         st.files.retain(|f| f.rel != rel);
@@ -1081,10 +1088,10 @@ impl Recorder {
         let mut local: Vec<(String, String, PathBuf)> = Vec::new();
         let mut away: Vec<String> = Vec::new();
         for f in &st.files {
-            if f.path.is_empty() || st.smaller.contains_key(&f.rel) || st.h264.contains(&f.rel) || self.swap_pending(&f.rel) { continue; }
+            if f.path.is_empty() || nomusic::is_copy(&st, &f.rel) || self.swap_pending(&f.rel) { continue; }
             let p = root.join(&f.rel);
             match fs::metadata(&p) {
-                Ok(m) if m.len() == f.size => local.push((f.rel.clone(), format!("Echo/{}", f.path.trim_start_matches('/')), p)),
+                Ok(m) if self.same_clip(&st, &f.rel, f.size, m.len()) => local.push((f.rel.clone(), format!("Echo/{}", f.path.trim_start_matches('/')), p)),
                 Ok(_) => {}
                 Err(_) => away.push(format!("Echo/{}", f.path.trim_start_matches('/'))),
             }
@@ -1204,7 +1211,7 @@ mod cloud_copy_tests {
             let last = fs::read_to_string(log_path()).unwrap_or_default().lines().rev().find(|l| l.contains(&rel)).unwrap_or("").to_string();
             match r {
                 Ok((p, tmp)) => println!("| {rel} | {:.1} MB | {:.1} MB{} | {secs:.1} s | {last} |", fs::metadata(src).unwrap().len() as f64 / 1e6,
-                    fs::metadata(&p).map(|m| m.len()).unwrap_or(0) as f64 / 1e6, if tmp { "" } else { " (the clip itself)" }),
+                    fs::metadata(&p).map(|m| m.len()).unwrap_or(0) as f64 / 1e6, if tmp != Goes::Itself { "" } else { " (the clip itself)" }),
                 Err(e) => println!("| {rel} | - | ERROR {e} | {secs:.1} s | {last} |"),
             }
         }
@@ -1363,7 +1370,7 @@ mod cloud_copy_tests {
         plan.room = 2000;
         let mut live = None;
         let (p, temp) = rec.cloud_copy(&src.to_string_lossy(), "room.mp4", &|_, _| {}, Some(plan), &mut live).unwrap();
-        assert!(temp && live.is_none() && whole(Path::new(&p)), "a plain copy instead");
+        assert!(temp == Goes::Small && live.is_none() && whole(Path::new(&p)), "a plain copy instead");
         assert_eq!(get("/__state")["multis"], 0, "the broken one was thrown away");
         println!("PASS too little room for the index (normally {real} bytes)");
 

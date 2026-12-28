@@ -1,5 +1,5 @@
 //! Where somebody has been in Echo, for the mouse's back and forward buttons: like a browser's history, over Home, the
-//! Community pages, the library's lists, Screenshots and the pages of Settings. Plain data; focus.rs opens the place.
+//! Community pages, the library's lists, Screenshots, the Editor and the pages of Settings. Plain data; focus.rs opens the place.
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Place {
@@ -10,6 +10,7 @@ pub enum Place {
     /// a list in the library: "all", a folder, a tag
     Clips(String),
     Shots,
+    Editor,
     Settings(String),
 }
 
@@ -21,6 +22,7 @@ impl Place {
             "home" => Place::Page(arg.into()),
             "settings" => Place::Settings(arg.into()),
             "shots" => Place::Shots,
+            "editor" => Place::Editor,
             _ => Place::Clips(arg.into()),
         }
     }
@@ -32,6 +34,7 @@ impl Place {
             Place::Page(p) => ("home", p),
             Place::Clips(f) => ("library", f),
             Place::Shots => ("shots", "shots"),
+            Place::Editor => ("editor", ""),
             Place::Settings(s) => ("settings", s),
         }
     }
@@ -132,7 +135,7 @@ mod tests {
         assert_eq!(Place::of("library", "fav"), folder("fav"));
         assert_eq!(Place::of("shots", "shots"), Place::Shots);
         assert_eq!(Place::of("settings", "audio"), Place::Settings("audio".into()));
-        for p in [Place::Home, Place::Page("Clip(\"a\")".into()), folder("fav"), Place::Shots, Place::Settings("audio".into())] {
+        for p in [Place::Home, Place::Page("Clip(\"a\")".into()), folder("fav"), Place::Shots, Place::Editor, Place::Settings("audio".into())] {
             let (view, arg) = p.parts();
             assert_eq!(Place::of(view, arg), p);
         }

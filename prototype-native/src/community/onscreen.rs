@@ -18,8 +18,10 @@ pub enum Place {
     Page,
     /// the picture under the mouse in a list
     Card,
+    /// the window over a card on the Editor page (hover_vid.rs `peek`)
+    Peek,
 }
-pub const PLACES: [Place; 2] = [Place::Page, Place::Card];
+pub const PLACES: [Place; 3] = [Place::Page, Place::Card, Place::Peek];
 
 #[derive(Default)]
 struct Slot {
@@ -50,7 +52,7 @@ impl Slot {
 }
 
 thread_local! {
-    static SLOTS: RefCell<[Slot; 2]> = RefCell::default();
+    static SLOTS: RefCell<[Slot; 3]> = RefCell::default();
     /// this window draws without a texture of mine
     static OLD_WAY: Cell<bool> = const { Cell::new(false) };
     static SHOWN: RefCell<Option<Shown>> = const { RefCell::new(None) };

@@ -4,7 +4,7 @@
 //! keys that cycle (theme_accent / theme_bg / theme_hi). The stored colour keeps its saturation + brightness, only
 //! the hue turns (one turn every 6 s). Only drawn while Echo shows a custom theme; the file is never written per frame.
 use crate::settings::Store;
-use crate::{AppWindow, Cp, T};
+use crate::{foxmark, AppWindow, Cp, Fox, T};
 use slint::{Color, ComponentHandle};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -55,6 +55,28 @@ fn rgb_keys(st: &Store) -> Vec<String> {
     st.v.get("theme_rgb").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default()
 }
 
+/// draws the logo at the top left in the theme's colours (foxmark.rs), if they are other ones than now
+pub fn logo(a: &AppWindow, p: &crate::settings::Palette) {
+    thread_local!(static NOW: RefCell<Option<foxmark::Look>> = const { RefCell::new(None) });
+    let l = foxmark::look(p);
+    if NOW.with(|n| n.borrow().as_ref() == Some(&l)) {
+        return;
+    }
+    if let Ok(img) = slint::Image::load_from_svg_data(foxmark::drawn(&l).as_bytes()) {
+        a.global::<Fox>().set_mark(img);
+        NOW.with(|n| *n.borrow_mut() = Some(l));
+    }
+}
+
+/// while the colours move by themselves (RGB, a colour under the mouse): five times a second is enough here, each one is drawn anew
+fn logo_live(a: &AppWindow, p: &crate::settings::Palette) {
+    thread_local!(static LAST: Cell<Option<Instant>> = const { Cell::new(None) });
+    if LAST.get().is_none_or(|t| t.elapsed().as_millis() >= 200) {
+        LAST.set(Some(Instant::now()));
+        logo(a, p);
+    }
+}
+
 /// the theme with these colours (hex) put into T right now - like main.rs apply_theme, without saving anything
 fn apply_live(a: &AppWindow, st: &Store, over: &[(String, String)]) {
     let get = |k: &str| over.iter().find(|x| x.0 == k).map(|x| x.1.clone()).unwrap_or_else(|| st.s(k));
@@ -79,6 +101,7 @@ fn apply_live(a: &AppWindow, st: &Store, over: &[(String, String)]) {
     t.set_on_accent(p.on_accent);
     t.set_hi_text(p.hi_text);
     t.set_accent_text(p.accent_text);
+    logo_live(a, &p);
 }
 
 thread_local! {

@@ -243,6 +243,20 @@ pub mod sound {
         show(a);
     }
 
+    /// The open clip got another name: what was changed on its sounds stays with it. Save copy and Replace left it out after a rename,
+    /// while the player still played it (26 Dec 2026).
+    pub fn renamed(from: &Path, to: &Path) {
+        OPEN.with(|o| {
+            let mut o = o.borrow_mut();
+            let o = &mut *o;
+            for p in [&mut o.clip, &mut o.reading.0] {
+                if p == from {
+                    *p = to.to_path_buf();
+                }
+            }
+        });
+    }
+
     fn play() {
         OPEN.with(|o| {
             let mut o = o.borrow_mut();
@@ -322,6 +336,7 @@ pub mod sound {
         g.set_note("Loading…".into());
         let kept = c.thumbs.join(format!("{}.edsound.json", c.path.file_stem().unwrap_or_default().to_string_lossy()));
         let (w, clip) = (a.as_weak(), c.path.clone());
+        let held = crate::clip_work::reads(&crate::cloud::rel_of(&c));
         let mine = OPEN.with(|o| {
             let mut o = o.borrow_mut();
             o.reading = (clip.clone(), o.reading.1 + 1);
@@ -330,14 +345,16 @@ pub mod sound {
         std::thread::spawn(move || {
             let tracks = crate::edrender::probe(&ff, &clip).3;
             let s = crate::ed_sound::of(&ff, &clip, tracks, &kept);
-            let mix = Mix::of(tracks, &s.levels, &s.apps, crate::mixfind::made(&ff, &clip, tracks));
+            let mix = Mix::of(tracks, &s.levels, &s.apps, echo_core::recorder::mixfind::made(&ff, &clip, tracks));
+            drop(held);
             let _ = slint::invoke_from_event_loop(move || {
                 let Some(a) = w.upgrade() else { return };
                 // another clip meanwhile, or Cancel and the list opened anew
-                if !OPEN.with(|o| o.borrow().reading == (clip.clone(), mine)) {
+                if OPEN.with(|o| o.borrow().reading.1 != mine) {
                     return;
                 }
-                OPEN.with(|o| o.borrow_mut().reading.0 = PathBuf::new());
+                // (under its name of now: it may have been renamed since)
+                let clip = OPEN.with(|o| std::mem::take(&mut o.borrow_mut().reading.0));
                 let now = a.global::<Play>().get_trimming().then(|| OPEN.with(|o| o.borrow().player.clone())).flatten().and_then(|p| p.borrow().clip);
                 if now.and_then(|i| crate::LIB.with(|l| l.borrow().as_ref().map(|l| l.clip(i).path.clone()))).as_ref() != Some(&clip) {
                     return;
@@ -350,5 +367,22 @@ pub mod sound {
                 show(&a);
             });
         });
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn changed_sounds_stay_with_a_renamed_clip() {
+            let mut mix = Mix::of(1, &[], &[], Default::default());
+            mix.rows[0].vol = 0.5;
+            let (old, new) = (PathBuf::from("/c/old.mp4"), PathBuf::from("/c/new.mp4"));
+            OPEN.with(|o| *o.borrow_mut() = Open { clip: old.clone(), mix, ..Default::default() });
+            renamed(Path::new("/c/another.mp4"), &new);
+            assert!(wanted(&old).is_some() && wanted(&new).is_none(), "another clip's rename changes nothing");
+            renamed(&old, &new);
+            assert!(wanted(&new).is_some() && wanted(&old).is_none());
+        }
     }
 }

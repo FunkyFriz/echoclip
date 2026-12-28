@@ -212,13 +212,13 @@ pub fn captions_ready(model: &str) -> bool {
 
 // ---------- Echo Clip It: "Echo clip it" / "Echo clip that" (voicecmd/, 18 Dec 2026) ----------
 // 19 Dec 2026: every UI language gets its own phrase and speech language. English keeps tiny.en-q8_0 (~45 MB, fast);
-// the other 21 languages use the multilingual base-q8_0 (~82 MB) with -l <code>, still about 2 s per short phrase.
+// the other 22 languages use the multilingual base-q8_0 (~82 MB) with -l <code>, still about 2 s per short phrase.
 
-/// Echo Clip It's speech language: one of Echo's 21 non-English UI codes, or "en" (also for anything unknown -
+/// Echo Clip It's speech language: one of Echo's 22 non-English UI codes, or "en" (also for anything unknown -
 /// the English command keeps working in every language).
 pub fn voice_lang(lang: &str) -> &'static str {
     match lang {
-        "cs" => "cs", "da" => "da", "de" => "de", "es" => "es", "fo" => "fo", "fr" => "fr", "hu" => "hu",
+        "ar" => "ar", "cs" => "cs", "da" => "da", "de" => "de", "es" => "es", "fo" => "fo", "fr" => "fr", "hu" => "hu",
         "it" => "it", "ja" => "ja", "lt" => "lt", "lv" => "lv", "nl" => "nl", "no" => "no", "pl" => "pl",
         "pt" => "pt", "ro" => "ro", "ru" => "ru", "sv" => "sv", "tr" => "tr", "uk" => "uk", "vi" => "vi",
         _ => "en",
@@ -583,7 +583,7 @@ mod tests {
     #[test]
     fn voice_languages_and_models() {
         let langs = [
-            "cs", "da", "de", "es", "fo", "fr", "hu", "it", "ja", "lt", "lv", "nl", "no", "pl", "pt", "ro", "ru", "sv",
+            "ar", "cs", "da", "de", "es", "fo", "fr", "hu", "it", "ja", "lt", "lv", "nl", "no", "pl", "pt", "ro", "ru", "sv",
             "tr", "uk", "vi",
         ];
         for lang in langs {

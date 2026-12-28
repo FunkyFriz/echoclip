@@ -327,3 +327,57 @@ fn cutting_a_freeze_frame_keeps_one_transition() {
     let tr: Vec<bool> = e.p.segs.iter().filter(|s| s.freeze()).map(|s| s.extra.contains_key("tr")).collect();
     assert_eq!(tr, [true, false], "a second dip to black came in the middle of the picture");
 }
+
+#[test]
+fn a_piece_moved_back_and_a_layer_show_their_own_moment() {
+    let dir = std::env::temp_dir().join(format!("echo-edback-{}", std::process::id()));
+    let Some(c) = clip(&dir) else {
+        eprintln!("no ffmpeg here - skipped");
+        return;
+    };
+    let mut e = Editor::new(c, "clip".into(), 20.0, 64, 64);
+    // 14-17 s, then 2-5 s, then 17-19 s; over the first one from 1 to 2 s the clip's 8-9 s, as big as the picture
+    let (mut b, mut d) = (e.p.segs[0].clone(), e.p.segs[0].clone());
+    (e.p.segs[0].start, e.p.segs[0].end, e.p.segs[0].at) = (14.0, 17.0, 0.0);
+    (b.start, b.end, b.at) = (2.0, 5.0, 3.0);
+    (d.start, d.end, d.at) = (17.0, 19.0, 6.0);
+    e.p.segs.extend([b, d]);
+    e.p.over.push(crate::editor::Ovl::from_json(&serde_json::json!({ "start": 8.0, "end": 9.0, "at": 1.0, "x": 0.5, "y": 0.5, "scale": 1.0 })));
+    let plan = e.export_plan(&ff(), "").expect("plan");
+    assert_eq!(plan.inputs.len(), 2, "the piece that goes back and the layer read for themselves");
+    let out = export(&e, &dir);
+    // Y = 4 t of the clip
+    for (at, t) in [(0.5, 14.5), (1.5, 8.5), (2.5, 16.5), (3.5, 2.5), (5.5, 4.5), (7.0, 18.0)] {
+        let y = y_at(&out, at);
+        assert!((y - 4.0 * t).abs() < 8.0, "at {at} s the clip's {t} s belongs: brightness {y}, not {}", 4.0 * t);
+    }
+    assert!((length(&out) - 8.0).abs() < 0.15, "{}", length(&out));
+    assert!(loud(&out, 0, 3.2, 2.5) > -40.0, "the moved piece has its sound");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The two halves of a 50 s clip swapped, 720p at 60 fps: the graph alone took 2.2 GB, the whole export now 0.5. By hand and alone, it looks at the biggest ffmpeg so far:
+/// cargo test swapped_halves -- --ignored
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore]
+fn swapped_halves_need_little_memory() {
+    let dir = std::env::temp_dir().join(format!("echo-edswap-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let c = dir.join("clip.mp4");
+    let ok = Command::new(ff()).args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=60:d=50", "-f", "lavfi", "-i", "sine=d=50:r=48000",
+        "-c:v", "libx264", "-preset", "ultrafast", "-threads", "2", "-g", "60", "-c:a", "aac"]).arg(&c).status().unwrap().success();
+    assert!(ok);
+    let mut e = Editor::new(c, "clip".into(), 50.0, 1280, 720);
+    let mut b = e.p.segs[0].clone();
+    (e.p.segs[0].start, e.p.segs[0].end, e.p.segs[0].at) = (25.0, 50.0, 0.0);
+    (b.start, b.end, b.at) = (0.0, 25.0, 25.0);
+    e.p.segs.push(b);
+    let out = export(&e, &dir);
+    assert!((length(&out) - 50.0).abs() < 0.2);
+    // SAFETY: getrusage only fills the struct it's handed.
+    let kb = unsafe { let mut r: libc::rusage = std::mem::zeroed(); libc::getrusage(libc::RUSAGE_CHILDREN, &mut r); r.ru_maxrss };
+    eprintln!("ffmpeg's peak: {} MB", kb / 1024);
+    assert!(kb < 900 * 1024, "{} MB", kb / 1024);
+    let _ = std::fs::remove_dir_all(&dir);
+}

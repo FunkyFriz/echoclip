@@ -34,12 +34,10 @@ impl Keep {
         self.each(|t| format!("anullsrc=r=48000:cl=stereo,atrim=duration={dur:.3},{AF}[{label}_t{t}]"));
     }
     /// a piece's sound: the clip's own track cut the same way (`chain` = the mix's filters after its input);
-    /// a piece from another file (input k > 0) is silent there
-    pub fn cut(&mut self, label: &str, k: usize, chain: &str, dur: f64) {
-        if k > 0 {
-            return self.sil(label, dur);
-        }
-        self.each(|t| format!("[0:a:{t}]{chain}[{label}_t{t}]"));
+    /// a piece from another file (`clip` None) is silent there. `clip` = the input that reads the clip for this piece
+    pub fn cut(&mut self, label: &str, clip: Option<usize>, chain: &str, dur: f64) {
+        let Some(k) = clip else { return self.sil(label, dur) };
+        self.each(|t| format!("[{k}:a:{t}]{chain}[{label}_t{t}]"));
     }
     pub fn xfade(&mut self, a: &str, b: &str, out: &str, td: f64) {
         self.each(|t| format!("[{a}_t{t}][{b}_t{t}]acrossfade=d={td:.3}:c1=tri:c2=tri[{out}_t{t}]"));
@@ -215,8 +213,8 @@ mod tests {
     #[test]
     fn each_kept_track_is_cut_like_the_mix_and_another_files_piece_is_silent_there() {
         let mut k = Keep::new(3);
-        k.cut("a0", 0, "atrim=start=1.000:end=2.000", 1.0);
-        k.cut("a1", 1, "atrim=start=0.000:end=2.000", 2.0);
+        k.cut("a0", Some(0), "atrim=start=1.000:end=2.000", 1.0);
+        k.cut("a1", None, "atrim=start=0.000:end=2.000", 2.0);
         k.xfade("a0", "a1", "xa1", 0.5);
         k.concat(&["xa1"]);
         k.finish(1.0);

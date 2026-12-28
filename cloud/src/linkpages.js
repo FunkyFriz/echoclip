@@ -27,15 +27,15 @@ const guarded = async (what, make, env) => {
 /// Without "My banner" there is no banner here either.
 export const personCard = (env, p, origin, c, L) => guarded("person", async () => {
   const strip = (await flagsFor(env, "site")).includes("off:card_banner") ? { path: "" } : await personStrip(env, p, origin, L);
-  const face = strip.named ? "" : p.avatar ? `${origin}/u/${p.handle}/avatar.jpg?v=${p.avatar}` : `${origin}/echo-card.png`;
+  const face = strip.named ? "" : p.avatar ? `${origin}/u/${p.handle}/avatar.jpg?v=${p.avatar}` : `${origin}/echo-card.png?v=2`;
   return pageTag({ ...c, pics: strip.path ? [origin + strip.path] : [], face, color: pageColours(p, false).main });
 }, env);
 
 /// A card with Echo's own picture, for a page that is about nobody in particular
-export const echoCard = (env, origin, c) => guarded("echo", async () => pageTag({ ...c, pics: [`${origin}/og-card.jpg?v=3`] }), env);
+export const echoCard = (env, origin, c) => guarded("echo", async () => pageTag({ ...c, pics: [`${origin}/og-card.jpg?v=4`] }), env);
 
 /// Community or a game's page: the pictures of its first clips
 export const clipsCard = (env, origin, { title, line, rows, path }) => guarded("clips", async () => {
   const pics = rows.filter((r) => r.thumb).slice(0, 3).map((r) => `${origin}/s/${r.id}.jpg`);
-  return pageTag({ pics: pics.length ? pics : [`${origin}/og-card.jpg?v=3`], title, line, buttons: [["Watch the clips", origin + path], ["Get Echo", `${origin}/download?via=card`]] });
+  return pageTag({ pics: pics.length ? pics : [`${origin}/og-card.jpg?v=4`], title, line, buttons: [["Watch the clips", origin + path], ["Get Echo", `${origin}/download?via=card`]] });
 }, env);

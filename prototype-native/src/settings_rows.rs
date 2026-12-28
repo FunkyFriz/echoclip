@@ -28,7 +28,7 @@ impl Store {
         // the other way, and what it costs: nobody should be surprised by Echo's memory after picking it
         let (_, size, room) = self.buffer_size();
         if room && !memory {
-            all = format!("{} {}", crate::i18n::tr(&all), crate::i18n::tr(&format!("Memory instead of the drive is under Settings › Quality. Echo then uses about {size} more RAM.")));
+            all = crate::i18n::tr_all(&[all, " ".into(), format!("Memory instead of the drive is under Settings › Quality. Echo then uses about {size} more RAM.")]);
         }
         vec![
             opth("all", "Desktop + games", &all),
@@ -65,7 +65,7 @@ impl Store {
             opth("memory", "Memory", "Writes to your drive only when you save a clip."),
         ]);
         if room {
-            r.sub = format!("{} {}", crate::i18n::tr(&r.sub), crate::i18n::tr(&format!("With Memory, Echo uses about {size} more RAM while it records, at this quality and for your longest clip key ({len}).")));
+            r.sub = crate::i18n::tr_all(&[r.sub.clone(), " ".into(), format!("With Memory, Echo uses about {size} more RAM while it records, at this quality and for your longest clip key ({len}).")]);
         } else {
             r.value = "drive".into();
             r.dep = true;
