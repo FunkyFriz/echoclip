@@ -847,6 +847,7 @@ fn open_rest(a: &AppWindow, p: &Rc<RefCell<Player>>, idx: usize, pj: Option<serd
     g.set_busy(crate::ed_session::exporting()); // an export from an earlier session still runs: Export waits for it
     g.set_listening(false);
     g.set_export_menu(false);
+    g.set_crop_menu(false);
     g.set_out_fps(0);
     g.set_fps_opts(ModelRc::default());
     g.set_pick_open(false);
@@ -2256,6 +2257,10 @@ fn key(a: &AppWindow, p: &Rc<RefCell<Player>>, t: &str, ctrl: bool, shift: bool,
     } else if lower == "x" {
         "rng-cut"
     } else if is(Key::Escape) {
+        if a.global::<Ed>().get_crop_menu() {
+            a.global::<Ed>().set_crop_menu(false);
+            return true;
+        }
         if a.global::<Ed>().get_export_menu() {
             a.global::<Ed>().set_export_menu(false);
             return true;

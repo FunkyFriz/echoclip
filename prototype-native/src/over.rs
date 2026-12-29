@@ -87,7 +87,7 @@ pub fn menu_open(a: &AppWindow) -> bool {
     // plain rectangles: those still park the video.
     let popups = crate::menuwin::broken() && WindowInner::from_pub(a.window()).active_popups().iter().any(|p| !matches!(p.window_kind, WindowKind::ToolTip));
     let ed = a.global::<crate::Ed>();
-    popups || a.global::<crate::Cm>().get_open() || (ed.get_open() && (ed.get_sticker_menu() || ed.get_export_menu() || ed.get_menu_open()))
+    popups || a.global::<crate::Cm>().get_open() || (ed.get_open() && (ed.get_sticker_menu() || ed.get_export_menu() || ed.get_crop_menu() || ed.get_menu_open()))
 }
 
 #[cfg(windows)]

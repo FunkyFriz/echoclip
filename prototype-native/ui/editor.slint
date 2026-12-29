@@ -863,6 +863,7 @@ export component EditorView inherits Rectangle {
     TouchArea {
         clicked => {
             Ed.export-menu = false;
+            Ed.crop-menu = false;
             fs.focus();
         }
     }
@@ -891,6 +892,7 @@ export component EditorView inherits Rectangle {
             pointer-event(e) => {
                 if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
                     Ed.export-menu = false;
+                    Ed.crop-menu = false;
                     if (!root.drag-on-move) { root.win-act("drag"); }
                 }
             }
@@ -998,6 +1000,7 @@ export component EditorView inherits Rectangle {
                 if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
                     fs.focus();
                     Ed.export-menu = false;
+                    Ed.crop-menu = false;
                     // Ctrl / Shift: a text joins the selection; Alt: place a text without the snap to the middle
                     Ed.stage(e.modifiers.control || e.modifiers.shift ? "cdown" : e.modifiers.alt ? "adown" : "down", self.mouse-x, self.mouse-y);
                 } else if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left) {
@@ -1921,10 +1924,12 @@ export component EditorView inherits Rectangle {
                 if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) {
                     fs.focus();
                     Ed.export-menu = false;
+                    Ed.crop-menu = false;
                     Ed.tl("menu", self.mouse-x, self.mouse-y);
                 } else if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
                     fs.focus();
                     Ed.export-menu = false;
+                    Ed.crop-menu = false;
                     Ed.menu-open = false;
                     Ed.tl(e.modifiers.control ? "cdown" : e.modifiers.shift ? "sdown" : "down", self.mouse-x, self.mouse-y);
                 } else if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left) {
