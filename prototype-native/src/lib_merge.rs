@@ -34,7 +34,7 @@ pub fn merge_ui(a: &AppWindow, lib: Rc<LibModel>, g: String, to: String, sync: R
 }
 
 /// "Change icon…": the system's file window, then the picture is made small on a worker
-pub fn icon_ui(a: &AppWindow, folder: String, sync: Rc<dyn Fn(bool)>) {
+pub fn icon_ui(a: &AppWindow, lib: Rc<LibModel>, folder: String, sync: Rc<dyn Fn(bool)>) {
     let w = a.as_weak();
     crate::lib_pick::pick_file_ui("Pick a picture", "Pictures", crate::foldicon::KINDS, move |p| {
         crate::lib_net::bg(
@@ -42,7 +42,10 @@ pub fn icon_ui(a: &AppWindow, folder: String, sync: Rc<dyn Fn(bool)>) {
             move |r| {
                 let Some(a) = w.upgrade() else { return };
                 match r {
-                    Ok(()) => sync(true),
+                    Ok(()) => {
+                        lib.changed_all(); // the cards show it too
+                        sync(true)
+                    }
                     Err(e) => crate::toast(&a, e),
                 }
             },

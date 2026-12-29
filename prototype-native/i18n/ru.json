@@ -4176,7 +4176,9 @@
   "Basic": "Простая",
   "Best so far": "Лучшее за всё время",
   "Best this month": "Лучшее за месяц",
+  "Best of the last 30 days": "Лучшее за последние 30 дней",
   "Best this week": "Лучшее за неделю",
+  "Best of the last 7 days": "Лучшее за последние 7 дней",
   "Clipping lately": "Активны в последнее время",
   "Did a friend invite you?": "Вас пригласил друг?",
   "Frames and glow": "Рамки и свечение",
@@ -4735,5 +4737,5 @@
   "Remove your icon": "Удалить свой значок",
   "That picture can't be read": "Не удаётся прочитать это изображение"
  },
- "version": 83
+ "version": 84
 }

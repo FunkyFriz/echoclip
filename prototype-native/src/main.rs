@@ -139,6 +139,7 @@ mod speed; // 2 Dec 2026: the SPEED menu's ticks and typed values
 mod pl_clock;
 mod pl_seek; // 10 Nov: paced, non-blocking seeks while dragging on the strip / the trim ends
 mod perf; // 9 Nov: memory / CPU averages for the admin panel (sent with the update check)
+mod gpuload; // how busy Echo keeps the graphics card, for the log
 mod gpumem; // 12 Nov 2026: Echo's graphics-card memory for those numbers (Windows)
 mod game_sync; // 12 Nov 2026: cloud-games - game folders + icons with clips in Echo Cloud show on every PC of the account
 mod clip_thumbs; // 12 Nov 2026: cloud-only clips show their real card picture (kept on the Echo Cloud account)
@@ -1388,8 +1389,8 @@ fn main() {
                     let d = root.join(folder.as_str());
                     open_folder(std::path::Path::new(&d));
                 }
-                "icon" => lib_merge::icon_ui(&a, folder.to_string(), sync.clone()),
-                "icon-x" => { foldicon::clear(&folder); sync(true); }
+                "icon" => lib_merge::icon_ui(&a, lib.clone(), folder.to_string(), sync.clone()),
+                "icon-x" => { foldicon::clear(&folder); lib.changed_all(); sync(true); }
                 "delete" => {
                     match lib.delete_folder(&folder) {
                         Ok(()) => {

@@ -4176,7 +4176,9 @@
   "Basic": "Simple",
   "Best so far": "Les meilleurs jusqu’ici",
   "Best this month": "Les meilleurs du mois",
+  "Best of the last 30 days": "Les meilleurs des 30 derniers jours",
   "Best this week": "Les meilleurs de la semaine",
+  "Best of the last 7 days": "Les meilleurs des 7 derniers jours",
   "Clipping lately": "Actifs récemment",
   "Did a friend invite you?": "Un ami t'a invité ?",
   "Frames and glow": "Cadres et lueur",
@@ -4735,5 +4737,5 @@
   "Remove your icon": "Retirer ton icône",
   "That picture can't be read": "Impossible de lire cette image"
  },
- "version": 80
+ "version": 81
 }

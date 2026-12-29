@@ -77,18 +77,18 @@
   <p>Your clips, screenshots, settings and logs stay on your computer unless you send them somewhere. Echo is open source, so anyone can check this:
     <a href="https://github.com/Resister0/echoclip">github.com/Resister0/echoclip</a>.</p>
   <ul>
-    <li><b>Keys on clips</b> (off until you turn it on in Settings → Capture Hotkeys): while a game is in front, Echo notes when W, A, S, D,
+    <li><b>Keys on clips</b> (off until you turn it on in Settings → Hotkeys): while a game is in front, Echo notes when W, A, S, D,
       Space, Shift, Ctrl, Q, E, R, F, 1-5 and the mouse buttons go down and up, to show them on your clips. It notes no other key, and nothing
       while the game's chat is open. The notes are kept in memory for the length of your replay buffer, and next to each clip you save. They are never sent to us.
       A share link only shows keys if they are part of its picture.</li>
-    <li><b>Echo Clip It</b> (off until you turn it on in Settings → Capture Hotkeys): Echo listens to your microphone so that saying "Echo clip it"
+    <li><b>Echo Clip It</b> (off until you turn it on in Settings → Hotkeys): Echo listens to your microphone so that saying "Echo clip it"
       saves a clip. Your voice is turned into words on your computer. Neither the sound nor the words are sent anywhere or written to Echo's log.</li>
     <li><b>Captions</b> are made on your computer too.</li>
     <li><b>Auto-clips in Valorant</b> (Windows, off until you turn them on in Settings → Auto-clips): twice a second, while Valorant is in front, Echo looks at the top right
       corner of its own recording to find your kills in the kill list. This happens on your computer. The pictures it looks at are never saved or sent anywhere.</li>
     <li><b>Your Discord status</b>: while Discord is open, Echo tells the Discord app on your computer that you use Echo, the game you're playing, how many clips you saved,
       and the FiveM server you're on or the mode you play in Counter-Strike 2. Discord shows it to people who can see your status. None of it comes to us. You can turn off
-      all of it ("Show in Discord") or only the server and mode ("Show server and game mode") in Settings → App Settings.</li>
+      all of it ("Show in Discord") or only the server and mode ("Show server and game mode") in Settings → Sharing.</li>
     <li><b>Your own cloud</b> (Google Drive or other storage): clips go straight from your PC to that service, and your sign-in for it stays on your PC. In Google Drive, Echo only sees the files it made itself.</li>
   </ul>
 
@@ -106,14 +106,14 @@
     <li>your processor and graphics card model, amount of memory, number of cores and system version (on Linux also the desktop);</li>
     <li>your recording settings: resolution, frame rate, encoder and how sound is recorded, and whether clips play back on the graphics card;</li>
     <li>a short error message if the video encoder didn't start, and timings if a recording stuttered;</li>
-    <li>that Echo crashed, if it did;</li>
+    <li>that Echo crashed, if it did, and which version of it;</li>
     <li>whether Community is switched on, off or not chosen yet;</li>
     <li>whether Echo starts with your PC, and how many clips were saved and how many couldn't be, as two numbers;</li>
     <li>once, that a clip was saved on a later day than the day you set Echo up. That's how we see whether new people keep using it;</li>
     <li>a random install number that Echo made up. It says nothing about you or your PC. It is only used to count a PC once, and we store it only as part of a scrambled code.</li>
   </ul>
   <p><b>Serious errors.</b> If Echo can't record, can't save a clip or saves one that is broken, can't start its player or crashed, it sends one short message: what failed, the error text without
-    file, folder and clip names, Echo's version, your system version and your graphics card. The same error is sent at most once a day. When Echo crashed inside a part it didn't make itself, such as the graphics driver, the message has the names of the program files involved.</p>
+    file, folder and clip names, Echo's version, your system version and your graphics card. The same error is sent at most once a day. When Echo crashed inside a part it didn't make itself, such as the graphics driver, the message has the names of the program files involved and says whether Echo's video encoder was running or had just stopped.</p>
   <p>None of this holds your name, your PC's name, your files or your games. You can turn off the performance numbers and the error messages in <b>Settings → App Settings → "Send anonymous performance numbers"</b>. The update check then sends only the first list above.</p>
   <p><b>Removing Echo.</b> When you remove Echo on Windows, it asks why. You don't have to answer, and then nothing is sent. If you do, we get what you picked and wrote, roughly how long you had Echo (first day, first week, first month or longer), its version, your system version and your graphics card. Echo's log is only added if you tick that box. Answers are deleted after 90 days, a log after 14.</p>
   <p>With each check we note the country, as Cloudflare reports it. To count each PC once we keep a scrambled code for 15 days, made from the install number, or from your IP address if there is no install number.

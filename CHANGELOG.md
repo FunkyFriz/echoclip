@@ -3,15 +3,25 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
-## Next version
+## 2.0.69 - 29 Dec 2026
 ### New
 - Your own icon for a folder: right-click it in the Library and choose Change icon
 - Select several clips by dragging a box over them in the Library: start on an empty spot beside the clips
 ### Changed
+- Community: "Best this week" is called "Best of the last 7 days" now, because that is what it counts
 - Folders you made or brought in from another app find their game's icon more often: when Steam has the game installed, or Echo saw it under a slightly different name
+- Windows: Echo's log says how busy Echo keeps your graphics card, and with what. It is only in the log, and we see it when you press "Send log"
 ### Fixed
+- Community: a playing clip used the graphics card more than it had to on screens over 60 Hz
+- Windows: the next clip in Community no longer starts by itself while a game or another window covers Echo
 - Windows: a game whose icon couldn't be read the first time never got one
 - Windows: the graphics driver can't change the contrast or colours of a recording by itself any more
+- Linux: clips could be choppy when recording started while a Windows game was already running through Wine or Proton
+- Linux: the clip keys did nothing on some PCs while a YubiKey or another security key was plugged in
+- Windows: Echo could still crash and start again on NVIDIA cards, mostly when recording stopped or a setting changed
+- Windows: the player didn't start with some very old graphics drivers
+- With the replay buffer in memory, two pieces of a clip could change places after the PC stood still for a few seconds
+- Windows: a PC whose graphics card is too old to record says so, instead of asking for a driver update that can't help
 
 ## 2.0.68 - 28 Dec 2026
 ### New

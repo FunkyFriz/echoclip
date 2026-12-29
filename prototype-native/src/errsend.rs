@@ -98,12 +98,12 @@ fn sent_file() -> PathBuf {
 
 /// kind = record, save, player or crash (errreports.js KINDS)
 pub fn tell(kind: &'static str, text: &str) {
-    send(kind, clean(text));
+    send(kind, clean(text), None);
 }
 
 /// the same with several texts that belong together
 pub fn tell_parts(kind: &'static str, parts: &[String]) {
-    send(kind, clean_parts(parts));
+    send(kind, clean_parts(parts), None);
 }
 
 /// neither the person nor the server switched the reports off
@@ -121,11 +121,14 @@ fn tries(waits: [Duration; 2], may: impl Fn() -> bool, mut through: impl FnMut()
     }
 }
 
-fn send(kind: &'static str, err: Option<String>) {
-    let ver = crate::lib_set::app_version();
-    if ver == "0.1.0" || !may() {
+/// `whose` = the version it happened to, None = this one
+fn send(kind: &'static str, err: Option<String>, whose: Option<String>) {
+    const BY_HAND: &str = "0.1.0";
+    let mine = crate::lib_set::app_version();
+    if mine == BY_HAND || whose.as_deref() == Some(BY_HAND) || !may() {
         return;
     }
+    let ver = whose.unwrap_or(mine);
     let Some(err) = err else { return };
     // the watch loop comes through here after a start that failed: on a PC with no thread to spare a crash would end it, and with it
     // every later try to record
@@ -213,6 +216,33 @@ fn crash_file() -> PathBuf {
     echo_core::recorder::app_dir_pub().join("crash-words")
 }
 
+/// "2.0.68", "2.0.69-beta.1"
+pub fn is_version(t: &str) -> bool {
+    let (main, more) = t.split_once('-').unwrap_or((t, "beta.1"));
+    let number = |n: &str| (1..=4).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit());
+    main.split('.').count() == 3 && main.split('.').all(number) && more.split_once('.').is_some_and(|(k, n)| ["beta", "dev"].contains(&k) && number(n))
+}
+
+/// The version that crashed goes in a line before the words: an update may come in between. None = an Echo that didn't write itself down yet
+fn with_version(ver: Option<&str>, words: &str) -> String {
+    match ver {
+        Some(v) => format!("{v}\n{words}"),
+        None => format!("{words}, in the version before this one"), // English for everybody
+    }
+}
+
+/// (the version that crashed, the words). Words without a version are an older Echo's
+fn whose(t: &str) -> (Option<String>, &str) {
+    match t.split_once('\n') {
+        Some((v, words)) if is_version(v) => (Some(v.into()), words),
+        _ => (None, t),
+    }
+}
+
+fn leave(ver: Option<&str>, words: &str) {
+    let _ = std::fs::write(crash_file(), with_version(ver, words));
+}
+
 /// Slint's words before every reason a window's drawing couldn't be put away. With them the reason didn't fit into a report's 140
 /// characters, and the system's error number was the part cut off.
 const PUT_AWAY: &str = "Fatal error encountered when freeing graphics resources while destroying Slint component: "; // English for everybody
@@ -222,12 +252,12 @@ const PUT_AWAY: &str = "Fatal error encountered when freeing graphics resources 
 pub fn crashed(info: &std::panic::PanicHookInfo, window: bool) {
     let what = info.payload().downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| info.payload().downcast_ref::<String>().cloned()).unwrap_or_default();
     let at = info.location().map(|l| place(l.file(), l.line())).unwrap_or_default();
-    let _ = std::fs::write(crash_file(), crash_words(&at, window, &what));
+    leave(Some(&crate::lib_set::app_version()), &crash_words(&at, window, &what));
 }
 
-/// a crash in a library, found at the next start (crashback.rs)
-pub fn outside(words: &str) {
-    let _ = std::fs::write(crash_file(), format!("crash outside of Echo's own code: {words}")); // English for everybody
+/// a crash in a library, found at the next start (crashback.rs). `ver` = the version that ran then
+pub fn outside(words: &str, ver: Option<&str>) {
+    leave(ver, &format!("foreign crash: {words}")); // English for everybody
 }
 
 fn crash_words(at: &str, window: bool, what: &str) -> String {
@@ -241,14 +271,21 @@ fn crash_words(at: &str, window: bool, what: &str) -> String {
 pub fn window_failed(e: &str) {
     log_line(&format!("window: its loop ended ({e})"));
     if cfg!(windows) {
-        let _ = std::fs::write(crash_file(), format!("the window's loop ended: {e}")); // English for everybody
+        leave(Some(&crate::lib_set::app_version()), &format!("the window's loop ended: {e}")); // English for everybody
     }
+}
+
+/// not even the first step to a window works: starting Echo again can't help
+pub fn no_display(e: &str) -> bool {
+    e.contains("Error creating OpenGL display")
 }
 
 /// The graphics driver gave Echo no OpenGL, so there is no window to say anything in. Only the driver's own answer counts, no other end
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn no_opengl(e: &str) -> bool {
-    e.contains("Error creating OpenGL display")
+    // the codes: the driver doesn't have the version (ERROR_INVALID_VERSION_ARB) or the kind (ERROR_INVALID_PROFILE_ARB) the window needs. An
+    // Intel HD Graphics on Windows 11, 28 Dec 2026. Any other reason may be gone at the next start.
+    no_display(e) || (e.contains("Cannot create OpenGL context") && ["-1073274731", "-1073274730"].iter().any(|c| e.contains(c)))
 }
 
 /// Says so in a box of Windows' own when somebody opened Echo. A start with the PC stays quiet, the next click on Echo says it
@@ -274,7 +311,8 @@ fn place(file: &str, line: u32) -> String {
 /// at start, once the server's switches are known (a minute in)
 pub fn tell_last_crash() {
     if let Some(t) = take(&crash_file()) {
-        tell("crash", &t);
+        let (ver, words) = whose(&t);
+        send("crash", clean(words), ver);
     }
 }
 
@@ -302,6 +340,9 @@ mod tests {
     #[test]
     fn only_a_driver_without_opengl_gets_the_box() {
         assert!(no_opengl("Error creating OpenGL display (Ok(DisplayHandle(Windows(WindowsDisplayHandle)))) with glutin: not found"));
+        assert!(no_opengl("Cannot create OpenGL context: ] OS Error -1073274731 (FormatMessageW() returned error 317) (os error -1073274731)"));
+        assert!(!no_opengl("Cannot create OpenGL context: ] OS Error 170 (busy)"), "the next start may work");
+        assert!(!no_display("Cannot create OpenGL context: ] OS Error -1073274731"), "an Echo that ran for a while starts again: its driver may just have been replaced");
         for e in ["os error at winit: the window station is shutting down", "FemtoVG: Error making context current", "event loop recreated", ""] {
             assert!(!no_opengl(e), "{e}");
         }
@@ -408,6 +449,23 @@ mod tests {
             t = due(&t, "2026-12-20", k).unwrap();
         }
         assert_eq!(due(&t, "2026-12-20", "f"), None);
+    }
+
+    #[test]
+    fn a_crash_keeps_its_own_version_over_an_update() {
+        // the longest one of an NVIDIA encoder: its file's name has to get through
+        let long = "foreign crash: 0xc0000005 in ntdll.dll +0x1a12d, memory far off, right after an encoder ended, called from RTWorkQ.DLL, nvEncMFTH264x.dll";
+        assert_eq!(clean(long).as_deref(), Some(long));
+        let t = with_version(Some("2.0.69-beta.2"), "crash outside of Echo's own code: x");
+        assert_eq!(whose(&t), (Some("2.0.69-beta.2".into()), "crash outside of Echo's own code: x"));
+        assert_eq!(whose(&with_version(None, "crash x")), (None, "crash x, in the version before this one"));
+        assert_eq!(whose("the window's loop ended: a\nb"), (None, "the window's loop ended: a\nb"), "left by an older Echo");
+        for v in ["2.0.68", "0.1.0", "2.0.69-dev.1"] {
+            assert!(is_version(v), "{v}");
+        }
+        for v in ["", "1", "2.0", "2.0.x", "2.0.68-rc.1", "2.0.68&a=b", "2.0.68-beta.1 "] {
+            assert!(!is_version(v), "{v}");
+        }
     }
 
     #[test]

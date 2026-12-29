@@ -1,5 +1,5 @@
 {
- "version": 33,
+ "version": 34,
  "texts": {
   "not enough space on the clips drive": "nu este destul spațiu pe unitatea cu clipuri",
   "Favourites from Medal weren't marked, because Echo uploads your favourites by itself.": "Favoritele din Medal nu au fost marcate, pentru că Echo îți încarcă singur favoritele.",
@@ -3742,7 +3742,9 @@
   "Basic": "Simplu",
   "Best so far": "Cele mai bune de până acum",
   "Best this month": "Cele mai bune luna asta",
+  "Best of the last 30 days": "Cele mai bune din ultimele 30 de zile",
   "Best this week": "Cele mai bune săptămâna asta",
+  "Best of the last 7 days": "Cele mai bune din ultimele 7 zile",
   "Clipping lately": "Au făcut clipuri recent",
   "Did a friend invite you?": "Te-a invitat un prieten?",
   "Frames and glow": "Rame și strălucire",

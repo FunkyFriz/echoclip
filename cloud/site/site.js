@@ -260,7 +260,7 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
 
 // homepage app preview: hover shows a clip's buttons like in Echo 2.0.28 (Delete, Show in folder and Cloud slide out
 // left of Edit), the Cloud button opens the cloud menu (share link + how long it lasts, upload), Copy ▾ the Discord
-// sizes, the Settings tab opens the Settings pages; pressing anything else explains what it does in Echo and points to the
+// sizes, the gear the Settings pages, the Editor tab its page; pressing anything else explains what it does in Echo and points to the
 // download - nothing actually happens. Icons = the app's own (theme.slint Ic.*)
 (() => {
   const app = document.querySelector(".app"); if (!app) return;
@@ -363,7 +363,10 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
     const mb = on.reduce((n, c) => n + c._mb, 0).toFixed(1), size = count0.split(" · ")[1] || "";
     count.textContent = on.length === clips.length ? count0 : on.length === 1 ? size.replace(/[\d.,]+/, mb) : count0.replace(String(clips.length), on.length).replace(size, size.replace(/[\d.,]+/, mb));
     lib.scrollTop = 0; placeScroll();
+    // the Editor page has the same lists, without what's only in the cloud (preview-editor.js)
+    if (ed) ed.show(app.querySelector(".aname").textContent.trim(), count.textContent, app.querySelector(".atool .asearch").innerHTML, order.map((i) => [bands[i].firstChild.textContent, parts[i]]).filter((d) => d[1].length));
   };
+  let ed = null;      // preview-editor.js: the Editor page
   let light = null;   // preview-light.js: the open row's light
   const openList = (row) => {
     if (row.dataset.f === "shots") return toast("shots");
@@ -377,15 +380,23 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
   const tabs = app.querySelector(".atabs");
   const placeBar = (slide) => {
     const on = tabs && tabs.querySelector('.atab[data-v="' + app.dataset.view + '"]');
+    if (tabs) tabs.classList.toggle("none", !on);   // Settings has no word up there
     if (!on || !tabs.offsetWidth) return;   // the sidebar is hidden on narrow screens
     const word = document.createRange(); word.selectNodeContents(on);
     const w = word.getBoundingClientRect(), a = tabs.getBoundingClientRect(), z = a.width / tabs.offsetWidth || 1;   // zoomed page: see the menus below
     tabs.classList.toggle("slide", !!slide);
     tabs.style.setProperty("--bx", (w.left - a.left) / z + "px"); tabs.style.setProperty("--bw", w.width / z + "px");
   };
-  placeBar();
-  if (tabs && window.ResizeObserver) new ResizeObserver(() => placeBar()).observe(tabs);
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => placeBar());
+  // the second clip key goes when the top bar has no room for it: a long language, wider buttons (app.slint `bar-room`)
+  const strip = app.querySelector(".atop"), fitBar = () => {
+    if (!strip) return;
+    strip.classList.remove("tight");
+    const last = strip.querySelector(".awin"); strip.classList.toggle("tight", strip.scrollWidth > strip.clientWidth + 1 || (last && last.getBoundingClientRect().right > strip.getBoundingClientRect().right + 1));
+  };
+  const place = () => { placeBar(); fitBar(); };
+  place();
+  if (tabs && window.ResizeObserver) new ResizeObserver(place).observe(tabs);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(place);
   // the search words end in "…" where they are too long, like in the app
   app.querySelectorAll(".asearch").forEach((s) => [...s.childNodes].forEach((n) => {
     if (n.nodeType !== 3 || !n.textContent.trim()) return;
@@ -395,12 +406,24 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
   // the app's own words (its language pack)
   const page = app.querySelector(".amain .vset");
   let rowsOf = null, TX = null, want = "";
-  const tx = (s) => (TX && TX[s]) || s;
+  // a text of the app's: as it is, one with numbers in it ("After 7 days"), or ["Save the last {}.", "30s"]; [["One."], ["Two {}.", "x"]] =
+  // sentences one after the other. A pack may turn the parts around: {1}, {2}
+  const fill = (s, v) => { let i = 0; return s.replace(/\{(\d*)\}/g, (_, n) => v[n ? n - 1 : i++] ?? ""); };
+  const tx = (s) => {
+    if (Array.isArray(s)) return Array.isArray(s[0]) ? s.map(tx).join(" ") : fill(tx(s[0]), s.slice(1).map((x) => Array.isArray(x) ? tx(x) : x));
+    if (!TX || TX[s]) return TX ? TX[s] : s;
+    const v = [], w = s.replace(/\d[\d.,]*/g, (x) => { v.push(x); return "{}"; });
+    return v.length && TX[w] ? fill(TX[w], v) : s;
+  };
   const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
   const script = (src) => new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
   const words = () => TX || (document.documentElement.lang || "en").startsWith("en") ? 0 : fetch(`/app-lang/${document.documentElement.lang.slice(0, 2)}.json`).then((r) => r.json()).then((j) => { TX = j.texts; }).catch(() => {});
   let got = null;
-  const load = () => got || (got = Promise.all([script("/preview-settings.js"), script("/preview-rows.js"), words()]).then(() => { rowsOf = window.ECHO_ROWS({ page, tx, esc, svg, toast, menu: openMenu }); }, () => { got = null; }));
+  const load = () => got || (got = Promise.all([script("/preview-settings.js"), script("/preview-rows.js"), script("/preview-editor.js"), words()]).then(() => {
+    rowsOf = window.ECHO_ROWS({ page, tx, esc, svg, toast, menu: openMenu });
+    const ved = app.querySelector(".ved");   // a page kept from before has none
+    if (ved) { ed = window.ECHO_ED({ page: ved, clips, tx, esc, svg, toast }); showClips(); }
+  }, () => { got = null; }));
   // a menu under (or, without room there, above) what was clicked; at = its place in the preview's own pixels
   let pick = null;
   const placeMenu = (el, gap = 4) => {
@@ -422,13 +445,26 @@ const ECT = (s) => (window.ECHO_T && window.ECHO_T[s]) || s;
   }, { once: true });
   const openSet = (id) => {
     app.querySelectorAll(".arail .aset").forEach((x) => x.classList.toggle("on", x.dataset.s === id));
+    const row = app.querySelector(`.aset[data-s="${id}"]`), all = row.parentNode;   // its row in sight, the list scrolls
+    all.scrollTop = Math.max(0, Math.min(all.scrollTop, row.offsetTop - 40), row.offsetTop + row.offsetHeight + 40 - all.clientHeight);
     want = id;
     load().then(() => { if (want === id && rowsOf) rowsOf.open(id); });
+  };
+  // another page: the clip lists slide in anew between Library (from the left) and Editor (from the right), like in the app
+  const openView = (v) => {
+    const old = app.dataset.view, side = app.querySelector(".arail .vlib"); if (v === old) return;
+    closeMenu(); app.dataset.view = v; placeBar(old !== "settings" && v !== "settings");
+    side.classList.remove("from-l", "from-r"); void side.offsetWidth; side.classList.add(v === "editor" ? "from-r" : "from-l");
+    if (v === "editor") { load(); if (list === "cloud") openList(app.querySelector('.aflt[data-f="all"]')); }
   };
   app.addEventListener("click", (e) => {
     const t = e.target;
     const tab = t.closest(".atab[data-v]");
-    if (tab) { closeMenu(); app.dataset.view = tab.dataset.v; placeBar(true); if (tab.dataset.v === "settings" && !want) openSet("hotkeys"); return; }
+    if (tab) return openView(tab.dataset.v);
+    // the last row: the gear is Settings, "Sign in" the page about you in there
+    if (t.closest(".agear")) { openView("settings"); if (!want) openSet("hotkeys"); return; }
+    if (t.closest(".asign")) { openView("settings"); return openSet("profile"); }
+    const of = t.closest(".ved"); if (of) { closeMenu(); if (ed) ed.click(t); return; }
     const ch = t.closest(".mch, .mx[data-k='cloud']");
     if (ch) {
       const c = ch.closest(".mclip"); if (from === ch) return closeMenu();

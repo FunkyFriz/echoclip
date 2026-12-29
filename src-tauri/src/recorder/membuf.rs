@@ -8,12 +8,12 @@
 //! the pieces stay here as long as 1 GB of memory is free (24 Dec 2026; they were written into nothing before, and the clip had a hole).
 
 use super::{log_later, log_line, modified, SEG};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
 /// Server switch `off:ram_buffer` (rec_core.rs): the buffer goes to the drive whatever is set
@@ -34,6 +34,8 @@ const ROOM: u64 = GB / 2;
 const LAST: u64 = GB;
 /// how long an answer about the drive's room counts
 const LOOK: Duration = Duration::from_secs(60);
+/// a piece waits this long at most for the ones that connected before it (`Turns`)
+const TURN: Duration = Duration::from_millis(if cfg!(test) { 3000 } else { 500 }); // (a busy PC may hold up a test for longer)
 /// the pieces' memory comes in blocks of this size, used again by the next piece
 const BLOCK: usize = 256 * 1024;
 /// the size of an MPEG-TS packet
@@ -155,6 +157,24 @@ struct Piece {
     lost: AtomicBool,
 }
 
+/// The connections that haven't said yet what they are, in the order they came. Each is read on a thread of its own, and on a busy PC the
+/// thread of a later piece can be the first to run: the two pieces then had each other's name and place (28 Dec 2026)
+#[derive(Default)]
+struct Turns(Mutex<BTreeSet<u64>>, Condvar);
+
+impl Turns {
+    /// Waits until everything that came before `me` is a piece or no piece. A program that connects and says nothing costs this once
+    fn wait(&self, me: u64) {
+        let before = |s: &mut BTreeSet<u64>| s.first().is_some_and(|f| *f < me);
+        let (mut open, _) = self.1.wait_timeout_while(lock(&self.0), TURN, before).unwrap_or_else(|e| e.into_inner());
+        open.retain(|k| *k >= me);
+    }
+    fn done(&self, me: u64) {
+        lock(&self.0).remove(&me);
+        self.1.notify_all();
+    }
+}
+
 struct Buf {
     dir: PathBuf,
     port: u16,
@@ -163,6 +183,7 @@ struct Buf {
     pieces: Mutex<VecDeque<Arc<Piece>>>,
     spare: Arc<Spare>,
     n: AtomicUsize,
+    turns: Turns,
     on_drive: AtomicBool,
     /// memory is low, and the drive has no room for the pieces either
     stuck: AtomicBool,
@@ -229,20 +250,23 @@ impl Buf {
         p
     }
 
-    /// one connection = one piece, until ffmpeg closes it
-    fn take(&self, mut c: TcpStream) {
+    /// one connection = one piece, until ffmpeg closes it. `me` = the how manieth connection it is
+    fn take(&self, mut c: TcpStream, me: u64) {
         let mut chunk = vec![0u8; 64 * 1024];
         let mut first = 0;
         while first < 2 * TS {
-            match c.read(&mut chunk[first..]) {
-                Ok(n) if n > 0 => first += n,
-                _ => break,
+            match more(&mut c, &mut chunk[first..]) {
+                0 => break,
+                n => first += n,
             }
         }
         if !is_piece(&chunk[..first]) {
+            self.turns.done(me);
             return; // not ffmpeg: another program looking at open ports
         }
+        self.turns.wait(me);
         let p = self.begin();
+        self.turns.done(me);
         let mut file = match p.data {
             Kept::File => std::fs::File::create(&p.path).map_err(|e| self.refused(&p, &e)).ok(),
             Kept::Memory(_) => None,
@@ -260,12 +284,22 @@ impl Buf {
                 }
             }
             *lock(&p.wrote) = SystemTime::now();
-            n = match c.read(&mut chunk) {
-                Ok(0) => return,
-                Ok(n) => n,
-                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-                Err(_) => return, // ffmpeg was ended in the middle of a piece: what came stays, like a cut file
-            };
+            n = more(&mut c, &mut chunk);
+            if n == 0 {
+                return; // (also when ffmpeg was ended in the middle of a piece: what came stays, like a cut file)
+            }
+        }
+    }
+}
+
+/// The next bytes, 0 = that was all. An interrupted read is asked again: going around the loop instead put the bytes before it into the piece a
+/// second time (28 Dec 2026, found by reading)
+fn more(c: &mut impl Read, to: &mut [u8]) -> usize {
+    loop {
+        match c.read(to) {
+            Ok(n) => return n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => return 0,
         }
     }
 }
@@ -308,18 +342,21 @@ fn open_in(dir: &Path, wrap: usize, free: fn() -> Option<u64>, room: fn(&Path) -
     let port = l.local_addr()?.port();
     let buf = Arc::new(Buf {
         dir: dir.to_path_buf(), port, wrap: wrap.max(2), pieces: Mutex::default(), spare: Arc::default(), n: AtomicUsize::new(0),
-        on_drive: AtomicBool::new(false), stuck: AtomicBool::new(false), full: Mutex::new(None), stop: AtomicBool::new(false), free, room,
+        turns: Turns::default(), on_drive: AtomicBool::new(false), stuck: AtomicBool::new(false), full: Mutex::new(None), stop: AtomicBool::new(false), free, room,
     });
     lock(&BUFS).get_or_insert_with(HashMap::new).insert(dir.to_path_buf(), buf.clone());
     std::thread::spawn(move || {
-        for c in l.incoming() {
+        for (me, c) in (0u64..).zip(l.incoming()) {
             if buf.stop.load(Ordering::Relaxed) {
                 break;
             }
             let Ok(c) = c else { continue };
             // each on its own thread: a stranger that connects and says nothing must not hold up the next piece
             let b = buf.clone();
-            let _ = std::thread::Builder::new().stack_size(128 * 1024).spawn(move || b.take(c));
+            lock(&buf.turns.0).insert(me);
+            if std::thread::Builder::new().stack_size(128 * 1024).spawn(move || b.take(c, me)).is_err() {
+                buf.turns.done(me);
+            }
         }
         drop(l);
         std::thread::sleep(AFTER_STOP);
@@ -696,6 +733,57 @@ mod tests {
         drop(w);
         close(&d);
         let _ = (std::fs::remove_dir_all(&d), std::fs::remove_dir_all(&place));
+    }
+
+    #[test]
+    fn an_interrupted_read_is_not_the_end_and_brings_nothing_twice() {
+        struct Now(Vec<std::io::Result<&'static [u8]>>);
+        impl Read for Now {
+            fn read(&mut self, to: &mut [u8]) -> std::io::Result<usize> {
+                let b = if self.0.is_empty() { &[][..] } else { self.0.remove(0)? };
+                to[..b.len()].copy_from_slice(b);
+                Ok(b.len())
+            }
+        }
+        let stop = |k: std::io::ErrorKind| Err(std::io::Error::from(k));
+        let mut c = Now(vec![Ok(b"one"), stop(std::io::ErrorKind::Interrupted), Ok(b"two"), stop(std::io::ErrorKind::ConnectionReset), Ok(b"no")]);
+        let (mut all, mut b) = (vec![], [0u8; 8]);
+        loop {
+            match more(&mut c, &mut b) {
+                0 => break,
+                n => all.extend_from_slice(&b[..n]),
+            }
+        }
+        assert_eq!(all, b"onetwo");
+    }
+
+    #[test]
+    fn a_piece_that_is_read_late_keeps_its_place() {
+        let d = dir("late");
+        open_with(&d, 9, lots).unwrap();
+        let port = of(&d).unwrap().port;
+        let connect = || TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+        // the first one's thread gets its bytes after the second one's
+        let mut first = connect();
+        send(&d, &piece(2, 700));
+        std::thread::sleep(Duration::from_millis(100));
+        first.write_all(&piece(1, 600)).unwrap();
+        drop(first);
+        wait_for(|| list(&d).unwrap().len() == 2);
+        let sizes = |d: &Path| lock(&of(d).unwrap().pieces).iter().map(|p| match &p.data { Kept::Memory(b) => lock(b).len, Kept::File => 0 }).collect::<Vec<_>>();
+        wait_for(|| sizes(&d).iter().sum::<usize>() == 1300);
+        assert_eq!(sizes(&d), [600, 700]);
+        assert!(list(&d).unwrap()[0].1.ends_with("seg_0000.ts"));
+        // a program that connects and says nothing holds up the next piece for a moment, the ones after it not at all
+        let silent = connect();
+        send(&d, &piece(3, 800));
+        wait_for(|| list(&d).unwrap().len() == 3);
+        assert!(lock(&of(&d).unwrap().turns.0).is_empty(), "the silent one is still waited for");
+        send(&d, &piece(4, 900));
+        wait_for(|| list(&d).unwrap().len() == 4);
+        drop(silent);
+        close(&d);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

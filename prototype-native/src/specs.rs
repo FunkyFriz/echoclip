@@ -168,7 +168,7 @@ pub fn set_player_decode(hwdec: &str, codec: &str) -> String {
 /// strong or too pale in Echo only shows here (28 Dec 2026). "-" = mpv doesn't say (the screen's part on Linux, or before the first picture).
 pub fn player_colours(get: impl Fn(&str) -> Option<String>) -> String {
     let part = |of: &str| ["colorlevels", "colormatrix", "primaries", "gamma"].map(|k| get(&format!("{of}/{k}")).filter(|v| !v.is_empty()).unwrap_or_else(|| "-".into())).join(" ");
-    format!(", colours {} -> screen {}", part("video-params"), part("video-target-params"))
+    format!(", colours {} -> screen {}", part("video-params"), part("video-target-params")) // English for everybody
 }
 
 /// percent-encoding for a query value (RFC 3986 unreserved characters stay)

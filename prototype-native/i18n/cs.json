@@ -4074,7 +4074,9 @@
   "Basic": "Základní",
   "Best so far": "Zatím nejlepší",
   "Best this month": "Nejlepší tento měsíc",
+  "Best of the last 30 days": "Nejlepší za posledních 30 dní",
   "Best this week": "Nejlepší tento týden",
+  "Best of the last 7 days": "Nejlepší za posledních 7 dní",
   "Clipping lately": "Aktivní v poslední době",
   "Did a friend invite you?": "Pozval tě kamarád?",
   "Frames and glow": "Rámečky a záře",
@@ -4636,5 +4638,5 @@
   "Remove your icon": "Odebrat vlastní ikonu",
   "That picture can't be read": "Tento obrázek nejde načíst"
  },
- "version": 47
+ "version": 48
 }

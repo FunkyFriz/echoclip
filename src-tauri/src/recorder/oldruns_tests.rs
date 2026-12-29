@@ -70,11 +70,13 @@ fn record(dir: &Path, k: &Kind, secs: u32) -> bool {
     }
     c.args(["-c:a", if av1 { "pcm_s16le" } else { "s302m" }, "-strict", "-2", "-ac", "2", "-f", "segment", "-segment_time", "2", "-segment_wrap", "50", "-reset_timestamps", "1"]);
     c.args(["-segment_format", if av1 { "matroska" } else { "mpegts" }, "-segment_list_type", "csv", "-segment_list"]).arg(dir.join(PIECE_LIST));
-    c.arg(membuf::target(dir)).stderr(Stdio::null());
+    c.stderr(Stdio::null());
     // 27 Dec 2026: the AV1 encoder froze once before its first picture, and the test waited for it for ten minutes
     let mut done = None;
     for _ in 0..2 {
-        let Ok(mut f) = c.spawn() else { return false };
+        // (the place is the last word, and a new buffer has a new one)
+        let mut c = again(&c);
+        let Ok(mut f) = c.arg(membuf::target(dir)).spawn() else { return false };
         let since = Instant::now();
         while done.is_none() && since.elapsed() < Duration::from_secs(40) {
             done = f.try_wait().unwrap();
@@ -85,9 +87,11 @@ fn record(dir: &Path, k: &Kind, secs: u32) -> bool {
         }
         let _ = f.kill();
         let _ = f.wait();
-        // the piece it had begun: on the drive the next try writes over it, in memory it would stay as one more
-        std::thread::sleep(Duration::from_millis(300));
-        membuf::wipe(dir);
+        // a new buffer, like the recorder at every start. The old one, only emptied, counted on from the piece that had begun: each piece got
+        // the length of its neighbour, and sound and picture went apart by up to 75 ms
+        if membuf::in_memory(dir) {
+            membuf::open(dir, 60, 50_000_000);
+        }
     }
     if !done.expect("ffmpeg froze twice while it made the test's clip").success() {
         return false;
@@ -96,10 +100,18 @@ fn record(dir: &Path, k: &Kind, secs: u32) -> bool {
     true
 }
 
+/// the same command once more (a `Command` can't be copied)
+fn again(c: &Command) -> Command {
+    let mut n = Command::new(c.get_program());
+    n.args(c.get_args()).stderr(Stdio::null());
+    n
+}
+
 /// (pictures, what the decoder complained about, sound minus picture at each flash in seconds)
 fn look(clip: &Path) -> (usize, String, Vec<f64>) {
     let run = |args: &[&str]| Command::new("ffmpeg").args(["-nostdin", "-v", "error", "-i"]).arg(clip).args(args).arg("-").output().unwrap();
-    let all = run(&["-map", "0:v", "-vf", "scale=1:1,format=gray", "-fps_mode", "passthrough", "-f", "rawvideo"]);
+    // counted on the clip's own times: on a grid of 1/60 s ffmpeg complains about a clip whose second recording begins half a picture later
+    let all = run(&["-map", "0:v", "-vf", "scale=1:1,format=gray", "-fps_mode", "passthrough", "-enc_time_base", "-1", "-f", "rawvideo"]);
     // the picture a thousand times a second, the sound 8000 times
     let v = run(&["-map", "0:v", "-vf", "scale=1:1,format=gray,fps=1000", "-f", "rawvideo"]).stdout;
     let a: Vec<i32> = run(&["-map", "0:a:0", "-ac", "1", "-ar", "8000", "-af", "aresample=async=1:first_pts=0", "-f", "s16le"]).stdout

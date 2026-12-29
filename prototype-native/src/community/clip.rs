@@ -112,7 +112,8 @@ pub enum Press {
     /// the volume changed (it's the one of Echo's player)
     Volume,
     Full,
-    Next,
+    /// the next clip; true = the countdown ran out, nobody clicked
+    Next(bool),
     Like,
     Link,
     Web,
@@ -150,7 +151,7 @@ pub fn parse(what: &str, arg: &str) -> Option<Press> {
         "speed" => Press::Speed(arg.trim().trim_end_matches(['×', 'x']).replace(',', ".").parse().ok().filter(|v| (0.1..=4.0).contains(v))?),
         "volume" => Press::Volume,
         "full" => Press::Full,
-        "next" => Press::Next,
+        "next" => Press::Next(arg == "auto"),
         "like" => Press::Like,
         "link" => Press::Link,
         "web" => Press::Web,
@@ -472,6 +473,7 @@ mod tests {
     #[test]
     fn only_known_presses() {
         assert_eq!(parse("say", "  gg "), Some(Press::Say("gg".into())));
+        assert_eq!((parse("next", "auto"), parse("next", "")), (Some(Press::Next(true)), Some(Press::Next(false))));
         assert_eq!(parse("delete", "12"), Some(Press::Delete(12)));
         assert_eq!(parse("report", ""), Some(Press::Report(0)));
         for (w, a) in [("say", "  "), ("delete", "x"), ("delete", "-1"), ("block", "a/b"), ("report", "x"), ("nope", "")] {

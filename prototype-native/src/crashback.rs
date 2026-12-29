@@ -53,6 +53,21 @@ fn code_file() -> PathBuf {
     dir().join("crash-code")
 }
 
+/// The version that held the recorder's lock last. A crash is told by the next Echo, and that can be a newer one by then: 2.0.68 told a
+/// crash in its first hours that may have been 2.0.67's.
+fn ran_file() -> PathBuf {
+    dir().join("ran")
+}
+
+/// writes this version down and returns the one before it
+fn ran(f: &std::path::Path, now: &str) -> Option<String> {
+    let before = std::fs::read_to_string(f).ok().map(|t| t.trim().to_string()).filter(|t| crate::errsend::is_version(t));
+    if before.as_deref() != Some(now) {
+        let _ = std::fs::write(f, now);
+    }
+    before
+}
+
 fn unix() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
@@ -140,16 +155,18 @@ pub fn early() {
 /// rec_core::wire, once this Echo holds the recorder's lock, on the window's thread: what a crash in a library left behind goes to the
 /// crash mark and the error list, and from now on crashes are caught
 pub fn ready() {
+    let before = ran(&ran_file(), &crate::lib_set::app_version());
     if let Ok(text) = std::fs::read(code_file()) {
         let _ = std::fs::remove_file(code_file());
         if let Some(words) = os::words(&String::from_utf8_lossy(&text)) {
             log_line(&format!("APP CRASH (the run before): {words}"));
             let way: Vec<&str> = std::str::from_utf8(&text).unwrap_or("").lines().skip(1).take(16).collect();
-            if !way.is_empty() {
+            // on Linux the file goes on with the list of what lies where in memory
+            if cfg!(windows) && !way.is_empty() {
                 log_line(&format!("crash: the way there, the last call first: {}", way.join(" < ")));
             }
-            crate::crashmark::mark();
-            crate::errsend::outside(&words);
+            crate::crashmark::mark(before.as_deref());
+            crate::errsend::outside(&words, before.as_deref());
         }
     }
     let exe = crate::lib_set::echo_file();
@@ -211,7 +228,7 @@ pub fn panicked(info: &std::panic::PanicHookInfo, window: bool) {
 /// on Echo only closes, without a desktop maybe: what breaks now is no crash any more.
 pub fn ended(error: Option<String>) {
     // without OpenGL the next one can't open a window either
-    if cfg!(windows) && error.is_some_and(|e| !crate::errsend::no_opengl(&e)) {
+    if cfg!(windows) && error.is_some_and(|e| !crate::errsend::no_display(&e)) {
         go("the window's loop ended");
     }
     leaving();
@@ -266,6 +283,19 @@ mod tests {
         assert_eq!(wait(&[now - DAY, now - 4000, now - 700], now), 0);
         assert_eq!(wait(&[now + 3600], now), 600, "the clock was set back an hour");
         assert_eq!(wait(&[now + 9 * DAY], now), 0, "written with a wrong clock");
+    }
+
+    #[test]
+    fn a_crash_belongs_to_the_version_that_ran_before() {
+        let f = std::env::temp_dir().join(format!("echo_ran_{}", std::process::id()));
+        let _ = std::fs::remove_file(&f);
+        assert_eq!(ran(&f, "2.0.69"), None, "an older Echo wrote nothing down");
+        assert_eq!(ran(&f, "2.0.69").as_deref(), Some("2.0.69"));
+        assert_eq!(ran(&f, "2.0.70-beta.1").as_deref(), Some("2.0.69"), "updated in between");
+        assert_eq!(ran(&f, "2.0.70-beta.1").as_deref(), Some("2.0.70-beta.1"));
+        std::fs::write(&f, "no version").unwrap();
+        assert_eq!(ran(&f, "2.0.70"), None);
+        let _ = std::fs::remove_file(&f);
     }
 
     #[test]

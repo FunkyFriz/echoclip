@@ -135,7 +135,7 @@ const named = (env, id) => env.DB.prepare("SELECT handle FROM profiles WHERE use
 async function mayWrite(env, user) {
   const paused = await suspension(env, user.id);
   if (paused) return bad(suspendedText(paused), 403);
-  if (!(await named(env, user.id))) return bad("You need a profile first. Make one in Echo, under Settings → Profile.", 403, { need: "profile" });
+  if (!(await named(env, user.id))) return bad("You need a profile first. Make one in Echo, under Settings → Echo Profile.", 403, { need: "profile" });
   if (!user.age_at) return bad(`Are you ${AGE} or older?`, 403, { need: "age" });
   return null;
 }

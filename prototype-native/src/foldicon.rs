@@ -63,8 +63,12 @@ impl Own {
         for k in &old {
             let rest = under(k, from).unwrap_or_default();
             let new = [to, rest].iter().filter(|p| !p.is_empty()).copied().collect::<Vec<_>>().join("/");
-            let taken = self.key(&new).is_some_and(|n| !old.contains(&n));
-            if (merged && rest.is_empty()) || taken {
+            let there = self.key(&new).filter(|n| !old.contains(n));
+            if let Some(n) = there.as_ref().filter(|_| !merged) {
+                // no folder had the new name, so this is left from one whose last clip was deleted
+                self.drop_key(n);
+            }
+            if merged && (rest.is_empty() || there.is_some()) {
                 self.drop_key(k);
             } else if let Some(f) = self.list.remove(k) {
                 self.list.insert(new, f);
@@ -128,11 +132,16 @@ pub fn gone(folder: &str) {
 fn small(picture: &Path) -> Option<Vec<u8>> {
     use image::{imageops::FilterType, DynamicImage, GenericImageView, ImageDecoder, ImageReader};
     let mut from = ImageReader::open(picture).ok()?.with_guessed_format().ok()?.into_decoder().ok()?;
+    // the whole picture is in memory for a moment, next to a game: a photo of 108 megapixels is let in, a poster isn't
+    if from.total_bytes() > 400 << 20 {
+        return None;
+    }
     let turned = from.orientation().ok(); // photos from a phone
     let mut i = DynamicImage::from_decoder(from).ok()?;
     if let Some(t) = turned {
         i.apply_orientation(t);
     }
+    let i = if i.width().max(i.height()) > 2048 { i.thumbnail(2048, 2048) } else { i };
     let i = DynamicImage::ImageRgba8(i.to_rgba8());
     let clear = i.pixels().any(|(_, _, p)| p.0[3] < 250);
     let side = if clear { i.width().max(i.height()) } else { i.width().min(i.height()) };
@@ -218,8 +227,10 @@ mod tests {
         let mut o = t.open();
         assert_eq!((read(&o, "funny"), read(&o, "Funny/Best"), read(&o, "Memes")), (Some(b"b".to_vec()), Some(b"c".to_vec()), None));
         assert_eq!((read(&o, "Memes 2"), read(&o, "Lies of P")), (Some(b"d".to_vec()), Some(b"a".to_vec())), "another folder's name only starts the same");
+        // the picture of a folder that is gone doesn't win over the one that comes
+        assert!(o.moved("Lies of P", "Memes 2", false) && read(&o, "Memes 2").as_deref() == Some(b"a") && t.pictures() == 3);
         // only other capitals
-        assert!(o.moved("Funny", "FUNNY", false) && read(&o, "Funny").is_some() && t.pictures() == 4);
+        assert!(o.moved("Funny", "FUNNY", false) && read(&o, "Funny").is_some() && t.pictures() == 3);
     }
 
     #[test]
@@ -262,6 +273,9 @@ mod tests {
         logo.save(at("logo.webp")).unwrap();
         let i = back(&at("logo.webp"));
         assert_eq!((i.dimensions(), i.get_pixel(2, 64).0, i.get_pixel(64, 5).0[3]), ((128, 128), [0, 255, 0, 255], 0));
+        // a big one, and a long banner that would need a square of its long side
+        image::RgbaImage::from_pixel(9000, 60, image::Rgba([1, 2, 3, 120])).save(at("banner.png")).unwrap();
+        assert_eq!(back(&at("banner.png")).dimensions(), (128, 128));
         // an icon file; a small one stays as it is
         image::RgbaImage::from_pixel(32, 32, image::Rgba([9, 8, 7, 255])).save(at("i.ico")).unwrap();
         assert_eq!(back(&at("i.ico")).dimensions(), (32, 32));

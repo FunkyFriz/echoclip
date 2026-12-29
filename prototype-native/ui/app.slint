@@ -1547,7 +1547,8 @@ export component AppWindow inherits Window {
                         root.pick-all();
                         return accept;
                     }
-                    if (e.text == Key.Escape && root.picked-n > 0) {
+                    if (e.text == Key.Escape && (root.picked-n > 0 || DragBox.on)) {
+                        if (DragBox.on) { DragBox.on = false; DragBox.off = true; DragBox.end(); }
                         root.pick-clear();
                         return accept;
                     }
@@ -1942,11 +1943,11 @@ export component AppWindow inherits Window {
                         // Rust bumps lib-top-seq AFTER the new rows are in, and once more when they're measured.
                         property <int> top-seq: root.lib-top-seq;
                         changed top-seq => { cards-lv.content-y = 0; }
-                        DragField { inset: 28px; card-w: grid.card-w; card-h: root.list-view ? 101px : grid.card-h; gap: grid.gap; rows: root.rows.length; list-y <=> cards-lv.content-y; }
+                        DragField { inset: 28px; card-w: grid.card-w; card-h: root.list-view ? 101px : grid.card-h; gap: grid.gap; rows: root.rows.length; scroll(by) => { cards-lv.content-y = min(0px, cards-lv.content-y - by); } }
                         cards-lv := ListView {
                             vertical-scrollbar-policy: always-off; // the slim one below
                             for r[i] in root.rows: Rectangle {
-                                RowSpot { i: i; on: parent.absolute-position.y - cards-lv.absolute-position.y; high: parent.height; card: root.list-view ? 101px : grid.card-h; gap: grid.gap; }
+                                RowSpot { i: i; rows: root.rows.length; on: parent.absolute-position.y - cards-lv.absolute-position.y; high: parent.height; card: root.list-view ? 101px : grid.card-h; gap: grid.gap; }
                                 // .group: padding-top 18, h2 (~21 px) + 12 below; rows: gap only BETWEEN rows of a group
                                 height: r.header != "" ? 70px : (root.list-view ? 101px : grid.card-h) + (r.last ? 0 : grid.gap);
                                 // a day band: a soft fade from the left, the title and the count; 16 px above it, 18 below

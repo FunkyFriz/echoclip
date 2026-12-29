@@ -167,12 +167,12 @@ fn two(talk: &[Talk], who: &[Who], lately: bool) -> Option<Sec> {
 pub fn week(f: &Front) -> View {
     let mut best: Vec<Cell> = f.best.iter().enumerate().map(|(i, c)| Cell::Clip(c.clone(), if f.ranked { i as u32 + 1 } else { 0 })).collect();
     best.resize(3, Cell::Free);
-    // the three best always say from when they are: the week, or in a quiet one the month or all time (the server picks)
+    // the three best always say from when they are: the last 7 days, or in a quiet week the last 30 or all time (the server picks)
     let from = match f.best_of.as_str() {
         _ if !f.ranked => String::new(),
-        "month" => tr("Best this month"),
+        "month" => tr("Best of the last 30 days"),
         "all" => tr("Best so far"),
-        _ => tr("Best this week"),
+        _ => tr("Best of the last 7 days"),
     };
     let mut secs = vec![Sec { cells: best, title: from, ..Default::default() }];
     if !f.games.is_empty() {
@@ -389,9 +389,9 @@ mod tests {
         assert_eq!((v.secs[1].tiles.len(), v.secs[2].cells.len(), free_in(&v.secs[2])), (4, 6, 0));
         assert_eq!(v.secs[0].cells[2], Cell::Clip(c("2"), 3));
         assert_eq!(v.sub, "14 new clips this week from 9 people");
-        assert_eq!(v.secs[0].title, "Best this week");
+        assert_eq!(v.secs[0].title, "Best of the last 7 days");
         // a quiet week: the best of the month or of all time, with their places, and the heading says so
-        for (of, says) in [("month", "Best this month"), ("all", "Best so far")] {
+        for (of, says) in [("month", "Best of the last 30 days"), ("all", "Best so far")] {
             let v = week(&Front { best: cs(3), ranked: true, best_of: of.into(), who: vec![Who::default()], lately: true, ..Default::default() });
             assert_eq!((v.secs[0].title.as_str(), v.secs[1].sub.as_str(), &v.secs[0].cells[0]), (says, "Clipping lately", &Cell::Clip(c("0"), 1)));
         }

@@ -1076,9 +1076,7 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
             // "fl=1": the answer lists which games the server allows (auto-clips that wait for a game maker's OK)
             url.push_str(if url.contains('?') { "&fl=1" } else { "?fl=1" });
             // 7 Dec 2026: "cr=1" once after Echo crashed (crashmark.rs) - counted per version, no ID
-            if crate::crashmark::take(crate::perf::enabled()) {
-                url.push_str("&cr=1");
-            }
+            url.push_str(&crate::crashmark::take(crate::perf::enabled()));
             let lang = crate::i18n::current();
             if lang != "en" {
                 url.push_str(if url.contains('?') { "&" } else { "?" });

@@ -1048,9 +1048,9 @@ pub mod clip {
             }
             Press::Volume => go(Do::Volume(volume(a))),
             Press::Full => screen(a, !g.get_full()),
-            Press::Next => {
-                // Echo went to the tray while it counted down: the next clip played there for a moment, with its sound
-                if !a.window().is_visible() {
+            Press::Next(auto) => {
+                // Echo went to the tray while it counted down, or a game lies over it: nobody sees the next clip, and it would go on clip after clip. A click always counts
+                if !a.window().is_visible() || (auto && crate::showkey::covered(a)) {
                     a.global::<Cc>().set_held(true);
                 } else if let Some(n) = with(|s| clip::next(&s.watch.sides, &s.watch.played).map(|c| c.id.clone())) {
                     swap(a, n);

@@ -4176,7 +4176,9 @@
   "Basic": "Đơn giản",
   "Best so far": "Hay nhất từ trước đến nay",
   "Best this month": "Hay nhất tháng này",
+  "Best of the last 30 days": "Hay nhất 30 ngày qua",
   "Best this week": "Hay nhất tuần này",
+  "Best of the last 7 days": "Hay nhất 7 ngày qua",
   "Clipping lately": "Hoạt động gần đây",
   "Did a friend invite you?": "Có bạn bè mời bạn không?",
   "Frames and glow": "Khung và ánh sáng",
@@ -4735,5 +4737,5 @@
   "Remove your icon": "Xóa biểu tượng của bạn",
   "That picture can't be read": "Không đọc được hình ảnh này"
  },
- "version": 78
+ "version": 79
 }

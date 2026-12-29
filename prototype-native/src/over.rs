@@ -173,6 +173,7 @@ fn open_menu(a: &AppWindow) -> Option<menufade::Area> {
 
 /// Before a frame is drawn: a menu that was open in the last one and is gone now fades out (menufade.rs)
 pub fn frame_starts(a: &AppWindow) {
+    crate::gpuload::drew();
     let m = a.global::<Moves>();
     let now = page(a);
     if PAGE.with(|p| p.replace(now.clone()) != now) {
