@@ -209,7 +209,7 @@
 "74e1e92917": "Tải EchoClip",
 "750cd25ab4": "Bạn bè không cần ứng dụng hay tài khoản",
 "753a22b2eb": "Thông báo",
-"755701d21e": "Rê chuột lên một clip để thấy các nút như trong Echo: Sao chép chọn dung lượng vừa với Discord, nút đám mây tạo liên kết chia sẻ. Trang Trình sửa và Cài đặt cũng mở được. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=6\">Mở toàn bộ ảnh chụp màn hình</a>.",
+"4bce9155fd": "Rê chuột lên một clip để thấy các nút như trong Echo: Sao chép chọn dung lượng vừa với Discord, nút đám mây tạo liên kết chia sẻ. Trang Trình sửa và Cài đặt cũng mở được. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=7\">Mở toàn bộ ảnh chụp màn hình</a>.",
 "7565b3d04a": "<a class=\"btn btn--primary primary\" href=\"#options\">Xem các lựa chọn</a>\n<a class=\"btn btn--secondary\" href=\"#pick\">Nên chọn bản nào</a>",
 "756c0493b0": "<b>Windows:</b> Windows 10 (bản 1903 trở lên) hoặc Windows 11, 64-bit, và card đồ họa có bộ mã hóa video: gần như mọi GPU NVIDIA, AMD hoặc Intel trong tám năm qua. <b>Linux:</b> một bản phân phối 64-bit hiện nay; để tương thích đầy đủ thì mới hơn Ubuntu 22.04. Flatpak có sẵn mọi thứ cần thiết; AppImage dùng gpu-screen-recorder và ffmpeg của hệ thống. Replay buffer cần một ít dung lượng ổ đĩa: khoảng 2 GB cho 10 phút ở chất lượng tiêu chuẩn.",
 "75f298b1d5": "<a href=\"/guidelines\">Quy tắc</a>",

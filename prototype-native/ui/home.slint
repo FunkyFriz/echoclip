@@ -767,7 +767,7 @@ export component HomePage inherits Rectangle {
                                             horizontal-stretch: 1;
                                             border-top-left-radius: T.r-m;
                                             border-bottom-left-radius: T.r-m;
-                                            background: cta.has-hover ? T.accent.brighter(0.12) : T.accent;
+                                            background: cta.has-hover ? T.act.brighter(0.12) : T.act;
                                             animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
                                             cta := TouchArea {
                                                 mouse-cursor: pointer;
@@ -805,7 +805,7 @@ export component HomePage inherits Rectangle {
                                             width: 38px;
                                             border-top-right-radius: T.r-m;
                                             border-bottom-right-radius: T.r-m;
-                                            background: ata.has-hover ? T.accent.brighter(0.12) : T.accent;
+                                            background: ata.has-hover ? T.act.brighter(0.12) : T.act;
                                             animate background { duration: T.fade; enabled: T.motion && !T.rgb-live; }
                                             Rectangle {
                                                 x: 0;

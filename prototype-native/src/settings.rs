@@ -1268,6 +1268,8 @@ pub struct Palette {
     /// 29 Nov 2026: the accent used AS text / icon on the panels (open menu item, outline button on hover): accent2,
     /// moved toward the text colour until it has 3:1 there - a dark custom accent (#301060) was near invisible
     pub accent_text: Color,
+    /// the main buttons' own colour, for the themes whose accent is Echo's violet; None = they take the accent and its gradient
+    pub act: Option<Color>,
     pub accent_hex: String,
     pub bg_hex: String,
 }
@@ -1488,6 +1490,7 @@ pub fn theme_vars(id: &str, accent: &str, bg: &str, hi_c: &str) -> Palette {
         on_accent: col(on_colour(&a)),
         hi_text: col(&readable(&hi, &panel, text)),
         accent_text: col(&readable(&a2, &panel, text)),
+        act: matches!(id, "" | "light" | "midnight").then(|| col(crate::lib_color::ACT)),
         accent_hex: a,
         bg_hex: b,
     }

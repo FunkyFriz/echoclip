@@ -209,7 +209,7 @@
 "74e1e92917": "Získat EchoClip",
 "750cd25ab4": "Kamarádi nepotřebují aplikaci ani účet",
 "753a22b2eb": "Oznámení",
-"755701d21e": "Najeďte myší na klip a uvidíte jeho tlačítka jako v Echu: Kopírovat zvolí velikost, která projde na Discordu, tlačítko s mrakem vytvoří odkaz ke sdílení. Otevřít jde i stránka Editor a Nastavení. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=6\">Otevřít celý snímek obrazovky</a>.",
+"4bce9155fd": "Najeďte myší na klip a uvidíte jeho tlačítka jako v Echu: Kopírovat zvolí velikost, která projde na Discordu, tlačítko s mrakem vytvoří odkaz ke sdílení. Otevřít jde i stránka Editor a Nastavení. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=7\">Otevřít celý snímek obrazovky</a>.",
 "7565b3d04a": "<a class=\"btn btn--primary primary\" href=\"#options\">Zobrazit možnosti</a>\n<a class=\"btn btn--secondary\" href=\"#pick\">Který vybrat</a>",
 "756c0493b0": "<b>Windows:</b> Windows 10 (verze 1903 nebo novější) nebo Windows 11, 64bitové, a grafická karta s video enkodérem - prakticky každá GPU NVIDIA, AMD nebo Intel z posledních osmi let. <b>Linux:</b> současná 64bitová distribuce; pro plnou kompatibilitu novější než Ubuntu 22.04. Flatpak si přinese vše, co potřebuje; AppImage používá gpu-screen-recorder a ffmpeg z tvého systému. Replay buffer potřebuje trochu místa na disku: asi 2 GB na 10 minut ve standardní kvalitě.",
 "75f298b1d5": "<a href=\"/guidelines\">Pravidla</a>",

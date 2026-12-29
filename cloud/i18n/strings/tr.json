@@ -209,7 +209,7 @@
 "74e1e92917": "EchoClip'i indir",
 "750cd25ab4": "Arkadaşlarının uygulamaya ve hesaba ihtiyacı yok",
 "753a22b2eb": "Bildirimler",
-"755701d21e": "Echo'daki gibi düğmelerini görmek için fareyi bir klibin üzerine getir: Kopyala, Discord'a uygun bir boyut seçer; bulut düğmesi paylaşım linki oluşturur. Editör sayfası ve Ayarlar da açılır. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=6\">Ekran görüntüsünün tamamını aç</a>.",
+"4bce9155fd": "Echo'daki gibi düğmelerini görmek için fareyi bir klibin üzerine getir: Kopyala, Discord'a uygun bir boyut seçer; bulut düğmesi paylaşım linki oluşturur. Editör sayfası ve Ayarlar da açılır. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=7\">Ekran görüntüsünün tamamını aç</a>.",
 "7565b3d04a": "<a class=\"btn btn--primary primary\" href=\"#options\">Seçeneklere bak</a>\n<a class=\"btn btn--secondary\" href=\"#pick\">Hangisini seçmelisin?</a>",
 "756c0493b0": "<b>Windows:</b> Windows 10 (sürüm 1903 veya daha yeni) ya da Windows 11, 64-bit ve video kodlayıcısı olan bir ekran kartı - son sekiz yılın neredeyse her NVIDIA, AMD veya Intel GPU'su. <b>Linux:</b> güncel bir 64-bit dağıtım; tam uyumluluk için Ubuntu 22.04'ten yeni bir tane. Flatpak ihtiyacı olan her şeyi getirir; AppImage sistemindeki gpu-screen-recorder ve ffmpeg'i kullanır. Replay buffer biraz disk alanı ister: standart kalitede 10 dakika için yaklaşık 2 GB.",
 "75f298b1d5": "<a href=\"/guidelines\">Kurallar</a>",

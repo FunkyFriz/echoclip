@@ -209,7 +209,7 @@
 "74e1e92917": "Installe EchoClip",
 "750cd25ab4": "Tes amis n'ont besoin ni d'appli ni de compte",
 "753a22b2eb": "Notifications",
-"755701d21e": "Passez la souris sur un clip pour voir ses boutons, comme dans Echo : Copier choisit une taille qui passe sur Discord, le bouton nuage crée un lien de partage. La page Éditeur et les Paramètres s'ouvrent aussi. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=6\">Ouvrir la capture d'écran complète</a>.",
+"4bce9155fd": "Passez la souris sur un clip pour voir ses boutons, comme dans Echo : Copier choisit une taille qui passe sur Discord, le bouton nuage crée un lien de partage. La page Éditeur et les Paramètres s'ouvrent aussi. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=7\">Ouvrir la capture d'écran complète</a>.",
 "7565b3d04a": "<a class=\"btn btn--primary primary\" href=\"#options\">Voir les options</a>\n<a class=\"btn btn--secondary\" href=\"#pick\">Laquelle choisir ?</a>",
 "756c0493b0": "<b>Windows :</b> Windows 10 (version 1903 ou plus récente) ou Windows 11, 64 bits, et une carte graphique avec encodeur vidéo - en pratique tous les GPU NVIDIA, AMD ou Intel des huit dernières années. <b>Linux :</b> une distribution 64 bits actuelle ; pour une compatibilité totale, plus récente qu'Ubuntu 22.04. Le Flatpak apporte tout ce qu'il lui faut ; l'AppImage utilise gpu-screen-recorder et ffmpeg de ton système. Le tampon de relecture demande un peu d'espace disque : environ 2 GB pour 10 minutes en qualité standard.",
 "75f298b1d5": "<a href=\"/guidelines\">Règles</a>",

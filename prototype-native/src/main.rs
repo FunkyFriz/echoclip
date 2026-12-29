@@ -625,6 +625,7 @@ fn apply_theme(a: &AppWindow, st: &settings::Store) {
     t.set_muted(p.muted);
     t.set_dim(p.dim);
     t.set_accent(p.accent);
+    lib_color::buttons(&t, &p);
     t.set_accent2(p.accent2);
     t.set_hi(p.hi);
     t.set_g0(p.grad[0]);

@@ -209,7 +209,7 @@
 "74e1e92917": "Pobierz EchoClip",
 "750cd25ab4": "Znajomi nie potrzebują aplikacji ani konta",
 "753a22b2eb": "Powiadomienia",
-"755701d21e": "Najedź myszą na klip, aby zobaczyć jego przyciski, jak w Echo: Kopiuj wybiera rozmiar pasujący do Discorda, a przycisk chmury tworzy link do udostępnienia. Otwiera się też strona Edytor i Ustawienia. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=6\">Otwórz pełny zrzut ekranu</a>.",
+"4bce9155fd": "Najedź myszą na klip, aby zobaczyć jego przyciski, jak w Echo: Kopiuj wybiera rozmiar pasujący do Discorda, a przycisk chmury tworzy link do udostępnienia. Otwiera się też strona Edytor i Ustawienia. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=7\">Otwórz pełny zrzut ekranu</a>.",
 "7565b3d04a": "<a class=\"btn btn--primary primary\" href=\"#options\">Zobacz opcje</a>\n<a class=\"btn btn--secondary\" href=\"#pick\">Co wybrać?</a>",
 "756c0493b0": "<b>Windows:</b> Windows 10 (wersja 1903 lub nowsza) albo Windows 11, 64-bitowy, i karta graficzna z koderem wideo - praktycznie każda karta NVIDIA, AMD lub Intel z ostatnich ośmiu lat. <b>Linux:</b> aktualna 64-bitowa dystrybucja; dla pełnej zgodności nowsza niż Ubuntu 22.04. Flatpak ma ze sobą wszystko, czego potrzebuje; AppImage korzysta z gpu-screen-recorder i ffmpeg z systemu. Bufor powtórek potrzebuje trochę miejsca na dysku: około 2 GB na 10 minut w standardowej jakości.",
 "75f298b1d5": "<a href=\"/guidelines\">Zasady</a>",

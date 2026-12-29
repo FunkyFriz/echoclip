@@ -239,6 +239,7 @@ pub(super) fn only_the_rest(dir: &Path) -> bool {
         let _ = fs::remove_file(dir.join(LENS));
         let _ = fs::remove_file(dir.join(SOUND));
         let _ = fs::remove_dir_all(dir.join("v"));
+        liverec::clear_growing(dir);
         let _ = fs::remove_file(dir.join(KEEP));
     }
     true

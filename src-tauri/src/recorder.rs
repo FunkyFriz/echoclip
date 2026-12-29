@@ -161,6 +161,7 @@ pub use mygames::{open_programs, program_key, Program};
 // the Record while it runs (video aside, sound encoded as it goes), saving it, and saving one cut off by a crash
 #[path = "recorder/recfeed.rs"]
 mod recfeed;
+#[path = "recorder/livemp4.rs"] mod livemp4; #[path = "recorder/liverec.rs"] pub mod liverec; // a Record's file is written while it runs
 #[path = "recorder/av1mend.rs"]
 mod av1mend;
 #[path = "recorder/recstart.rs"]
@@ -315,7 +316,7 @@ struct Session {
     lost0: Option<u64>,
     fps: u64,
     stop: Arc<AtomicBool>,
-    worker: Option<std::thread::JoinHandle<()>>,
+    worker: Option<std::thread::JoinHandle<liverec::Taker>>,
     /// bookmark key presses and auto-clip marks (unix seconds)
     marks: Vec<Bookmark>,
 }
@@ -1096,7 +1097,7 @@ impl Recorder {
         }
         // each Record has its own folder: one left over from a crash is saved by recover_records, never deleted here
         let started = unix_secs(SystemTime::now());
-        let mut dir = self.clips_dir().join(".session").join(started.to_string());
+        let mut dir = liverec::root(&self.clips_dir()).join(started.to_string());
         while dir.exists() {
             dir = dir.with_extension("x");
         }
@@ -1111,8 +1112,9 @@ impl Recorder {
             let mut has = recswitch::Taken::since(since);
             // 7 Dec 2026: the pieces' sound is encoded while the Record runs (recfeed.rs) - an hour-long Record took
             // 15 minutes to save, reading ~15 GB of raw sound and video and encoding the sound at the end
-            let mut feed = recfeed::Feed::new(d);
+            let mut feed = liverec::Taker::new(d);
             loop {
+                feed.work();
                 let done = st.load(Ordering::Relaxed);
                 if done {
                     std::thread::sleep(Duration::from_millis(SEG as u64 * 1000 + 500)); // let the current segment finish
@@ -1136,7 +1138,7 @@ impl Recorder {
                     std::thread::sleep(Duration::from_millis(700));
                     continue;
                 }
-                let (segs, _files) = match recswitch::pieces(&buf, segs, &rec) {
+                let (segs, _files) = match liverec::patiently(if done { 20 } else { 0 }, || recswitch::pieces(&buf, segs.clone(), &rec)) {
                     Err(_) if !done => continue, // tried again: they aren't in `has` yet
                     r => r.unwrap_or_default(),
                 };
@@ -1149,7 +1151,7 @@ impl Recorder {
                     let len = p.file_name().and_then(|f| save::listed_lengths(&buf).get(f.to_str()?).copied());
                     let end = t.duration_since(SystemTime::UNIX_EPOCH).map(|x| x.as_secs_f64()).unwrap_or(0.0);
                     // its end time goes into the folder (ends.txt): the bookmarks are placed by it
-                    feed.take(&p, end, len);
+                    if !feed.take(&p, end, len, done) && !done { break; }
                     has.add(t);
                 }
                 if done {
@@ -1157,7 +1159,7 @@ impl Recorder {
                 }
                 std::thread::sleep(Duration::from_millis(700));
             }
-            feed.close();
+            feed
         });
         let fps = if REC_MODE.load(Ordering::Relaxed) { self.settings().for_recording().fps } else { self.settings().fps } as u64;
         *g = Some(Session { dir, started: Instant::now(), lost0: self.lost_total(), fps, stop, worker: Some(worker), marks: Vec::new() });
@@ -1184,20 +1186,17 @@ impl Recorder {
         let one = recswitch::one_at_a_time();
         let mut s = self.session.lock().unwrap().take().ok_or("not recording")?;
         s.stop.store(true, Ordering::Relaxed);
-        if let Some(w) = s.worker.take() {
-            let _ = w.join();
-        }
+        let feed = s.worker.take().and_then(|w| w.join().ok());
         self.leave_rec_mode();
         drop(one);
         let game = detect_game();
+        if let Some(f) = feed { f.close(progress); }
         let out = self.record_path(game, chrono::Local::now())?;
-        let tmp = out.with_extension("saving.tmp");
-        let r = self.finish_record(&s.dir, &tmp, progress);
+        let r = self.finish_to(&s.dir, &out, progress);
         recfeed::set_live(&s.dir, false);
-        let times = match r.and_then(|times| rename_patient(&tmp, &out).map(|_| times)) {
+        let times = match r {
             Ok(times) => times,
             Err(e) => {
-                let _ = fs::remove_file(&tmp);
                 if e == "nothing was recorded" {
                     let _ = fs::remove_dir_all(&s.dir);
                     return Err(e);
@@ -1216,6 +1215,7 @@ impl Recorder {
             log_line(&format!("session: {} of {} bookmarks", marks.len(), s.marks.len()));
             self.write_marks(&out, &marks);
         }
+        self.save_parts(&s.dir);
         Ok(out)
     }
 

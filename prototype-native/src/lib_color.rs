@@ -77,6 +77,15 @@ fn logo_live(a: &AppWindow, p: &crate::settings::Palette) {
     }
 }
 
+/// the main buttons (Copy for Discord, Save, Done) in Violet, Light and Midnight: bluer than the logo, the same as on the website (29 Dec 2026)
+pub const ACT: &str = "#4c57f6";
+
+/// the main buttons' colour of a theme, for both places that set T
+pub fn buttons(t: &T, p: &crate::settings::Palette) {
+    t.set_act_own(p.act.is_some());
+    t.set_act(p.act.unwrap_or(p.accent));
+}
+
 /// the theme with these colours (hex) put into T right now - like main.rs apply_theme, without saving anything
 fn apply_live(a: &AppWindow, st: &Store, over: &[(String, String)]) {
     let get = |k: &str| over.iter().find(|x| x.0 == k).map(|x| x.1.clone()).unwrap_or_else(|| st.s(k));
@@ -92,6 +101,7 @@ fn apply_live(a: &AppWindow, st: &Store, over: &[(String, String)]) {
     t.set_muted(p.muted);
     t.set_dim(p.dim);
     t.set_accent(p.accent);
+    buttons(&t, &p);
     t.set_accent2(p.accent2);
     t.set_hi(p.hi);
     t.set_g0(p.grad[0]);
@@ -284,4 +294,21 @@ pub fn wire(app: &AppWindow, store: Rc<RefCell<Store>>, r: Rc<dyn Fn()>) {
         }
     });
     crate::idle::keep_front(t); // only while Echo is in front
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::settings::{on_colour, theme_vars, THEMES};
+
+    // the button colour belongs to Echo's violet: any other theme, and a colour somebody picked, keeps its own buttons
+    #[test]
+    fn only_the_violet_themes_have_their_own_buttons() {
+        let own: Vec<&str> = THEMES.iter().map(|t| t.0).filter(|id| *id != "system" && theme_vars(id, "", "", "").act.is_some()).collect();
+        assert_eq!(own, ["", "midnight", "light"]);
+        assert!(theme_vars("custom", "#7c5cff", "", "").act.is_none());
+        // the words on them are white like on the accent, so on_accent fits both
+        for id in own {
+            assert_eq!(on_colour(super::ACT), on_colour(&theme_vars(id, "", "", "").accent_hex), "{id}");
+        }
+    }
 }

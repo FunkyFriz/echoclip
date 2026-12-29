@@ -15,9 +15,9 @@
   --display-tracking: -0.035em;
   --display-tracking-xl: -0.04em;
 }
-/* Echo's own violet, the colour of the app and its icon. The theme picker (site.js) swaps the accent; --accent-rgb feeds
+/* Echo's own violet, the colour of the app and its icon; the main buttons are a bluer one (--p-action, 29 Dec 2026), in the app too. The theme picker (site.js) swaps the accent; --accent-rgb feeds
    the hero's particles. */
-:root { --p-accent: #7c5cff; --p-action: #6a4cf5; --p-inv-accent: #7c5cff; --p-inv-action: #6a4cf5; --ec-link: #a996ff; --accent-rgb: 124,92,255; }
+:root { --p-accent: #7c5cff; --p-action: #4c57f6; --p-inv-accent: #7c5cff; --p-inv-action: #4c57f6; --ec-link: #a996ff; --accent-rgb: 124,92,255; }
 :root[data-theme="ocean"]   { --p-accent: #2fa8e0; --p-action: #2fa8e0; --p-action-ink: #0a0a0a; --p-accent-ink: #0a0a0a; --ec-link: #7cc9f0; --accent-rgb: 47,168,224; }
 :root[data-theme="ember"]   { --p-accent: #f07a1a; --p-action: #f07a1a; --p-action-ink: #0a0a0a; --p-accent-ink: #0a0a0a; --ec-link: #ffa154; --accent-rgb: 240,122,26; }
 :root[data-theme="emerald"] { --p-accent: #2fbf86; --p-action: #2fbf86; --p-action-ink: #0a0a0a; --p-accent-ink: #0a0a0a; --ec-link: #6fd9ab; --accent-rgb: 47,191,134; }
@@ -115,7 +115,7 @@
 .agrow { flex: 1; }
 .abtn { display: flex; align-items: center; gap: 6px; border: 1px solid var(--a-line); background: var(--a-panel); border-radius: 10px; padding: 5px 10px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .abtn .rec { width: 7px; height: 7px; border-radius: 50%; background: #fb5c7c; }
-.abtn.pri { background: var(--p-accent); color: var(--p-accent-ink); border-color: transparent; }
+.abtn.pri { background: var(--p-action); color: var(--p-action-ink); border-color: transparent; }
 /* Record has its menu arrow at its right end, no line before it, like the app's Record button (7 Dec 2026) */
 .abtn--split { padding-right: 0; }
 .abtn--split .adrop { display: grid; place-items: center; align-self: stretch; margin: -5px 0 -5px 0; padding: 0 6px 0 2px; color: var(--a-muted); }

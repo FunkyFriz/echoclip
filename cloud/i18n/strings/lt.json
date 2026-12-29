@@ -209,7 +209,7 @@
 "74e1e92917": "Atsisiųsti EchoClip",
 "750cd25ab4": "Draugams nereikia nei programos, nei paskyros",
 "753a22b2eb": "Pranešimai",
-"755701d21e": "Užveskite pelę ant klipo ir pamatysite jo mygtukus, kaip „Echo“ programoje: Kopijuoti parenka „Discord“ tinkamą dydį, o debesies mygtukas sukuria bendrinimo nuorodą. Atsidaro ir puslapis Redaktorius bei Nustatymai. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=6\">Atidaryti visą ekrano kopiją</a>.",
+"4bce9155fd": "Užveskite pelę ant klipo ir pamatysite jo mygtukus, kaip „Echo“ programoje: Kopijuoti parenka „Discord“ tinkamą dydį, o debesies mygtukas sukuria bendrinimo nuorodą. Atsidaro ir puslapis Redaktorius bei Nustatymai. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=7\">Atidaryti visą ekrano kopiją</a>.",
 "7565b3d04a": "<a class=\"btn btn--primary primary\" href=\"#options\">Žiūrėti variantus</a>\n<a class=\"btn btn--secondary\" href=\"#pick\">Kurį pasirinkti</a>",
 "756c0493b0": "<b>Windows:</b> Windows 10 (1903 ar naujesnė versija) arba Windows 11, 64 bitų, ir vaizdo plokštė su vaizdo kodavimo įrenginiu: praktiškai kiekviena pastarųjų aštuonerių metų NVIDIA, AMD ar Intel. <b>Linux:</b> šiuolaikinis 64 bitų distributyvas; visam suderinamumui naujesnis nei Ubuntu 22.04. Flatpak turi viską, ko reikia; AppImage naudoja sistemos gpu-screen-recorder ir ffmpeg. Replay buffer reikia šiek tiek vietos diske: apie 2 GB 10 minučių standartine kokybe.",
 "75f298b1d5": "<a href=\"/guidelines\">Gairės</a>",

@@ -209,7 +209,7 @@
 "74e1e92917": "EchoClipを入手",
 "750cd25ab4": "友だちにアプリもアカウントも不要",
 "753a22b2eb": "通知",
-"755701d21e": "クリップにマウスを重ねると、Echoと同じボタンが表示されます。コピーはDiscordに収まるサイズを選び、雲のボタンは共有リンクを作成します。エディターのページと設定も開けます。 <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=6\">スクリーンショット全体を開く</a>.",
+"4bce9155fd": "クリップにマウスを重ねると、Echoと同じボタンが表示されます。コピーはDiscordに収まるサイズを選び、雲のボタンは共有リンクを作成します。エディターのページと設定も開けます。 <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=7\">スクリーンショット全体を開く</a>.",
 "7565b3d04a": "<a class=\"btn btn--primary primary\" href=\"#options\">選択肢を見る</a>\n<a class=\"btn btn--secondary\" href=\"#pick\">どれを選べばいい？</a>",
 "756c0493b0": "<b>Windows：</b>Windows 10（バージョン1903以降）またはWindows 11の64ビット版と、ビデオエンコーダー付きのグラフィックボード（ここ8年ほどのNVIDIA、AMD、IntelのGPUならほぼすべて）。<b>Linux：</b>現在の64ビット版ディストリビューション。完全に対応させるなら、Ubuntu 22.04より新しいもの。Flatpakは必要なものをすべて同梱しています。AppImageはシステムのgpu-screen-recorderとffmpegを使います。リプレイバッファには少しディスク容量が必要です（標準画質で10分あたり約2 GB）。",
 "75f298b1d5": "<a href=\"/guidelines\">ガイドライン</a>",

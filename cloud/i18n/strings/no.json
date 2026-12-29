@@ -209,7 +209,7 @@
 "74e1e92917": "Last ned EchoClip",
 "750cd25ab4": "Venner trenger verken app eller konto",
 "753a22b2eb": "Varsler",
-"755701d21e": "Hold musen over et klipp for å se knappene, som i Echo: Kopier velger en størrelse som passer til Discord, og skyknappen lager en delingslenke. Editor-siden og Innstillinger kan også åpnes. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=6\">Åpne hele skjermbildet</a>.",
+"4bce9155fd": "Hold musen over et klipp for å se knappene, som i Echo: Kopier velger en størrelse som passer til Discord, og skyknappen lager en delingslenke. Editor-siden og Innstillinger kan også åpnes. <a class=\"ec-link-ink\" href=\"/screenshots/library.webp?v=7\">Åpne hele skjermbildet</a>.",
 "7565b3d04a": "<a class=\"btn btn--primary primary\" href=\"#options\">Se alternativene</a>\n<a class=\"btn btn--secondary\" href=\"#pick\">Hvilken skal du velge</a>",
 "756c0493b0": "<b>Windows:</b> Windows 10 (versjon 1903 eller nyere) eller Windows 11, 64-biters, og et skjermkort med videokoder: i praksis alle NVIDIA-, AMD- og Intel-kort fra de siste åtte årene. <b>Linux:</b> en nyere 64-biters distribusjon; for full kompatibilitet nyere enn Ubuntu 22.04. Flatpak har med seg alt den trenger; AppImage bruker gpu-screen-recorder og ffmpeg fra systemet. Replay buffer trenger litt diskplass: rundt 2 GB for 10 minutter i standardkvalitet.",
 "75f298b1d5": "<a href=\"/guidelines\">Retningslinjer</a>",

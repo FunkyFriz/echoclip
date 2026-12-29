@@ -3,6 +3,14 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.70 - not released yet
+### Changed
+- The main buttons, like "Copy for Discord", are bluer in the themes Violet, Midnight and Light, the same as on the website
+- Long recordings are ready right after you stop them. Echo writes the finished file while it records now, where it used to copy the whole recording once more afterwards, which could take hours on a hard drive
+- Recordings: apps that play on another device than your main one are mixed in only for the time they did
+### Fixed
+- Recordings no longer have Echo's own clip sound in them
+
 ## 2.0.69 - 29 Dec 2026
 ### New
 - Your own icon for a folder: right-click it in the Library and choose Change icon
