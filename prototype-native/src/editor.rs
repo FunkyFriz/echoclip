@@ -290,8 +290,8 @@ pub enum Drag {
     TextSize { i: usize, cx: f64, cy: f64, d0: f64, s0: f64, pushed: bool },
     /// the caption box: "" = move all captions, l/r = width, t/b = lines, corners = text size
     CapBox { edge: String, x0: f64, y0: f64, starts: Vec<(usize, f64, f64)>, s0: f64, w0: f64, cx: f64, cy: f64, pushed: bool },
-    /// the 9:16 frame
-    Frame { v0: f64, x0: f64, pushed: bool },
+    /// the crop frame (`edge`: 0 = move, -1 = left edge, 1 = right edge)
+    Frame { v0: f64, x0: f64, pushed: bool, edge: i8, ar0: f64 },
     /// the webcam's box (ed_cam.rs): (0, 0) = moved, else the edges that follow the mouse
     Cam { edge: (i8, i8), orig: crate::ed_cam::Cam, x0: f64, y0: f64, pushed: bool },
     /// a box on the video: moved by the drag distance
@@ -326,11 +326,16 @@ pub struct Geo {
 
 impl Geo {
     /// the frame texts are placed in: the picture, or the 9:16 crop of it
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn frame(&self, vertical: Option<f64>) -> (f64, f64, f64) {
+        self.frame_ar(vertical, 9.0 / 16.0)
+    }
+    /// the frame texts are placed in, with an explicit crop width/height aspect ratio
+    pub fn frame_ar(&self, vertical: Option<f64>, ar: f64) -> (f64, f64, f64) {
         match (vertical, self.out) {
             (Some(_), Some(o)) => (o.0, o.2, o.3),
             (Some(v), None) => {
-                let fw = (self.ch * 9.0 / 16.0).min(self.cw);
+                let fw = (self.ch * ar.clamp(0.25, 6.0)).min(self.cw);
                 let fx = self.cx + (v * self.cw - fw / 2.0).clamp(0.0, (self.cw - fw).max(0.0));
                 (fx, fw, self.ch)
             }
@@ -339,6 +344,121 @@ impl Geo {
     }
     /// that frame's top
     pub fn fy(&self) -> f64 { self.out.map_or(self.cy, |o| o.1) }
+}
+
+/// Default crop width/height aspect ratio (vertical 9:16).
+pub const DEFAULT_CROP_AR: f64 = 9.0 / 16.0;
+
+/// Named crop presets shown in the editor's Crop menu: (id, width / height).
+pub const CROP_PRESETS: &[(&str, f64)] = &[
+    ("16:9", 16.0 / 9.0),
+    ("21:9", 21.0 / 9.0),
+    ("4:3", 4.0 / 3.0),
+    ("1:1", 1.0),
+    ("9:16", 9.0 / 16.0),
+];
+
+/// Format a crop aspect ratio as its preset label if close, otherwise e.g. "2.35:1".
+pub fn format_crop_ar(ar: f64) -> String {
+    for &(name, p) in CROP_PRESETS {
+        if (ar - p).abs() < 0.015 {
+            return name.to_string();
+        }
+    }
+    if ar >= 1.0 {
+        format!("{ar:.2}:1")
+    } else {
+        format!("1:{:.2}", 1.0 / ar.max(0.05))
+    }
+}
+
+/// Compute a crop box's new `(center_frac, aspect_ratio)` when dragging one side edge (`-1` left, `1` right).
+pub fn resize_crop_edge(cx: f64, cw: f64, ch: f64, v0: f64, ar0: f64, edge: i8, dx: f64) -> (f64, f64) {
+    let cw = cw.max(1.0);
+    let ch = ch.max(1.0);
+    let fw0 = (ch * ar0.clamp(0.25, 6.0)).min(cw);
+    let left0 = cx + (v0 * cw - fw0 / 2.0).clamp(0.0, (cw - fw0).max(0.0));
+    let right0 = left0 + fw0;
+    let min_w = (ch * 0.25).max(32.0).min(cw);
+    let (left, right) = if edge < 0 {
+        ((left0 + dx).clamp(cx, (right0 - min_w).max(cx)), right0)
+    } else {
+        (left0, (right0 + dx).clamp((left0 + min_w).min(cx + cw), cx + cw))
+    };
+    let w = (right - left).max(min_w).min(cw);
+    let ar = (w / ch).clamp(0.25, 6.0);
+    let center = (((left + right) / 2.0) - cx) / cw;
+    (center.clamp(0.0, 1.0), ar)
+}
+
+impl Editor {
+    /// Active crop aspect ratio (width / height). Absent `cropAr` keeps legacy 9:16 edits unchanged.
+    pub fn crop_ar(&self) -> f64 {
+        self.p.keep.get("cropAr")
+            .and_then(|v| v.as_f64())
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .map(|v| v.clamp(0.25, 6.0))
+            .unwrap_or(DEFAULT_CROP_AR)
+    }
+
+    /// Set the crop aspect ratio (omitted when 9:16 so existing project files stay identical).
+    pub fn set_crop_ar(&mut self, ar: f64) {
+        let ar = ar.clamp(0.25, 6.0);
+        if (ar - DEFAULT_CROP_AR).abs() < 0.005 {
+            self.p.keep.remove("cropAr");
+        } else {
+            self.p.keep.insert("cropAr".into(), json!((ar * 10000.0).round() / 10000.0));
+        }
+    }
+
+    /// Label for the active crop ("9:16", "16:9", "2.35:1", ...), or empty when crop is off.
+    pub fn crop_label(&self) -> String {
+        if self.p.vertical.is_some() { format_crop_ar(self.crop_ar()) } else { String::new() }
+    }
+
+    /// Current active frame rectangle `(fx, fw, fh)` in OSD pixels.
+    pub fn frame(&self) -> (f64, f64, f64) {
+        self.geo.frame_ar(self.place(), self.crop_ar())
+    }
+}
+
+#[cfg(test)]
+mod crop_tests {
+    use super::*;
+
+    #[test]
+    fn crop_ar_formats_presets_and_custom() {
+        assert_eq!(format_crop_ar(9.0 / 16.0), "9:16");
+        assert_eq!(format_crop_ar(16.0 / 9.0), "16:9");
+        assert_eq!(format_crop_ar(21.0 / 9.0), "21:9");
+        assert_eq!(format_crop_ar(4.0 / 3.0), "4:3");
+        assert_eq!(format_crop_ar(1.0), "1:1");
+        assert_eq!(format_crop_ar(2.0), "2.00:1");
+    }
+
+    #[test]
+    fn frame_ar_handles_ultrawide_16_9_and_9_16() {
+        let g = Geo { ow: 1920.0, oh: 540.0, cx: 0.0, cy: 0.0, cw: 1920.0, ch: 540.0, sf: 1.0, out: None };
+        let (x, w, h) = g.frame_ar(Some(0.5), 16.0 / 9.0);
+        assert!((w - 960.0).abs() < 0.01 && (x - 480.0).abs() < 0.01 && (h - 540.0).abs() < 0.01);
+        let (x2, w2, _) = g.frame_ar(Some(0.5), 9.0 / 16.0);
+        assert!((w2 - 303.75).abs() < 0.01 && (x2 - (1920.0 - 303.75) / 2.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn resize_crop_edge_keeps_opposite_edge_anchored() {
+        // 32:9 canvas (1920x540), starting centered at 16:9 (left=480, right=1440)
+        let (v, ar) = resize_crop_edge(0.0, 1920.0, 540.0, 0.5, 16.0 / 9.0, 1, 200.0);
+        let g = Geo { ow: 1920.0, oh: 540.0, cx: 0.0, cy: 0.0, cw: 1920.0, ch: 540.0, sf: 1.0, out: None };
+        let (lx, fw, _) = g.frame_ar(Some(v), ar);
+        assert!((lx - 480.0).abs() < 0.5, "left stayed at 480: {lx}");
+        assert!((lx + fw - 1640.0).abs() < 0.5, "right moved to 1640: {}", lx + fw);
+
+        let (v2, ar2) = resize_crop_edge(0.0, 1920.0, 540.0, 0.5, 16.0 / 9.0, -1, -200.0);
+        let (lx2, fw2, _) = g.frame_ar(Some(v2), ar2);
+        assert!((lx2 - 280.0).abs() < 0.5, "left moved to 280: {lx2}");
+        assert!((lx2 + fw2 - 1440.0).abs() < 0.5, "right stayed at 1440: {}", lx2 + fw2);
+    }
 }
 
 pub struct Editor {
@@ -1696,7 +1816,7 @@ impl Editor {
         }
         let mut p = timed.iter().find(|t| !t.own).unwrap_or(&timed[0]).clone();
         p.own = false;
-        let ar = if self.p.vertical.is_some() { 9.0 / 16.0 } else if self.h > 0 { self.w as f64 / self.h as f64 } else { 16.0 / 9.0 };
+        let ar = if self.p.vertical.is_some() { self.crop_ar() } else if self.h > 0 { self.w as f64 / self.h as f64 } else { 16.0 / 9.0 };
         let owned: Vec<(f64, f64, f64, f64)> = timed.iter().filter(|t| t.own).map(|t| (t.start, t.end, t.x, t.y)).collect();
         let max_em = (self.p.cap_w * ar / p.size).max(2.0);
         let mut words: Vec<Word> = timed.iter().flat_map(|t| t.words.iter().map(|w| Word { nl: false, ..w.clone() })).collect();

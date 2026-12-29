@@ -122,6 +122,8 @@ export global Ed {
     in-out property <bool> can-redo;
     in-out property <bool> snap: true;
     in-out property <bool> vertical;
+    in-out property <string> crop-label;    // active crop ratio label ("9:16", "16:9", "2.35:1", ...)
+    in-out property <bool> crop-menu;
     in-out property <bool> busy;            // exporting
     in-out property <bool> listening;       // captions running
     in-out property <bool> has-caps;
@@ -948,12 +950,15 @@ export component EditorView inherits Rectangle {
                 tip: Tr.t("Undo (Ctrl+Z)");
                 clicked => { Ed.act("undo"); }
             }
-            Btn {
-                text: "9:16";
-                icon: "M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z";
+            cropbtn := Btn {
+                text: Ed.vertical ? Ed.crop-label : Tr.t("Crop");
+                icon: "M6 2v14a2 2 0 0 0 2 2h14 M18 22V8a2 2 0 0 0-2-2H2";
                 active: Ed.vertical;
-                tip: Tr.t("Vertical 9:16 for TikTok / Shorts - drag the frame on the video");
-                clicked => { Ed.act("vertical"); }
+                tip: Tr.t("Crop aspect ratio (16:9, 21:9, 4:3, 1:1, 9:16) - drag the frame or its edges on the video");
+                clicked => {
+                    Ed.export-menu = false;
+                    Ed.crop-menu = !Ed.crop-menu;
+                }
             }
             expbtn := Btn {
                 text: Tr.t(Ed.busy ? (Ed.export-pct > 0.5 ? "Exporting " + round(Ed.export-pct) + "%" : "Exporting…") : "Export");
@@ -962,6 +967,7 @@ export component EditorView inherits Rectangle {
                 enabled: !Ed.busy; // Echo's disabled Export while it runs
                 clicked => {
                     if (!Ed.busy) {
+                        Ed.crop-menu = false;
                         Ed.export-menu = !Ed.export-menu;
                     }
                 }
@@ -1082,8 +1088,8 @@ export component EditorView inherits Rectangle {
                     }
                     MuteBtn { on: Ed.mute; clicked => { Ed.set("mute", Ed.mute ? "0" : "1"); } }
                 }
-                if Ed.vertical: Chip { text: Tr.t("Centre the 9:16 frame"); clicked => { Ed.act("align:across"); } }
-                if Ed.vertical: VertBox { set(k, v) => { Ed.set(k, v); } }
+                if Ed.vertical: Chip { text: Ed.crop-label == "9:16" ? Tr.t("Centre the 9:16 frame") : Tr.t("Centre the crop frame"); clicked => { Ed.act("align:across"); } }
+                if Ed.vertical && Ed.crop-label == "9:16": VertBox { set(k, v) => { Ed.set(k, v); } }
                 if EdKeys.has: KeysBox { set(k, v) => { Ed.set(k, v); } }
                 Rectangle { height: 6px; }
                 AddList { listening: Ed.listening; act(c) => { fs.focus(); Ed.act(c); } }
@@ -2001,6 +2007,19 @@ export component EditorView inherits Rectangle {
     // ---------- export menu ----------
     // any press outside closes it and goes on to what's under it (Echo) - the inspector, tools,
     // Undo, 9:16 too; on the Export button it only closes (the button toggles)
+    if Ed.crop-menu: TouchArea {
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                Ed.crop-menu = false;
+                if (!(self.mouse-x + self.absolute-position.x >= cropbtn.absolute-position.x
+                    && self.mouse-x + self.absolute-position.x < cropbtn.absolute-position.x + cropbtn.width
+                    && self.mouse-y + self.absolute-position.y >= cropbtn.absolute-position.y
+                    && self.mouse-y + self.absolute-position.y < cropbtn.absolute-position.y + cropbtn.height)) {
+                    Over.pass(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, Over.btn-no(e.button));
+                }
+            }
+        }
+    }
     if Ed.export-menu: TouchArea {
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down) {
@@ -2014,7 +2033,52 @@ export component EditorView inherits Rectangle {
             }
         }
     }
-    Closing { open: Ed.export-menu || Ed.sticker-menu || Ed.menu-open; }
+    Closing { open: Ed.export-menu || Ed.crop-menu || Ed.sticker-menu || Ed.menu-open; }
+    if Ed.crop-menu: MenuIn {
+        x: root.width - 12px - root.win-pad - self.width - 96px;
+        y: 54px + self.dy;
+        width: 210px;
+        height: cm.preferred-height;
+        background: T.panel;
+        border-radius: T.r-l;
+        border-width: 1phx;
+        border-color: T.line;
+        drop-shadow-blur: 30px;
+        drop-shadow-offset-y: 10px;
+        drop-shadow-color: #000000b0;
+        EdgeLight { radius: parent.border-radius; panel: T.panel; accent: T.accent; }
+        TouchArea { }
+        cm := VerticalLayout {
+            padding: 6px;
+            spacing: 2px;
+            for c in [
+                { k: "off", n: Tr.t("Off"), d: Tr.t("Full original picture") },
+                { k: "16:9", n: "16:9", d: Tr.t("Widescreen / YouTube") },
+                { k: "21:9", n: "21:9", d: Tr.t("Ultrawide") },
+                { k: "4:3", n: "4:3", d: Tr.t("Classic") },
+                { k: "1:1", n: "1:1", d: Tr.t("Square") },
+                { k: "9:16", n: "9:16", d: Tr.t("Vertical / Shorts") },
+            ]: Rectangle {
+                height: 40px;
+                border-radius: T.r-m;
+                background: ca.has-hover ? T.panel2 : (c.k == "off" && !Ed.vertical) || (Ed.vertical && Ed.crop-label == c.k) ? T.accent.with-alpha(0.18) : transparent;
+                ca := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        Ed.crop-menu = false;
+                        Ed.act("crop:" + c.k);
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 8px;
+                    Text { text: c.n; font-size: T.fs-s; font-weight: 600; color: T.text; vertical-alignment: center; width: 42px; }
+                    Text { text: c.d; font-size: T.fs-xs; color: T.muted; vertical-alignment: center; horizontal-stretch: 1; }
+                }
+            }
+        }
+    }
     if Ed.export-menu: MenuIn {
         x: root.width - 12px - root.win-pad - self.width;
         y: 54px + self.dy;

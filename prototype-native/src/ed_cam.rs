@@ -189,9 +189,9 @@ impl Editor {
 
     fn shape(&self) -> f64 { self.w.max(1) as f64 / self.h.max(1) as f64 }
 
-    /// 9:16 with the webcam on top is on (a clip that is upright itself has no room for it)
+    /// 9:16 with the webcam on top is on (only for upright vertical crops; a clip that is upright itself has no room for it)
     pub fn cam(&self) -> Option<Cam> {
-        self.cam_box().filter(|c| c.on && self.p.vertical.is_some())
+        self.cam_box().filter(|c| c.on && self.p.vertical.is_some() && self.crop_ar() < 0.75)
     }
 
     /// the edit's box, also while it's switched off
@@ -227,7 +227,7 @@ impl Editor {
         let g = self.geo;
         Some(match self.cam_parts(place) {
             Some(p) => (g.cx + p.game.0 * g.cw, p.game.1 * g.cw),
-            None => { let f = g.frame(Some(place)); (f.0, f.1) }
+            None => { let f = g.frame_ar(Some(place), self.crop_ar()); (f.0, f.1) }
         })
     }
 
@@ -301,6 +301,14 @@ impl Editor {
         if let Some(c) = cam { dark = dark.into_iter().flat_map(|d| without(d, c)).collect(); }
         let mut ev: Vec<String> = dark.into_iter().filter(|d| d.2 > 0.5 && d.3 > 0.5).map(|d| crate::edrender::rect(d.0, d.1, d.2, d.3, "&H000000&", 0x60)).collect();
         ev.push(crate::edrender::outline(fx, g.cy, fw, g.ch, accent, 2.0 * g.sf));
+        // left/right edge grab handles so users can resize the crop width freely
+        if cam.is_none() {
+            let hw = 4.0 * g.sf;
+            let hh = (44.0 * g.sf).min(g.ch * 0.4);
+            let hy = g.cy + (g.ch - hh) / 2.0;
+            ev.push(crate::edrender::rect(fx - hw / 2.0, hy, hw, hh, accent, 0));
+            ev.push(crate::edrender::rect(fx + fw - hw / 2.0, hy, hw, hh, accent, 0));
+        }
         if let Some((x, y, w, h)) = cam {
             ev.push(crate::edrender::outline(x, y, w, h, "&HFFFFFF&", 1.5 * g.sf));
             let hs = 8.0 * g.sf;

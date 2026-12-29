@@ -295,6 +295,7 @@ pub fn push(a: &AppWindow, e: &Editor) {
     g.set_can_redo(!e.fut.is_empty());
     g.set_snap(e.snap);
     g.set_vertical(e.p.vertical.is_some());
+    g.set_crop_label(e.crop_label().into());
     g.set_has_caps(e.p.texts.iter().any(|t| t.cap));
     g.set_normalize(e.normalize);
     g.set_cap_style(e.cap_style.clone().into());
@@ -1621,10 +1622,28 @@ fn act(a: &AppWindow, p: &Rc<RefCell<Player>>, cmd: &str, root: &Path, play: &Rc
             "vertical" => {
                 e.push_hist();
                 e.p.vertical = if e.p.vertical.is_some() { None } else { Some(0.5) };
+                if e.p.vertical.is_some() {
+                    e.set_crop_ar(crate::editor::DEFAULT_CROP_AR);
+                }
                 e.rechunk_caps();
                 if e.p.vertical.is_some() {
-                    msg = Some("Vertical 9:16 - drag the frame to choose what stays in view".into());
+                    msg = Some("Vertical 9:16 - drag the frame or its edges to adjust".into());
                 }
+                reseek = false;
+            }
+            c if c.starts_with("crop:") => {
+                let kind = &c[5..];
+                e.push_hist();
+                if kind == "off" {
+                    e.p.vertical = None;
+                } else if let Some(&(_, ar)) = crate::editor::CROP_PRESETS.iter().find(|&&(k, _)| k == kind) {
+                    if e.p.vertical.is_none() {
+                        e.p.vertical = Some(0.5);
+                    }
+                    e.set_crop_ar(ar);
+                    msg = Some(format!("Crop {kind} - drag the frame to move or its left/right edges for a custom width"));
+                }
+                e.rechunk_caps();
                 reseek = false;
             }
             "cap-txt" => {

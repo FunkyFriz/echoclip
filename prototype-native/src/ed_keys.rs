@@ -339,7 +339,7 @@ impl Editor {
     pub fn keys_now(&self) -> Vec<String> {
         let Some(l) = self.keys_layer().filter(|l| l.on) else { return vec![] };
         let Some(s) = self.p.segs.get(self.cur).filter(|s| !self.gap && s.src().is_none() && !s.vhide()) else { return vec![] };
-        let (x, w, h) = self.geo.frame(self.place());
+        let (x, w, h) = self.frame();
         still(&look(), &l, &held(&notes(&self.clip), s), self.t - s.at, w, h).iter().map(|d| shifted(d, x, self.geo.fy())).collect()
     }
 }

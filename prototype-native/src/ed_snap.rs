@@ -63,7 +63,7 @@ impl Editor {
     /// and the edges and middles of everything else on screen now.
     pub fn snap_targets(&self, skip: Option<Sel>, frame: bool) -> (Vec<f64>, Vec<f64>) {
         let g = self.geo;
-        let (fx, fw, fh) = g.frame(self.place());
+        let (fx, fw, fh) = self.frame();
         let mut xs = vec![g.cx, g.cx + g.cw / 2.0, g.cx + g.cw];
         let mut ys = vec![g.cy, g.cy + g.ch / 2.0, g.cy + g.ch];
         if frame && self.p.vertical.is_some() {
@@ -123,7 +123,7 @@ impl Editor {
         if i >= self.p.texts.len() {
             return;
         }
-        let (_, fw, fh) = self.geo.frame(self.p.vertical);
+        let (_, fw, fh) = self.geo.frame_ar(self.p.vertical, self.crop_ar());
         let (dx, dy) = self.snap_rect(self.text_box(i), Some(Sel::Txt(i)), true, (true, true));
         let t = &mut self.p.texts[i];
         t.x = (t.x + dx / fw.max(1.0)).clamp(0.0, 1.0);

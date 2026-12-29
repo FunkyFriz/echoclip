@@ -168,7 +168,7 @@ impl Editor {
     /// the same text as text_event, as a spec for ed_textbmp; also returns where its centre goes
     fn text_spec(&self, t: &Txt, now: f64, dim: bool, frame: Option<(f64, f64, f64, f64)>) -> (Spec, f64, f64) {
         let g = self.geo;
-        let (fx, fw, fh) = g.frame(self.place());
+        let (fx, fw, fh) = self.frame();
         let px = t.size * fh;
         let (mut op, sx, sy, dy) = anim_state(t, now);
         if dim {

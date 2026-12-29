@@ -94,7 +94,7 @@ impl Editor {
         let i = self.cap_ref()?;
         let p = &self.p.texts[i];
         let g = self.geo;
-        let (fx, fw, fh) = g.frame(self.place());
+        let (fx, fw, fh) = self.frame();
         let line_h = p.size * fh * 1.2;
         let (w, h) = (self.p.cap_w * fw, self.p.cap_lines as f64 * line_h + 8.0);
         let (x, y) = (fx + p.x * fw, g.fy() + p.y * fh);
@@ -104,7 +104,7 @@ impl Editor {
     /// a text's box on the video (OSD px)
     pub fn text_rect(&self, t: &Txt) -> (f64, f64, f64, f64) {
         let g = self.geo;
-        let (fx, fw, fh) = g.frame(self.place());
+        let (fx, fw, fh) = self.frame();
         let px = t.size * fh;
         let (w, h) = text_size(t, px);
         let (x, y) = (fx + t.x * fw, g.fy() + t.y * fh);
@@ -306,7 +306,7 @@ impl Editor {
 
     pub(crate) fn text_event(&self, t: &Txt, now: f64, dim: bool) -> String {
         let g = self.geo;
-        let (fx, fw, fh) = g.frame(self.place());
+        let (fx, fw, fh) = self.frame();
         let px = t.size * fh;
         let fs = px * ass_k();
         // Echo's preview: text-shadow 0 0 px/14 #000 = a soft dark glow, not a hard outline
@@ -482,7 +482,7 @@ impl Editor {
     // ---------- mouse on the video (x, y in OSD px, from the video's top-left) ----------
     pub fn stage_mouse(&mut self, kind: &str, x: f64, y: f64) -> bool {
         let g = self.geo;
-        let (fx, fw, fh) = g.frame(self.place());
+        let (fx, fw, fh) = self.frame();
         let tol = 9.0 * g.sf;
         // "cdown" = Ctrl / Shift held (a text joins / leaves the selection), "adown" = Alt (place without the
         // snap to the middle) - Echo's stage
@@ -613,8 +613,15 @@ impl Editor {
                     return true;
                 }
                 if let (Some(v), Some((fx, fw))) = (self.place(), self.crop_px()) {
-                    if x >= fx && x <= fx + fw {
-                        self.drag = Some(Drag::Frame { v0: v, x0: x, pushed: false });
+                    let edge = if self.cam().is_none() && (x - fx).abs() <= tol {
+                        -1
+                    } else if self.cam().is_none() && (x - (fx + fw)).abs() <= tol {
+                        1
+                    } else {
+                        0
+                    };
+                    if edge != 0 || (x >= fx && x <= fx + fw) {
+                        self.drag = Some(Drag::Frame { v0: v, x0: x, pushed: false, edge, ar0: self.crop_ar() });
                         return true;
                     }
                 }
@@ -751,16 +758,23 @@ impl Editor {
                         self.drag = Some(Drag::LayerMove { i, x0, y0, ox, oy, pushed: true });
                         true
                     }
-                    Drag::Frame { v0, x0, pushed } => {
+                    Drag::Frame { v0, x0, pushed, edge, ar0 } => {
                         // a still click (a pixel or two of shake) is no move: no undo step, Redo kept, no snap (bug
                         // hunt 2 E9) - as the text / box / layer moves already do
                         if !pushed && (x - x0).abs() < 3.0 {
                             return false;
                         }
                         first(self, pushed);
-                        self.set_place(v0 + (x - x0) / g.cw.max(1.0));
-                        self.snap_frame();
-                        self.drag = Some(Drag::Frame { v0, x0, pushed: true });
+                        if edge == 0 {
+                            self.set_place(v0 + (x - x0) / g.cw.max(1.0));
+                            self.snap_frame();
+                        } else {
+                            let (v, ar) = crate::editor::resize_crop_edge(g.cx, g.cw, g.ch, v0, ar0, edge, x - x0);
+                            self.set_crop_ar(ar);
+                            self.set_place(v);
+                            self.rechunk_caps();
+                        }
+                        self.drag = Some(Drag::Frame { v0, x0, pushed: true, edge, ar0 });
                         true
                     }
                     Drag::Cam { edge, orig, x0, y0, pushed } => {
@@ -1200,7 +1214,8 @@ impl Editor {
             have_h = out_h.unwrap_or(h) / 2 * 2;
             crate::ed_cam::stack(&mut g, &mut last, cam_from, &p, (w, h), have_h, &self.way(vertical.unwrap_or(0.5)));
         } else if let Some(cx) = vertical {
-            let cw = ((h as f64 * 9.0 / 16.0).round() as u32 / 2 * 2).min(w);
+            let ar = if preset == "tt" { 9.0 / 16.0 } else { self.crop_ar() };
+            let cw = ((h as f64 * ar).round() as u32 / 2 * 2).min(w);
             g.push(format!("[{last}]{}[vcrop]", self.way(cx).crop(w, h, cw)));
             last = "vcrop".into();
         }
@@ -1549,7 +1564,8 @@ impl Editor {
         let _ = std::fs::create_dir_all(&tmp);
         let ass_file = tmp.join("texts.ass");
         let vertical = preset == "tt" || self.p.vertical.is_some();
-        let tw = if vertical { ((h as f64 * 9.0 / 16.0).round() as u32 / 2 * 2).min(w) } else { w };
+        let ar = if preset == "tt" { 9.0 / 16.0 } else { self.crop_ar() };
+        let tw = if vertical { ((h as f64 * ar).round() as u32 / 2 * 2).min(w) } else { w };
         let has_text = self.keys_shown() || self.p.texts.iter().any(|t| !t.text.trim().is_empty() || !t.words.is_empty());
         let ass_text = self.export_ass(tw, h);
         // Discord: ONE export that fits the size (Echo's max_mb): bitrate from the budget, smaller picture when low
