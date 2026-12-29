@@ -4176,7 +4176,9 @@
   "Basic": "Đơn giản",
   "Best so far": "Hay nhất từ trước đến nay",
   "Best this month": "Hay nhất tháng này",
+  "Best of the last 30 days": "Hay nhất 30 ngày qua",
   "Best this week": "Hay nhất tuần này",
+  "Best of the last 7 days": "Hay nhất 7 ngày qua",
   "Clipping lately": "Hoạt động gần đây",
   "Did a friend invite you?": "Có bạn bè mời bạn không?",
   "Frames and glow": "Khung và ánh sáng",
@@ -4723,12 +4725,17 @@
   "Open settings": "Mở cài đặt",
   "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Đăng nhập Echo Cloud, hoặc kết nối cloud hay máy chủ của riêng bạn.",
   "These clips are already in the cloud": "Các clip này đã có trên cloud",
+  "The update didn't finish downloading. Check your internet and try again.": "Bản cập nhật chưa tải xong. Hãy kiểm tra internet rồi thử lại.",
+  "Only MP4 clips can go to the cloud": "Chỉ clip MP4 mới có thể tải lên cloud",
   "Upload": "Tải lên",
   "Upload the selected clips to your cloud": "Tải các clip đã chọn lên cloud của bạn",
   "Uploading 1 clip ({})": "Đang tải lên 1 clip ({})",
   "Uploading {} clips ({})": "Đang tải lên {} clip ({})",
   "Off (Free!)": "Tắt (Miễn phí!)",
-  "Arabic": "Tiếng Ả Rập"
+  "Arabic": "Tiếng Ả Rập",
+  "Change icon…": "Đổi biểu tượng…",
+  "Remove your icon": "Xóa biểu tượng của bạn",
+  "That picture can't be read": "Không đọc được hình ảnh này"
  },
- "version": 77
+ "version": 79
 }

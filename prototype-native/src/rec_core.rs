@@ -303,7 +303,7 @@ pub fn wire(app: &AppWindow) {
         std::panic::set_hook(Box::new(move |info| {
             recorder::log_flush(); // the capture's last lines come before it
             recorder::log_line(&format!("APP CRASH: {info}"));
-            crate::crashmark::mark();
+            crate::crashmark::mark(Some(&crate::lib_set::app_version()));
             crate::errsend::crashed(info, recorder::os_thread_id() == window);
             crate::crashback::panicked(info, recorder::os_thread_id() == window);
         }));
@@ -592,6 +592,7 @@ fn quit_now() {
     crate::tray::stop();
     // the anonymous numbers since the last update check (setup.rs, 3 s at most)
     crate::setup::report_on_quit();
+    echo_core::encshut::quit();
     let _ = slint::quit_event_loop();
 }
 

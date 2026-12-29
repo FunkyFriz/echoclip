@@ -304,8 +304,8 @@ impl Recorder {
                 hash.as_ref().and_then(|_| self.part_plan(&cfg, path, req))
             };
             self.cloud_copy(path, &rel, &stage, plan, &mut live)
-        } else { Ok((path.to_string(), false)) };
-        let (up, temp) = match made_copy {
+        } else { Ok((path.to_string(), nomusic::Goes::Itself)) };
+        let (up, goes) = match made_copy {
             Ok(x) => x,
             Err(e) => {
                 up_done();
@@ -320,6 +320,9 @@ impl Recorder {
             }
         };
         let path = up.as_str();
+        let temp = goes != nomusic::Goes::Itself;
+        let whole = goes == nomusic::Goes::Whole;
+        let _file = whole.then(|| nomusic::Passing(PathBuf::from(path)));
         // what goes up isn't the clip itself: Echo Cloud's smaller copy, or an AV1 clip's H.264 copy
         let is_copy = up != orig;
         let fsize = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
@@ -356,7 +359,7 @@ impl Recorder {
             if let Some(h) = &hash { req["hash"] = serde_json::json!(h); req["allow_dup"] = serde_json::json!(true); }
             if share_only { req["share_only"] = serde_json::json!(true); }
             // faster-share-links: what this file is, for the server (the daily sweep looks for originals)
-            req["fmt"] = serde_json::json!(if temp { "small" } else if is_copy { "keep" } else { self.orig_fmt(&orig, &rel) });
+            req["fmt"] = serde_json::json!(if temp && !whole { "small" } else if is_copy { "keep" } else { self.orig_fmt(&orig, &rel) });
             // a big file goes up in parts: one dropped connection only repeats its part, not the whole clip
             if let Some(plan) = partup::PartPlan::for_file(ec_api(&cfg), cfg.ec_token.clone(), req.clone()) {
                 let rel2 = rel.clone();
@@ -423,7 +426,7 @@ impl Recorder {
         if self.cloud_serve.lock().unwrap().is_some() { SERVE_STALE.store(true, Ordering::Relaxed); }
         log_line(&format!("cloud: uploaded {rel} to {dest} in {:.0}s ({}{}{})", t0.elapsed().as_secs_f32(),
             if via_server { "Echo Cloud, size-checked upload link" } else if to_ec { "Echo Cloud, keys" } else { "rclone" },
-            if temp { format!(", smaller copy {:.1} of {:.1} MB", fsize as f64 / 1e6, orig_size as f64 / 1e6) }
+            if whole { ", with a track without music".to_string() } else if temp { format!(", smaller copy {:.1} of {:.1} MB", fsize as f64 / 1e6, orig_size as f64 / 1e6) }
             else if is_copy { format!(", H.264 copy {:.1} MB of the {:.1} MB AV1 clip", fsize as f64 / 1e6, orig_size as f64 / 1e6) } else { String::new() },
             if kept_share_only { ", only for its share link" } else { "" }));
         let held = super::statelock::hold();
@@ -437,6 +440,7 @@ impl Recorder {
         // remember any copy (not only Echo Cloud's smaller one) - "Free up space" compared the AV1
         // clip with its H.264 copy in Google Drive and said "The cloud copy isn't complete yet" (10 Nov 2026)
         if is_copy { st.smaller.insert(rel.clone(), [fsize, orig_size]); } else { st.smaller.remove(&rel); }
+        if whole { st.whole.insert(rel.clone(), fsize); } else { st.whole.remove(&rel); }
         if is_copy && !temp { st.h264.insert(rel.clone()); } else { st.h264.remove(&rel); }
         st.files.retain(|f| f.rel != rel);
         let p = Path::new(&rel);

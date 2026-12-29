@@ -56,6 +56,7 @@ import { Cc, CoFull } from "community_clip.slint";
 import { Co } from "community_parts.slint";
 import { FEdit, FDrag, HomeMark, NavBtn, RowEdge, SideBar, SideFade } from "siderow.slint"; // the clips list's rows, light and bar
 import { ListBar, ListPos, RowSpot } from "listbar.slint"; // the clips' own scrollbar
+import { DragBox, DragField, DragShape } from "dragbox.slint"; // a box over the clips picks them
 export { ListPos }
 export { Over }
 import { Fox } from "foxmark.slint"; import { Focus } from "focus.slint"; //keys go back after a close (src/focus.rs)
@@ -75,7 +76,7 @@ import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top e
 export { Focus }
 
 export { Fx, FxPart, Pf, PfBadge, PfClip }
-export { Card, GridRow, FOpt, FLine, HoverVid, Lib, CDrag, Shots, Shot, Play, Notes, Note, S, SOpt, SRow, SBox, SNav, ThemeCard, T, Mark, Dlg, DChoice, DItem, HomeState, Upd, UpdOld, Su, SuStep, LangItem, Tour, Cp, Cm, CmItem, Ecm, EcmRow, Ed, EdSeg, EdTxt, EdTick, EdAud, EdMenu }
+export { DragBox, Card, GridRow, FOpt, FLine, HoverVid, Lib, CDrag, Shots, Shot, Play, Notes, Note, S, SOpt, SRow, SBox, SNav, ThemeCard, T, Mark, Dlg, DChoice, DItem, HomeState, Upd, UpdOld, Su, SuStep, LangItem, Tour, Cp, Cm, CmItem, Ecm, EcmRow, Ed, EdSeg, EdTxt, EdTick, EdAud, EdMenu }
 
 export struct NavItem {
     id: string,      // "all" / "today" / "week" / "fav" / "edited" / "cloud" / "shots" / "game:<folder>" / "tag:<tag>"
@@ -88,7 +89,9 @@ export struct NavItem {
     folder: string,  // folder rows: "FiveM/Heists" ("" = not a folder)
     real: bool,      // a real folder on disk (can be dragged)
     drop: string,    // while a folder is dragged: "into" / "sort" / "" (set by Rust at drag start)
-    has-img: bool,   // a game icon Echo saved (shown instead of the letter)
+    has-img: bool,   // a picture instead of the letter: the folder's own one, else its game's icon
+    own-img: bool,   // somebody picked it (foldicon.rs)
+    game-img: bool,  // its game has an icon, shown or not
     img: image,
     merge: [string], // folders the right-click menu offers "Merge into …" for
     lit: bool,       // a game icon with colour: its left and right half's strongest one, for the light on the open row
@@ -1222,6 +1225,7 @@ export component AppWindow inherits Window {
                                     card-drop: n.folder != "" || n.id == "all";
                                     menu-real: n.real;
                                     menu-empty: n.count == "";
+                                    menu-own: n.own-img;
                                     merge-to: n.merge;
                                     folder-act(what) => {
                                         if (what == "new") {
@@ -1543,7 +1547,8 @@ export component AppWindow inherits Window {
                         root.pick-all();
                         return accept;
                     }
-                    if (e.text == Key.Escape && root.picked-n > 0) {
+                    if (e.text == Key.Escape && (root.picked-n > 0 || DragBox.on)) {
+                        if (DragBox.on) { DragBox.on = false; DragBox.off = true; DragBox.end(); }
                         root.pick-clear();
                         return accept;
                     }
@@ -1938,10 +1943,11 @@ export component AppWindow inherits Window {
                         // Rust bumps lib-top-seq AFTER the new rows are in, and once more when they're measured.
                         property <int> top-seq: root.lib-top-seq;
                         changed top-seq => { cards-lv.content-y = 0; }
+                        DragField { inset: 28px; card-w: grid.card-w; card-h: root.list-view ? 101px : grid.card-h; gap: grid.gap; rows: root.rows.length; scroll(by) => { cards-lv.content-y = min(0px, cards-lv.content-y - by); } }
                         cards-lv := ListView {
                             vertical-scrollbar-policy: always-off; // the slim one below
                             for r[i] in root.rows: Rectangle {
-                                RowSpot { i: i; on: parent.absolute-position.y - cards-lv.absolute-position.y; high: parent.height; card: root.list-view ? 101px : grid.card-h; gap: grid.gap; }
+                                RowSpot { i: i; rows: root.rows.length; on: parent.absolute-position.y - cards-lv.absolute-position.y; high: parent.height; card: root.list-view ? 101px : grid.card-h; gap: grid.gap; }
                                 // .group: padding-top 18, h2 (~21 px) + 12 below; rows: gap only BETWEEN rows of a group
                                 height: r.header != "" ? 70px : (root.list-view ? 101px : grid.card-h) + (r.last ? 0 : grid.gap);
                                 // a day band: a soft fade from the left, the title and the count; 16 px above it, 18 below
@@ -2006,6 +2012,7 @@ export component AppWindow inherits Window {
                                 }
                             }
                         }
+                        DragShape { }
                         if root.rows.length > 0: ListBar { x: parent.width - self.width - 5px; page: parent.height; rows: root.rows.length; card: root.list-view ? 101px : grid.card-h; gap: grid.gap; guess: cards-lv.content-height; list-y <=> cards-lv.content-y; }
                         // .empty
                         if root.rows.length == 0: VerticalLayout {

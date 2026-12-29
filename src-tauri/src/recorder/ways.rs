@@ -128,6 +128,7 @@ pub(super) fn bare_ended(mode: &str) {
 /// a start begins
 pub(super) fn begin() {
     gpu().counted = false;
+    crate::enclight::begin();
     super::plaincodec::begin();
     let mut t = times();
     *t = t.next_start();
@@ -167,6 +168,10 @@ pub(super) fn in_vain(child: &mut Child, mode: &str, failed: &AtomicBool) -> boo
     match wait(child, failed, FOR_A_PICTURE, &|| FIRST_PICTURE.lock().is_ok_and(|p| p.is_some())) {
         Waited::Picture | Waited::Quit => false,
         Waited::Failed => true,
+        Waited::TimeOver if mode == "gpu" && crate::enclight::asked() => {
+            log_line("gpu: no picture after 13 s with less encoder effort"); // English for everybody
+            true
+        }
         Waited::TimeOver => {
             let mut then = "this mode doesn't work here"; // English for everybody
             let proof = mode == "gpu" && super::writewatch::was_opened() && crate::encwatch::silent();

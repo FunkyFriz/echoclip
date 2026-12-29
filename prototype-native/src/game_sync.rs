@@ -4,7 +4,7 @@
 //! when its last cloud clip does). What a 2nd PC was missing is the icon: it only lived in this PC's
 //! <Echo's data folder>/icons/<game>.png. Now each PC sends the icons of its games that have cloud clips to the
 //! account once (server /games, one per game per account, the same picture again is no write), and fetches the
-//! account's icons for cloud games it has no icon of into icons/cloud/<folder>.png (library.rs game_icon reads them
+//! account's icons for cloud games it has no icon of into icons/cloud/<folder>.png (foldicon.rs `others` reads them
 //! after its own icons). Older servers answer 404: nothing happens.
 
 use base64::Engine;
@@ -104,7 +104,7 @@ fn run(token: &str) -> bool {
     let (mut sent, mut fetched) = (0, 0);
     let mut need: Vec<String> = vec![];
     for (k, name) in &games {
-        match crate::library::LibModel::local_icon_file(name, &alias) {
+        match crate::foldicon::local(name, &alias) {
             Some(p) => {
                 let Ok(md) = std::fs::metadata(&p) else { continue };
                 let stamp = format!("{}-{}", md.len(), md.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs()));

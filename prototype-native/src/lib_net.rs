@@ -94,15 +94,11 @@ fn slow(took: Duration, came: bool) {
     }
 }
 
-/// Download to a file; one that stops goes on where it broke off (netget.rs)
+/// Download to a file; one that stops goes on where it broke off (netget.rs). A line in the log when it was big or broke off: how long it
+/// took says whether it was the way there. An update has a way of its own (updget.rs).
 pub fn download(url: &str, to: &Path) -> Result<(), String> {
-    download_with(url, to, &mut |_, _| {})
-}
-
-/// `on(so far, all of it)` with every piece (netget.rs). A line in the log when it was big or broke off: how long it took says whether it was the way there.
-pub fn download_with(url: &str, to: &Path, on: &mut dyn FnMut(u64, u64)) -> Result<(), String> {
     let since = std::time::Instant::now();
-    let (bytes, broke) = crate::netget::to_file(&client(Some(crate::netget::QUIET))?, url, to, Duration::from_secs(2), on)?;
+    let (bytes, broke) = crate::netget::to_file(&client(Some(crate::netget::QUIET))?, url, to, Duration::from_secs(2), &mut |_, _| {})?;
     if bytes > 50 << 20 || broke > 0 {
         log_line(&format!("download: {}", crate::netget::took(bytes, since, broke)));
     }

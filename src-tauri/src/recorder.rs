@@ -1524,6 +1524,8 @@ struct CloudState {
     smaller: std::collections::BTreeMap<String, [u64; 2]>,
     /// the cloud copy of these AV1 clips is their H.264 copy (plays everywhere), not a smaller one
     h264: std::collections::BTreeSet<String>,
+    /// the cloud copy is the whole clip with one more sound track, and this big (recorder/nomusic.rs `is_whole`)
+    whole: std::collections::BTreeMap<String, u64>,
     /// cloud-savings: the same clip is on this PC twice; Echo Cloud keeps it once, as the other name
     dups: std::collections::BTreeMap<String, String>,
     /// uploaded while the editor had them open: "Free up space after uploading" takes them with a later sync

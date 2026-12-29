@@ -333,11 +333,17 @@ fn why(e: &libloading::Error) -> String {
 /// failed", a player that never starts). Echo ships the Vulkan loader in vulkan\ (not next to the exe, so it never
 /// takes the place of the PC's own) and loads it only when Windows has none; libmpv then uses the one already loaded.
 /// mpv still draws with Direct3D or OpenGL there: the loader alone finds no Vulkan driver, which mpv handles.
+///
+/// 28 Dec 2026: the same for a loader that is too old. The last driver of a GeForce GT 610 brings one from before Vulkan 1.1, libmpv asks it
+/// for functions it doesn't have, and Windows says "the specified procedure could not be found".
 #[cfg(windows)]
 fn vulkan_fallback(dir: &std::path::Path, tried: &mut Vec<String>) {
     // SAFETY: Windows' own Vulkan loader by its usual name; loading it only runs its start-up code.
-    if unsafe { libloading::Library::new("vulkan-1.dll") }.is_ok() {
-        return;
+    if let Ok(own) = unsafe { libloading::Library::new("vulkan-1.dll") } {
+        // SAFETY: only asks whether the function is there, nothing is called.
+        let Some(gone) = vulkan_misses(|f| unsafe { own.get::<*const c_void>(f.as_bytes()) }.is_ok()) else { return };
+        echo_core::recorder::log_line(&format!("player: this PC's Vulkan is too old (no {gone}), the player uses Echo's copy"));
+        // it is let go of here: libmpv takes the one that is loaded under that name
     }
     let p = dir.join("vulkan").join("vulkan-1.dll");
     if !p.exists() {
@@ -349,6 +355,16 @@ fn vulkan_fallback(dir: &std::path::Path, tried: &mut Vec<String>) {
         Ok(l) => std::mem::forget(l),
         Err(e) => tried.push(format!("{}: {}", p.display(), why(&e))),
     }
+}
+
+/// The first function libmpv-2.dll takes from vulkan-1.dll that isn't there. The list is that file's import table; the last two came with
+/// Vulkan 1.1.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn vulkan_misses(has: impl Fn(&str) -> bool) -> Option<&'static str> {
+    ["vkGetInstanceProcAddr", "vkEnumeratePhysicalDevices", "vkGetPhysicalDeviceProperties", "vkCreateDisplayPlaneSurfaceKHR",
+        "vkGetDisplayModePropertiesKHR", "vkGetDisplayPlaneSupportedDisplaysKHR", "vkGetPhysicalDeviceDisplayPlanePropertiesKHR",
+        "vkGetPhysicalDeviceDisplayPropertiesKHR", "vkGetPhysicalDeviceProperties2", "vkGetPhysicalDeviceQueueFamilyProperties2"]
+        .into_iter().find(|f| !has(f))
 }
 
 /// Linux: `lib` is the AppImage's bundled one (in usr/lib next to usr/bin) and its helper check says it crashes here
@@ -1166,6 +1182,13 @@ mod hint_tests {
     fn immutable_systems_are_sent_to_the_flatpak() {
         let h = super::linux_hint(true, "or use Echo's Flatpak");
         assert!(h.contains("Flatpak") && !h.contains("sudo"), "no package they can't install");
+    }
+
+    #[test]
+    fn an_old_vulkan_is_noticed() {
+        assert_eq!(super::vulkan_misses(|_| true), None, "the PC's own is used");
+        assert_eq!(super::vulkan_misses(|f| !f.ends_with('2')), Some("vkGetPhysicalDeviceProperties2"), "from before Vulkan 1.1");
+        assert!(super::vulkan_misses(|_| false).is_some());
     }
 
     #[test]

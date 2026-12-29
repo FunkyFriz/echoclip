@@ -6,6 +6,9 @@
 //! recorded nothing before. Another chip is only taken when it gives a device and has the part itself; else the error stays the same.
 //! On that chip the screen comes through Windows Graphics Capture, the only way that works across two chips. ⚠ Not run on such a laptop.
 //!
+//! A chip from before DirectX 11 (an ATI Mobility Radeon HD 4500 of 2008) can't record either: Windows gives it a device, but only an
+//! older kind, and both the screen capture and the encoder need 11.
+//!
 //! When nothing worked, the error says which of the two it was (`why`): "update your graphics drivers" sent people off to change something
 //! that can't help, since no driver gives a chip a video part. It stays for everything Windows didn't answer clearly: a chip that gives no
 //! device, a list without the monitor's own chip, and Microsoft's software adapter, which is what a PC without a driver has.
@@ -15,7 +18,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 /// what the last start found out about the chips
 static FOUND: AtomicU8 = AtomicU8::new(CLEAR);
 const CLEAR: u8 = 0;
-/// no chip in this PC has a video part
+/// no chip in this PC has a video part, or none has DirectX 11
 #[cfg_attr(not(windows), allow(dead_code))]
 const NONE_HAS: u8 = 1;
 /// another chip has one, and Windows didn't give it the screen
@@ -46,6 +49,14 @@ fn none_can(own_maker: u32, listed: bool, others: &[Option<bool>]) -> bool {
     own_maker != SOFTWARE && listed && others.iter().all(|o| *o == Some(false))
 }
 
+/// Windows' answer for a chip that gave no device to record with: `level` = the best DirectX it does have. Some(false) = older than 11,
+/// so no driver helps. None = no answer that settles it: the driver may be missing or just being replaced.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn too_old(level: Option<i32>) -> Option<bool> {
+    const DIRECTX_11: i32 = 0xb000;
+    level.filter(|l| *l > 0).map(|l| l >= DIRECTX_11).filter(|modern| !modern)
+}
+
 /// Microsoft's software adapter
 const SOFTWARE: u32 = 0x1414;
 
@@ -66,7 +77,7 @@ pub use win::{device, Chip};
 mod win {
     use windows::core::Interface;
     use windows::Win32::Foundation::HMODULE;
-    use windows::Win32::Graphics::Direct3D::{D3D_DRIVER_TYPE_UNKNOWN, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_11_1};
+    use windows::Win32::Graphics::Direct3D::*;
     use windows::Win32::Graphics::Direct3D11::*;
     use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIAdapter1, IDXGIFactory1, DXGI_ADAPTER_DESC1};
 
@@ -98,6 +109,30 @@ mod win {
         Ok((device.ok_or("no device")?, ctx.ok_or("no context")?))
     }
 
+    /// the best DirectX a chip has, asked without anything else that could be refused
+    fn level(chip: &IDXGIAdapter1) -> Option<i32> {
+        let all = [D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0, D3D_FEATURE_LEVEL_9_3, D3D_FEATURE_LEVEL_9_1];
+        let mut got = D3D_FEATURE_LEVEL::default();
+        // SAFETY: a live adapter, and a place for the answer that outlives the call; no device is asked for.
+        unsafe {
+            D3D11CreateDevice(chip, D3D_DRIVER_TYPE_UNKNOWN, HMODULE::default(), D3D11_CREATE_DEVICE_FLAG(0), Some(&all), D3D11_SDK_VERSION, None, Some(&mut got), None)
+        }
+        .ok()?;
+        Some(got.0)
+    }
+
+    /// the monitor's chip gave no device: note it when every chip here is older than DirectX 11
+    fn look_for_old(own: &IDXGIAdapter1, own_desc: &DXGI_ADAPTER_DESC1) {
+        if super::too_old(level(own)).is_none() {
+            return;
+        }
+        let chips = all();
+        let others: Vec<_> = chips.iter().filter(|c| id(&c.1) != id(own_desc) && c.1.VendorId != super::SOFTWARE).map(|c| super::too_old(level(&c.0))).collect();
+        if super::none_can(own_desc.VendorId, chips.iter().any(|c| id(&c.1) == id(own_desc)), &others) {
+            note(super::NONE_HAS);
+        }
+    }
+
     fn desc(chip: &IDXGIAdapter1) -> Result<DXGI_ADAPTER_DESC1, String> {
         // SAFETY: GetDesc1 on a live adapter.
         unsafe { chip.GetDesc1() }.map_err(|e| format!("adapter desc: {e}")) // English for everybody
@@ -123,7 +158,7 @@ mod win {
     pub fn device(own: &IDXGIAdapter1, log: fn(&str)) -> Result<Chip, String> {
         note(super::CLEAR);
         let own_desc = desc(own)?;
-        let (device, ctx) = make(own)?;
+        let (device, ctx) = make(own).inspect_err(|_| look_for_old(own, &own_desc))?;
         let missing = device.cast::<ID3D11VideoDevice>().err().map(|e| format!("ID3D11VideoDevice: {e}")); // English for everybody
         let Some(why) = missing else {
             return Ok(Chip { device, ctx, desc: own_desc, instead: None });
@@ -166,6 +201,17 @@ mod tests {
         assert_eq!(pick(&[radeon, soft], radeon.0, false, |_| true), None, "no other chip");
         assert_eq!(pick(&[radeon, intel], radeon.0, false, |_| false), None, "the other one has none either");
         assert_eq!(pick(&[], radeon.0, false, |_| true), None);
+    }
+
+    #[test]
+    fn only_a_chip_from_before_directx_11_is_too_old() {
+        assert_eq!(too_old(Some(0xa100)), Some(false), "10.1: a Radeon HD 4500");
+        assert_eq!(too_old(Some(0x9300)), Some(false));
+        // what a driver can cause keeps the advice about drivers
+        assert_eq!(too_old(Some(0xb000)), None, "it has 11, something else was refused");
+        assert_eq!(too_old(Some(0xc100)), None);
+        assert_eq!(too_old(None), None, "no answer at all");
+        assert!(none_can(0x1002, true, &[too_old(Some(0xa000))]) && !none_can(0x1002, true, &[too_old(Some(0xb000))]));
     }
 
     #[test]

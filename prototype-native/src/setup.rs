@@ -51,6 +51,8 @@ thread_local! {
 pub struct Update {
     pub version: String,
     pub url: String,
+    /// the same file in our own storage, tried first (updget.rs). "" = the server named none
+    pub own: String,
     pub signature: String,
 }
 
@@ -1074,9 +1076,7 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
             // "fl=1": the answer lists which games the server allows (auto-clips that wait for a game maker's OK)
             url.push_str(if url.contains('?') { "&fl=1" } else { "?fl=1" });
             // 7 Dec 2026: "cr=1" once after Echo crashed (crashmark.rs) - counted per version, no ID
-            if crate::crashmark::take(crate::perf::enabled()) {
-                url.push_str("&cr=1");
-            }
+            url.push_str(&crate::crashmark::take(crate::perf::enabled()));
             let lang = crate::i18n::current();
             if lang != "en" {
                 url.push_str(if url.contains('?') { "&" } else { "?" });
@@ -1184,7 +1184,7 @@ pub fn check_updates(a: &AppWindow, by_hand: bool) {
                     let notes = v["notes"].as_str().unwrap_or("").to_string();
                     crate::lib_net::log_line(&format!("update: {ver} available (this is {cur})"));
                     PENDING.with(|p| {
-                        *p.borrow_mut() = Some(Update { version: ver.clone(), url: v["url"].as_str().unwrap_or("").into(), signature: v["signature"].as_str().unwrap_or("").into() })
+                        *p.borrow_mut() = Some(crate::updget::offer(&v))
                     });
                     crate::autoupd::found(&ver, v["pub_date"].as_str().unwrap_or(""));
                     // remembered for "What's new" after the restart, also when /changes can't be reached then
@@ -1284,12 +1284,7 @@ fn fetch_with(u: &Update, on: &mut dyn FnMut(u64, u64)) -> Result<PathBuf, Strin
     if cfg!(windows) && f.is_file() && verify(&f, &u.signature).is_ok() {
         return Ok(f);
     }
-    crate::lib_net::download_with(&u.url, &f, on)?;
-    if let Err(e) = verify(&f, &u.signature) {
-        let _ = std::fs::remove_file(&f);
-        crate::lib_net::log_line(&format!("update: signature check failed: {e}"));
-        return Err("The update wasn't installed because its signature didn't match".into());
-    }
+    crate::updget::load(u, &f, &|f| verify(f, &u.signature), on)?;
     // the AppImage swap (a ~100 MB copy) runs here on the worker, not in the done step
     #[cfg(not(windows))]
     let f = {

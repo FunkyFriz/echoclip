@@ -4176,7 +4176,9 @@
   "Basic": "Enkel",
   "Best so far": "Best så langt",
   "Best this month": "Best denne måneden",
+  "Best of the last 30 days": "Best de siste 30 dagene",
   "Best this week": "Best denne uken",
+  "Best of the last 7 days": "Best de siste 7 dagene",
   "Clipping lately": "Aktive i det siste",
   "Did a friend invite you?": "Har en venn invitert deg?",
   "Frames and glow": "Rammer og glød",
@@ -4723,12 +4725,17 @@
   "Open settings": "Åpne innstillinger",
   "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Logg inn på Echo Cloud, eller koble til din egen sky eller server.",
   "These clips are already in the cloud": "Disse klippene er allerede i skyen",
+  "The update didn't finish downloading. Check your internet and try again.": "Oppdateringen ble ikke lastet ned ferdig. Sjekk internettet og prøv igjen.",
+  "Only MP4 clips can go to the cloud": "Bare MP4-klipp kan legges i skyen",
   "Upload": "Last opp",
   "Upload the selected clips to your cloud": "Last opp de valgte klippene til skyen din",
   "Uploading 1 clip ({})": "Laster opp 1 klipp ({})",
   "Uploading {} clips ({})": "Laster opp {} klipp ({})",
   "Off (Free!)": "Av (Gratis!)",
-  "Arabic": "Arabisk"
+  "Arabic": "Arabisk",
+  "Change icon…": "Endre ikon …",
+  "Remove your icon": "Fjern ditt ikon",
+  "That picture can't be read": "Bildet kan ikke leses"
  },
- "version": 81
+ "version": 83
 }

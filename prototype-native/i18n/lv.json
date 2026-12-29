@@ -4176,7 +4176,9 @@
   "Basic": "Vienkārša",
   "Best so far": "Līdz šim labākie",
   "Best this month": "Šī mēneša labākie",
+  "Best of the last 30 days": "Pēdējo 30 dienu labākie",
   "Best this week": "Šīs nedēļas labākie",
+  "Best of the last 7 days": "Pēdējo 7 dienu labākie",
   "Clipping lately": "Aktīvi pēdējā laikā",
   "Did a friend invite you?": "Vai tevi uzaicināja draugs?",
   "Frames and glow": "Rāmji un mirdzums",
@@ -4723,12 +4725,17 @@
   "Open settings": "Atvērt iestatījumus",
   "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Pieraksties Echo Cloud vai pievieno savu mākoni vai serveri.",
   "These clips are already in the cloud": "Šie klipi jau ir mākonī",
+  "The update didn't finish downloading. Check your internet and try again.": "Atjauninājums netika lejupielādēts līdz galam. Pārbaudi internetu un mēģini vēlreiz.",
+  "Only MP4 clips can go to the cloud": "Mākonī var augšupielādēt tikai MP4 klipus",
   "Upload": "Augšupielādēt",
   "Upload the selected clips to your cloud": "Augšupielādēt atlasītos klipus tavā mākonī",
   "Uploading 1 clip ({})": "Augšupielādē 1 klipu ({})",
   "Uploading {} clips ({})": "Augšupielādējamie klipi: {} ({})",
   "Off (Free!)": "Izslēgts (Bez maksas!)",
-  "Arabic": "Arābu"
+  "Arabic": "Arābu",
+  "Change icon…": "Mainīt ikonu…",
+  "Remove your icon": "Noņemt savu ikonu",
+  "That picture can't be read": "Šo attēlu nevar nolasīt"
  },
- "version": 81
+ "version": 83
 }

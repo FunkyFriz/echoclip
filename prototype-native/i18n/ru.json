@@ -4176,7 +4176,9 @@
   "Basic": "Простая",
   "Best so far": "Лучшее за всё время",
   "Best this month": "Лучшее за месяц",
+  "Best of the last 30 days": "Лучшее за последние 30 дней",
   "Best this week": "Лучшее за неделю",
+  "Best of the last 7 days": "Лучшее за последние 7 дней",
   "Clipping lately": "Активны в последнее время",
   "Did a friend invite you?": "Вас пригласил друг?",
   "Frames and glow": "Рамки и свечение",
@@ -4723,12 +4725,17 @@
   "Open settings": "Открыть настройки",
   "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Войди в Echo Cloud или подключи своё облако или сервер.",
   "These clips are already in the cloud": "Эти клипы уже в облаке",
+  "The update didn't finish downloading. Check your internet and try again.": "Обновление не загрузилось до конца. Проверь интернет и попробуй ещё раз.",
+  "Only MP4 clips can go to the cloud": "В облако можно загрузить только клипы MP4",
   "Upload": "Загрузить",
   "Upload the selected clips to your cloud": "Загрузить выбранные клипы в твоё облако",
   "Uploading 1 clip ({})": "Загружается 1 клип ({})",
   "Uploading {} clips ({})": "Загружается клипов: {} ({})",
   "Off (Free!)": "Выкл. (Бесплатно!)",
-  "Arabic": "Арабский"
+  "Arabic": "Арабский",
+  "Change icon…": "Изменить значок…",
+  "Remove your icon": "Удалить свой значок",
+  "That picture can't be read": "Не удаётся прочитать это изображение"
  },
- "version": 82
+ "version": 84
 }

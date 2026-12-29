@@ -62,7 +62,7 @@ pub fn part(s: &str) -> String {
 /// word jumps to the other side of its unit ("fps 60")
 fn units(l: &str) -> String {
     // a text that was translated by itself and now stands inside another one starts nothing on the left any more
-    let c: Vec<char> = l.replace(&format!("{FROM_LEFT}{RIGHT}"), &RIGHT.to_string()).chars().collect();
+    let c: Vec<char> = versions(&l.replace(&format!("{FROM_LEFT}{RIGHT}"), &RIGHT.to_string())).chars().collect();
     let (mut out, mut run, mut depth) = (String::new(), String::new(), 0);
     for (i, &x) in c.iter().enumerate() {
         let (before, after) = (i.checked_sub(1).map_or(' ', |p| c[p]), c.get(i + 1).copied().unwrap_or(' '));
@@ -82,6 +82,26 @@ fn units(l: &str) -> String {
         out.push(x);
     }
     out + &unit(&run)
+}
+
+/// "Echo" and a filled-in version are one name: marked apart, the number stood in front ("99.0.0 Echo"). Not with "Echo 5 GB", those are two things
+fn versions(l: &str) -> String {
+    let (mut out, mut rest) = (String::new(), l);
+    while let Some(at) = rest.find(LEFT) {
+        let after = &rest[at + LEFT.len_utf8()..];
+        let value = after.split(END).next().unwrap_or("");
+        let version = value.starts_with(|c: char| c.is_ascii_digit()) && value.matches('.').count() > 1 && !value.contains(' ');
+        let before = &rest[..at];
+        let word = before.strip_suffix(' ').map_or(0, |b| b.len() - b.trim_end_matches(|c: char| c.is_ascii_alphabetic()).len());
+        if version && word > 0 {
+            let cut = before.len() - 1 - word;
+            out.push_str(&format!("{}{LEFT}{}", &before[..cut], &before[cut..]));
+        } else {
+            out.push_str(&rest[..at + LEFT.len_utf8()]);
+        }
+        rest = after;
+    }
+    out + rest
 }
 
 /// one stretch without Arabic letters: marked when it has a number with something at it, or a key with an arrow ("Shift+→")
@@ -123,6 +143,15 @@ pub fn plain(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_version_stays_behind_its_name() {
+        let l = |v: &str| line(&format!("جارٍ تنزيل Echo {}…", part(v))).replace([FROM_LEFT, RIGHT], "");
+        assert_eq!(l("99.0.0"), format!("جارٍ تنزيل {LEFT}Echo 99.0.0{END}…{END}"));
+        assert_eq!(l("2.0.68-beta.2"), format!("جارٍ تنزيل {LEFT}Echo 2.0.68-beta.2{END}…{END}"));
+        assert_eq!(l("5 GB"), format!("جارٍ تنزيل Echo {LEFT}5 GB{END}…{END}"));
+        assert_eq!(versions(&format!("لديك {LEFT}2.0.1{END}")), format!("لديك {LEFT}2.0.1{END}"));
+    }
 
     #[test]
     fn each_count_gets_its_own_form() {

@@ -33,6 +33,8 @@ pub mod encgpu; // Settings > Quality > Recording GPU
 pub mod gpuprio; // Echo's graphics work ahead of a game that keeps the card full
 #[path = "../../../src-tauri/src/encsteps.rs"]
 pub mod encsteps; // how long each step of the Windows encoder loop takes, for the per-minute log line; tests run everywhere
+#[path = "../../../src-tauri/src/enclight.rs"]
+pub mod enclight; // NVIDIA's encoder at a lighter setting (Beta and Dev channels); tests run everywhere
 #[path = "../../../src-tauri/src/encshut.rs"]
 pub mod encshut; // ends the Windows encoder in the order Media Foundation asks for; tests run everywhere
 #[path = "../../../src-tauri/src/encwatch.rs"]

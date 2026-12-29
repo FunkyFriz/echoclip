@@ -827,6 +827,12 @@ impl Recorder {
                 next -= 1;
                 continue;
             }
+            // a beta or dev build asks NVIDIA's encoder for less effort (enclight.rs): not a word against the graphics card until it failed without that too
+            if mode == "gpu" && FIRST_PICTURE.lock().is_ok_and(|p| p.is_none()) && crate::enclight::again() {
+                log_line("--- gpu: no picture with less encoder effort - the same mode again with the encoder's own ---");
+                next -= 1;
+                continue;
+            }
             if super::pipeproof::again(mode, piped, crate::recorder::FIRST_PICTURE.lock().map(|p| p.is_some()).unwrap_or(false)) {
                 log_line(&format!("--- {mode}: Echo's capture gave ffmpeg no picture - the same mode again with ffmpeg's own screen grab ---"));
                 next -= 1;

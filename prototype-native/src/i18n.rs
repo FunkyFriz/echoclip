@@ -476,6 +476,19 @@ mod tests {
         assert_eq!(lookup(&t, "3 clips\n\nsomething new", 0), "3 Clips\n\nsomething new");
     }
 
+    /// The update card was in English in every language until 27 Dec 2026, although the packs had its words
+    #[test]
+    fn the_update_card_is_translated() {
+        let ui = include_str!("../ui/update.slint");
+        for part in ["title", "text", "btn", "more"] {
+            assert!(ui.contains(&format!("text: Tr.t(Upd.{part});")), "{part}");
+        }
+        let de = PACKS.iter().find(|(c, _)| *c == "de").unwrap().1;
+        for text in ["Update ready", "Updating…", "Try again", "Got it", "Echo {} is here (you have {}).", "Echo {} is here (you have {}). What's new: {}", "Updated to Echo {}", "Echo {} is installed.", "What's new: {}"] {
+            assert!(de.contains(&format!("{}:", serde_json::to_string(text).unwrap())), "{text}");
+        }
+    }
+
     /// The real Arabic pack: every text with a part in it, filled in with 1, 2, 3, 11 and 100, shows no braces and no English word order
     #[test]
     fn arabic_counts_in_every_text() {

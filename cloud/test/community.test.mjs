@@ -91,7 +91,7 @@ test("the three best: the week while three people posted in it, else the month, 
   // everything a year old, then the three clips (three people) as old as asked
   const at = (...days) => { s.db.exec(`UPDATE shares SET public_at = ${t - 365 * day}`); ids.forEach((id, i) => s.db.prepare("UPDATE shares SET public_at = ? WHERE id = ?").run(t - days[i] * day, id)); forget(s.env); };
   const both = async () => { const r = await (await s.get("/app/community")).json(), h = await (await s.get("/clips")).text(); return { r, h }; };
-  for (const [days, of, says, lately] of [[[1, 2, 3], "week", "Best this week", false], [[1, 2, 20], "month", "Best this month", true], [[1, 2, 200], "all", "Best so far", false]]) {
+  for (const [days, of, says, lately] of [[[1, 2, 3], "week", "Best of the last 7 days", false], [[1, 2, 20], "month", "Best of the last 30 days", true], [[1, 2, 200], "all", "Best so far", false]]) {
     at(...days);
     const { r, h } = await both();
     assert.equal(r.best_of, of);

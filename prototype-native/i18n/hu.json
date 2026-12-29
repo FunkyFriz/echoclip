@@ -4134,7 +4134,9 @@
   "Basic": "Egyszerű",
   "Best so far": "Az eddigi legjobbak",
   "Best this month": "A hónap legjobbjai",
+  "Best of the last 30 days": "Az elmúlt 30 nap legjobbjai",
   "Best this week": "A hét legjobbjai",
+  "Best of the last 7 days": "Az elmúlt 7 nap legjobbjai",
   "Clipping lately": "Aktívak mostanában",
   "Did a friend invite you?": "Egy barátod hívott meg?",
   "Frames and glow": "Keretek és ragyogás",
@@ -4682,13 +4684,18 @@
   "Open settings": "Beállítások megnyitása",
   "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Jelentkezz be az Echo Cloudba, vagy csatlakoztass saját felhőt vagy szervert.",
   "These clips are already in the cloud": "Ezek a klipek már a felhőben vannak",
+  "The update didn't finish downloading. Check your internet and try again.": "A frissítés letöltése nem fejeződött be. Ellenőrizd az internetet, és próbáld újra.",
+  "Only MP4 clips can go to the cloud": "Csak MP4 klipek kerülhetnek a felhőbe",
   "Upload": "Feltöltés",
   "Upload the selected clips to your cloud": "A kijelölt klipek feltöltése a felhődbe",
   "Uploading 1 clip ({})": "1 klip feltöltése ({})",
   "Uploading {} clips ({})": "{} klip feltöltése ({})",
   "Upload to the cloud": "Feltöltés a felhőbe",
   "Off (Free!)": "Ki (Ingyen!)",
-  "Arabic": "Arab"
+  "Arabic": "Arab",
+  "Change icon…": "Ikon módosítása…",
+  "Remove your icon": "Saját ikon eltávolítása",
+  "That picture can't be read": "Ez a kép nem olvasható"
  },
- "version": 63
+ "version": 65
 }

@@ -219,6 +219,8 @@ fn ten_minutes(state: State, mem: f64, x: Split, vram: Option<f64>, rec: bool) {
     };
     let room = free_line(free, LEAST_FREE.swap(u64::MAX, Ordering::Relaxed));
     echo_core::recorder::log_line(&format!("perf: last 10 min - {}{room}{lost} [{}]", ten_line(agg, states), echo_core::recorder::clock()));
+    // on its own line: which part of the card, on average and in the busiest minute (gpuload.rs)
+    echo_core::recorder::log_line(&format!("perf: graphics card - {}", crate::gpuload::take()));
     *g = Some((Agg::default(), [0; 4], lost_now));
 }
 
@@ -263,6 +265,10 @@ pub fn summary() -> String {
         let mut states = [0; 4];
         states[s as usize] = a.n;
         o += &format!("  {}\n", ten_line(a, &states));
+    }
+    let g = crate::gpuload::so_far();
+    if !g.is_empty() {
+        o += &format!("  graphics card, last {g}\n"); // English for everybody
     }
     o
 }
@@ -428,6 +434,7 @@ pub fn start() {
         .spawn(|| {
             let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) as f64;
             let mut last: Option<(Instant, Reading)> = None;
+            let mut card = None;
             let (mut busy, mut much) = (Default::default(), None);
             loop {
                 std::thread::sleep(Duration::from_secs(60));
@@ -436,6 +443,8 @@ pub fn start() {
                     continue;
                 };
                 let now = Instant::now();
+                let who = |k: Kind| crate::gpuload::WHO[match k { Kind::Own => 0, Kind::Rec => 1, Kind::Job => 2 }];
+                let card_now = crate::gpuload::read(&r.procs.iter().map(|p| (p.0, p.1, who(p.2))).collect::<Vec<_>>(), r.at);
                 if let Some((t0, prev)) = &last {
                     let wall = now.duration_since(*t0).as_secs_f64();
                     let pct = |s: f64| s / (wall * cores) * 100.0;
@@ -469,11 +478,13 @@ pub fn start() {
                         much = Some(now);
                         echo_core::recorder::log_line(&much_line(NAMES[state as usize], &r, vram));
                     }
+                    crate::gpuload::minute(card.as_ref(), card_now.as_ref(), wall); // before `record`, which writes the line
                     record(state, r.mem, x, vram, rec);
                 } else {
                     take_ticks(); // the first minute isn't measured: its ticks don't count either
+                    crate::gpuload::skip();
                 }
-                last = Some((now, r));
+                (last, card) = (Some((now, r)), card_now);
             }
         })
         .ok();

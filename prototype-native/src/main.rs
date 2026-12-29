@@ -97,7 +97,7 @@ mod cleanup; // what can go in Echo Cloud's Manage space, and which clip an edit
 mod lib_pick;
 mod lib_sound;
 mod lib_net;
-mod netget;
+mod netget; mod updget;
 mod lib_set;
 mod cloud;
 mod community;
@@ -139,6 +139,7 @@ mod speed; // 2 Dec 2026: the SPEED menu's ticks and typed values
 mod pl_clock;
 mod pl_seek; // 10 Nov: paced, non-blocking seeks while dragging on the strip / the trim ends
 mod perf; // 9 Nov: memory / CPU averages for the admin panel (sent with the update check)
+mod gpuload; // how busy Echo keeps the graphics card, for the log
 mod gpumem; // 12 Nov 2026: Echo's graphics-card memory for those numbers (Windows)
 mod game_sync; // 12 Nov 2026: cloud-games - game folders + icons with clips in Echo Cloud show on every PC of the account
 mod clip_thumbs; // 12 Nov 2026: cloud-only clips show their real card picture (kept on the Echo Cloud account)
@@ -146,6 +147,9 @@ mod specs; // 10 Nov: the PC's hardware model names + recording settings, sent w
 mod hover_vid; // 9 Nov: card hover preview = the real clip (was a flipbook)
 mod discord; // 9 Nov: Echo's Discord status ("Playing Echo")
 mod gamepic; // 26 Dec: the game's icon in it
+mod foldicon; // which picture a folder has
+mod dragbox; // dragging a box over the clips picks them
+mod steampic; // a game's icon from Steam
 mod idle; // 9 Nov: efficiency mode for the UI side while hidden in the tray
 mod memtrim; // 11 Nov 2026: trim memory again when it grows while hidden (recorder restarts touch driver set-up memory)
 mod sheet_tiles; // 11 Nov 2026: the player's seek pictures as 60 small images (the whole sheet per picture = ~400 MB VRAM)
@@ -1385,6 +1389,8 @@ fn main() {
                     let d = root.join(folder.as_str());
                     open_folder(std::path::Path::new(&d));
                 }
+                "icon" => lib_merge::icon_ui(&a, lib.clone(), folder.to_string(), sync.clone()),
+                "icon-x" => { foldicon::clear(&folder); lib.changed_all(); sync(true); }
                 "delete" => {
                     match lib.delete_folder(&folder) {
                         Ok(()) => {
@@ -2893,17 +2899,16 @@ fn main() {
             }
             // made in .thumbs (a dot folder the library skips), then moved next to the clip: no half-made card
             let tmp = root.join(".thumbs").join(format!("{base}.saving.{ext}"));
-            let exact = pl.get_exact();
             pl.set_busy(true);
             // its own progress box in the notes stack (its bar follows ffmpeg's progress)
-            let pb = prog_box(if has_cuts || exact { "Exporting (re-encoding)…" } else { "Exporting…" }); // Echo's texts
+            let pb = prog_box(if has_cuts { "Exporting (re-encoding)…" } else { "Exporting…" }); // Echo's texts
             prog_set(pb, None, None, Some(0.0));
             let (src, w2, root2) = (c.path.clone(), w.clone(), root.clone());
             let tdir = root.join(".thumbs");
             let (mix, whole) = (pl_cuts::sound::wanted(&c.path), !has_cuts && s0 < 0.05 && s1 > d - 0.05);
             let job = move || -> Result<(PathBuf, PathBuf, Option<f64>), String> {
-                // Exact / cuts re-encode with Echo's chain (AMF -> NVENC -> QSV -> libx264)
-                pl_tracks::save(&ff, &src, whole, mix.as_ref(), &tmp, &|to| pl_actions::encode_trim(&ff, &src, s0, s1, exact, &keep, has_cuts, d, to, &pl_actions::bar_ticker(pb)), s1 - s0, &pl_actions::bar_ticker(pb))?;
+                // cuts re-encode with Echo's chain (AMF -> NVENC -> QSV -> libx264)
+                pl_tracks::save(&ff, &src, whole, mix.as_ref(), &tmp, &|to| pl_actions::encode_trim(&ff, &src, s0, s1, &keep, has_cuts, d, to, &pl_actions::bar_ticker(pb)), s1 - s0, &pl_actions::bar_ticker(pb))?;
                 if let Err(e) = std::fs::rename(&tmp, &out) {
                     let _ = std::fs::remove_file(&tmp);
                     return Err(e.to_string());
@@ -2925,7 +2930,7 @@ fn main() {
                     .arg(&thumb)
                     .stdin(std::process::Stdio::null())
                     .output();
-                // its real length (a copy without "Exact" starts at the keyframe before the selection)
+                // its real length
                 let probe = edrender::ffprobe(&ff); // next to ffmpeg (ECHO_FFMPEG too), else PATH
                 let mut pc = std::process::Command::new(probe);
                 #[cfg(windows)]
@@ -3763,7 +3768,7 @@ fn main() {
             let vfps = m.val_f64("container-fps").unwrap_or(0.0);
             if !p.info_done && !vw.is_empty() {
                 p.info_done = true;
-                log_to(&mut p.log, crate::specs::set_player_decode(&hw, &codec));
+                log_to(&mut p.log, crate::specs::set_player_decode(&hw, &codec) + &crate::specs::player_colours(|k| m.get(k)));
                 if let Some(idx) = p.clip {
                     let c = lib.clip(idx);
                     pl.set_info_chips(info_chips(&c, Some((vh.clone(), codec.clone(), vfps))));

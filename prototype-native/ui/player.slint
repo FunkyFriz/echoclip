@@ -48,7 +48,6 @@ export global Play {
     in-out property <bool> trimming;
     in-out property <float> t0: 0;         // fractions of the clip
     in-out property <float> t1: 1;
-    in-out property <bool> exact;
     in-out property <bool> busy;           // saving a trimmed copy
     in-out property <bool> gif-busy;       // a GIF of the selection is being made (Echo: trim.busy + #tgif disabled)
     // 9 Nov: cut out middle parts on the strip - Shift+drag highlights (h0..h1), X cuts it; cuts = flat
@@ -634,49 +633,6 @@ component DinField inherits Rectangle {
                 root.focus-out(self.text);
             }
         }
-    }
-}
-
-// a small checkbox (Echo's label.chk)
-// Echo's <label class="chk">: the box AND its text are clickable, the label's title shows as a tooltip.
-// (A HorizontalLayout gave the TouchArea its own cell beside the text, so neither the box nor "Exact" took a click.)
-component Check inherits Rectangle {
-    in-out property <bool> checked;
-    in property <string> text;
-    in property <string> tip;
-    width: hl.preferred-width;
-    hl := HorizontalLayout {
-        spacing: 6px;
-        Rectangle {
-            y: (parent.height - 16px) / 2;
-            width: 16px;
-            height: 16px;
-            border-radius: T.r-s;
-            border-width: 1.5px;
-            border-color: root.checked ? T.accent : T.muted;
-            background: root.checked ? T.accent : transparent;
-            if root.checked: Icon {
-                width: 12px;
-                height: 12px;
-                commands: Ic.check;
-                stroke: T.on-accent;
-                stroke-width: 3px;
-            }
-        }
-        Text {
-            text: root.text;
-            font-size: T.fs-s;
-            color: T.muted;
-            vertical-alignment: center;
-        }
-    }
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.checked = !root.checked; }
-    }
-    TipArea {
-        text: root.tip;
-        hover: ta.has-hover && !ta.pressed;
     }
 }
 
@@ -1987,11 +1943,6 @@ export component PlayerView inherits Rectangle {
                         vertical-alignment: center;
                     }
                     if fit.cut-on && tctl.cut: Rectangle { width: 4px; }
-                    if fit.exact-on: Check {
-                        text: Tr.t("Exact");
-                        tip: Tr.t("Frame-exact start (re-encodes, a bit slower)"); // was a TipArea cell with no hover
-                        checked <=> Play.exact;
-                    }
                     SoundBtn { word: fit.sound-word; }
                     Btn {
                         y: 3px;

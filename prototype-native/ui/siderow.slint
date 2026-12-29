@@ -232,12 +232,13 @@ export component NavBtn inherits Rectangle {
     in property <bool> menu-ok;           // folder rows: right-click menu
     in property <bool> menu-real;         // a real folder (not only a name prefix)
     in property <bool> menu-empty;        // no clips inside: Delete is offered
+    in property <bool> menu-own;          // it has a picture somebody picked: that can be taken away
     in property <[string]> merge-to;      // "Merge into <folder>" items
     in property <bool> card-drop;         // a dragged CARD may be dropped here (folders + "All clips")
     callback clicked;
     callback drag-start();
     callback drag-end();
-    callback folder-act(string);          // "new" / "rename" / "delete" / "open" / "notreal"
+    callback folder-act(string);          // "new" / "rename" / "icon" / "icon-x" / "delete" / "open" / "notreal"
     callback renamed(string);
     property <bool> dragged;
     property <length> rel: FDrag.py - self.absolute-position.y;
@@ -343,6 +344,7 @@ export component NavBtn inherits Rectangle {
     fm := FolderMenu {
         real: root.menu-real;
         empty: root.menu-empty;
+        own: root.menu-own;
         merge-to: root.merge-to;
         act(k) => { root.folder-act(k); }
     }

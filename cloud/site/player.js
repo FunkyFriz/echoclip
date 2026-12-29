@@ -61,6 +61,15 @@
         <div class="epline" role="slider" tabindex="0" aria-label="Speed" aria-valuemin="0.1" aria-valuemax="4"><i></i><b></b>${STEPS.map((x) => `<u style="left:${(Math.log(x / SLOW) / Math.log(FAST / SLOW) * 100).toFixed(2)}%"></u>`).join("")}<s></s></div>
     </div>`;
   box.appendChild(ui);
+  // calls `go` each time the video plays from its start again: Replay, a loop, the timeline pulled back to 0 (then once it plays)
+  const fromStart = ((v, go) => {
+    let away = false;
+    const look = () => {
+      if (v.currentTime > 1) away = true;
+      else if (away && !v.paused && !v.seeking && v.currentTime < 0.6) { away = false; go(); }
+    };
+    for (const e of ["playing", "seeked", "timeupdate"]) v.addEventListener(e, look);
+  });
   // Echo watermark: sits on the picture itself (not on black bars), same size/spot as the burned-in one,
   // and its animation (0.75 s of nothing, then 1.6 s) starts when the video does
   const wm = box.querySelector(".wm");
@@ -81,8 +90,15 @@
       wm.style.right = bw - (left + pw) + ph * 0.025 + "px";
       wm.style.bottom = bh - (top + ph) + ph * 0.025 + "px";
     };
-    let shown = false;
-    const show = () => { if (shown) return; shown = true; place(); wm.src = src; wm.style.visibility = ""; };
+    let shown = false, file = null, now = "";
+    const show = () => { if (shown) return; shown = true; place(); wm.src = src; wm.style.visibility = ""; fromStart(v, move); };
+    // the same address again keeps showing the last picture: a new one for the same bytes makes it move from the start
+    const move = async () => {
+      try { file ||= await (await fetch(src)).blob(); } catch { return; }
+      const old = now;
+      wm.src = now = URL.createObjectURL(file);
+      if (old) URL.revokeObjectURL(old);
+    };
     v.addEventListener("loadedmetadata", place);
     v.addEventListener("playing", show);
     v.addEventListener("pause", () => { if (!shown) show(); });

@@ -929,6 +929,8 @@ impl Capture {
             };
             let venum = vdev.CreateVideoProcessorEnumerator(&cdesc).map_err(e("VP enumerator"))?;
             let vproc = vdev.CreateVideoProcessor(&venum, 0).map_err(e("VideoProcessor"))?;
+            // On by default: the driver may then "improve" the picture by itself (contrast, colours, sharpness). A clip shows what was on screen.
+            vctx.VideoProcessorSetStreamAutoProcessingMode(&vproc, 0, false);
             // Colours: the desktop is full-range sRGB; players expect TV-range (16-235) BT.709 YUV.
             // Without this the processor wrote full-range values into a stream labelled TV-range -> dark, crushed clips.
             if let Ok(vc1) = vctx.cast::<ID3D11VideoContext1>() {
@@ -1536,7 +1538,7 @@ pub static TEST_REFUSE_MAX_QP: AtomicBool = AtomicBool::new(false);
 
 struct Encoder {
     /// goes first: shuts the encoder down before the rest lets go of it (encshut.rs)
-    _end: crate::encshut::Ender,
+    end: crate::encshut::Ender,
     mft: IMFTransform,
     api: Option<ICodecAPI>,
     events: IMFMediaEventGenerator,
@@ -1646,7 +1648,7 @@ impl Encoder {
             let mut order: Vec<usize> = vec![idx];
             order.extend((0..list.len()).filter(|&i| i != idx));
             let mut picked: Option<IMFTransform> = None;
-            let mut last_err = String::new();
+            let (mut last_err, mut nvidia) = (String::new(), false);
             for i in order {
                 let Some(act) = list[i].clone() else { continue };
                 let mut name_buf = [0u16; 256];
@@ -1659,7 +1661,7 @@ impl Encoder {
                         if let Ok(mut n) = ENCODER_NAME.lock() {
                             *n = ename.trim().to_string();
                         }
-                        picked = Some(m);
+                        (picked, nvidia) = (Some(m), vendor_of(&act).eq_ignore_ascii_case("VEN_10DE"));
                         break;
                     }
                     Err(x) => {
@@ -1674,7 +1676,7 @@ impl Encoder {
             }
             CoTaskMemFree(Some(acts as *const _));
             let mft = picked.ok_or(if last_err.is_empty() { "null activate".to_string() } else { last_err })?;
-            let end = crate::encshut::Ender(mft.clone(), log);
+            let end = crate::encshut::Ender::new(mft.clone(), nvidia, log);
 
             let attrs = mft.GetAttributes().map_err(e("GetAttributes"))?;
             attrs.SetUINT32(&MF_TRANSFORM_ASYNC_UNLOCK, 1).map_err(e("ASYNC_UNLOCK"))?;
@@ -1740,7 +1742,12 @@ impl Encoder {
                 "av1" => {}
                 _ => ot.SetUINT32(&MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_High.0 as u32).map_err(e("out profile"))?,
             }
-            mft.SetOutputType(0, &ot, 0).map_err(e("SetOutputType"))?;
+            let had = crate::enclight::set(api.as_ref(), nvidia, codec, log);
+            if let Err(x) = mft.SetOutputType(0, &ot, 0) {
+                if !crate::enclight::back(api.as_ref(), had) { return Err(e("SetOutputType")(x)); }
+                mft.SetOutputType(0, &ot, 0).map_err(e("SetOutputType"))?;
+                crate::enclight::it_was(log);
+            }
             // setting the output type can reset rate control on some drivers: apply it again
             if let (Some(api), true) = (&api, own.is_some()) {
                 let _ = set_own_rc(api, rc, |_| {});
@@ -1765,13 +1772,14 @@ impl Encoder {
             let _ = it.SetUINT32(&MF_MT_VIDEO_PRIMARIES, MFVideoPrimaries_BT709.0 as u32);
             let _ = it.SetUINT32(&MF_MT_TRANSFER_FUNCTION, MFVideoTransFunc_709.0 as u32);
             mft.SetInputType(0, &it, 0).map_err(e("SetInputType"))?;
+            crate::enclight::ready(api.as_ref(), had, log);
 
             let events: IMFMediaEventGenerator = mft.cast().map_err(e("event generator"))?;
             mft.ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0).map_err(e("BEGIN_STREAMING"))?;
             mft.ProcessMessage(MFT_MESSAGE_NOTIFY_START_OF_STREAM, 0).map_err(e("START_OF_STREAM"))?;
             // (the dark-scene cap changes the max QP: not with a recording's own rate control)
             let max_qp = own.is_none() && api.as_ref().map_or(false, |a| a.IsSupported(&CODECAPI_AVEncVideoMaxQP).is_ok());
-            Ok(Encoder { _end: end, mft, api, events, _mgr: mgr, mean_bps: avg_target, max_qp })
+            Ok(Encoder { end, mft, api, events, _mgr: mgr, mean_bps: avg_target, max_qp })
         }
     }
 
@@ -1803,6 +1811,7 @@ impl Encoder {
             sample.AddBuffer(&buf).map_err(e("AddBuffer"))?;
             sample.SetSampleTime(time).map_err(e("SetSampleTime"))?;
             sample.SetSampleDuration(dur).map_err(e("SetSampleDuration"))?;
+            self.end.fed();
             self.mft.ProcessInput(0, &sample, 0).map_err(e("ProcessInput"))
         }
     }
@@ -1888,7 +1897,7 @@ pub fn run(pipe: Pipe, stop: Arc<AtomicBool>, o: Opts, log: Log) -> bool {
 fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool, o: &Opts, log: Log, later: Log) -> Result<(), String> {
     let fps = o.fps;
     let gop = o.gop;
-    let mut enc = Encoder::new(cap, fps, o.bitrate_mbps * 1_000_000, gop, &o.codec, o.smart_bitrate, o.smart_quality, &o.rc, log)?;
+    let mut enc = crate::encshut::make(|| Encoder::new(&*cap, fps, o.bitrate_mbps * 1_000_000, gop, &o.codec, o.smart_bitrate, o.smart_quality, &o.rc, log))?;
     // dark scenes get a lower max QP while the encoder starves them (see DarkProbe)
     let mut probe = if enc.max_qp { unsafe { DarkProbe::new(cap.device(), cap.out_w(), cap.out_h()) } } else { None }; // SAFETY: the capture's own device.
     if probe.is_none() {
@@ -1939,6 +1948,7 @@ fn encode(cap: &mut impl FrameSrc, pool: usize, pipe: HANDLE, stop: &AtomicBool,
             let late = due <= now;
             if due > now {
                 std::thread::sleep(due - now);
+                if stop.load(Ordering::Relaxed) { break; } // no picture into an encoder that is about to end (encshut.rs)
             } else if now - due > frame * 2 {
                 LATE.fetch_add(1, Ordering::Relaxed);
             }

@@ -4176,7 +4176,9 @@
   "Basic": "Einfalt",
   "Best so far": "Best higartil",
   "Best this month": "Best henda mánaðin",
+  "Best of the last 30 days": "Best seinastu 30 dagarnar",
   "Best this week": "Best hesa vikuna",
+  "Best of the last 7 days": "Best seinastu 7 dagarnar",
   "Clipping lately": "Virkin í seinastuni",
   "Did a friend invite you?": "Hevur ein vinur boðið tær?",
   "Frames and glow": "Rammur og glóð",
@@ -4723,12 +4725,17 @@
   "Open settings": "Lat stillingar upp",
   "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Rita inn á Echo Cloud, ella bind í títt egna ský ella tín egna ambætara.",
   "These clips are already in the cloud": "Hesi klippini eru longu í skýnum",
+  "The update didn't finish downloading. Check your internet and try again.": "Dagføringin varð ikki tikin liðug niður. Kanna internetið og royn aftur.",
+  "Only MP4 clips can go to the cloud": "Bara MP4-klipp kunnu leggjast í skýið",
   "Upload": "Legg upp",
   "Upload the selected clips to your cloud": "Legg valdu klippini upp í títt ský",
   "Uploading 1 clip ({})": "Leggur 1 klipp upp ({})",
   "Uploading {} clips ({})": "Leggur {} klipp upp ({})",
   "Off (Free!)": "Sløkt (Ókeypis!)",
-  "Arabic": "Arabiskt"
+  "Arabic": "Arabiskt",
+  "Change icon…": "Skift ikon…",
+  "Remove your icon": "Tak títt ikon burtur",
+  "That picture can't be read": "Myndin kann ikki lesast"
  },
- "version": 80
+ "version": 82
 }

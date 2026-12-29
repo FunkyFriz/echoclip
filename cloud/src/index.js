@@ -70,7 +70,7 @@ import { asked, keepBuilds, withBuilds } from "./skipped.js";
 import { relNotes, syncReleasesIn } from "./relsync.js";
 import { polarSigOk } from "./polarsig.js";
 import { SWAP_STALE_COLUMN, endStale, hiddenPlays, oldContentGoes } from "./stalecopy.js";
-import { fixedFlag, updateUrl } from "./updurl.js"; // 16 Dec 2026: updates download the fixed copy
+import { fixedFlag, ownAnswer, ownFolder, ownFolders, updateUrl } from "./updurl.js"; // 16 Dec 2026: updates download the fixed copy
 import { changelogPage, noteParts } from "./changelog.js";
 import { clipVideoData } from "./clipdata.js";
 import { discordCard, STRIP } from "./linkcard.js";
@@ -2609,7 +2609,7 @@ async function pushedRelease(env, channel = "stable") {
   return rel;
 }
 /// POST /release/push from the public repo's release job, header x-release-key = secret RELEASE_KEY
-/// (also a GitHub secret in Resister0/echoclip). Body {version, notes, files: [names], sigs: {name: text}}.
+/// (also a GitHub secret in Resister0/echoclip). Body {version, notes, files: [names], sigs: {name: text}, own: folder (updurl.js)}.
 async function releasePush(req, env) {
   const key = req.headers.get("x-release-key") || "", want = env.RELEASE_KEY || "";
   if (!(await allow(env, `relpush:${netOf(req)}`, 30, 3600))) return fail("slow down", 429);
@@ -2632,7 +2632,7 @@ async function releasePush(req, env) {
   if (channel === "stable") for (const a of assets) a.id = `push:${v}:${a.name}`;   // same ids as before
   const at = now();
   const rel = { name: `Echo ${v}`, body: `Built from: ${notes}`, published_at: new Date(at * 1000).toISOString(),
-    created_at: new Date(at * 1000).toISOString(), public: true, pushed: true, channel, fixed: fixedFlag(b, channel), assets };
+    created_at: new Date(at * 1000).toISOString(), public: true, pushed: true, channel, fixed: fixedFlag(b, channel), own: ownFolder(b, v), assets };
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS pushedrel (id INTEGER PRIMARY KEY, rel TEXT NOT NULL, at INTEGER NOT NULL)").run();
   if (channel !== "stable") { pushedCache.delete(channel); await keepBuilds(env, [await pushedRelease(env, channel), rel]); }   // "What's new" on Beta / Dev
   await env.DB.prepare("INSERT OR REPLACE INTO pushedrel (id, rel, at) VALUES (?, ?, ?)").bind(CHANNEL_ROW[channel], JSON.stringify(rel), at).run();
@@ -2640,7 +2640,7 @@ async function releasePush(req, env) {
   // beta / dev builds stay out of the changelog, What's new and the admin's "newest version"
   if (channel !== "stable") {
     console.log("release: pushed", channel, v, assets.length, "files");
-    return json({ ok: true, version: v, files: assets.length, channel });
+    return json({ ok: true, version: v, files: assets.length, channel, own: await ownFolders(env) });
   }
   try {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS releases (version TEXT PRIMARY KEY, notes TEXT NOT NULL, at INTEGER NOT NULL, sha TEXT)").run();
@@ -2649,7 +2649,7 @@ async function releasePush(req, env) {
     await env.DB.prepare("UPDATE releases SET built = 1 WHERE version = ?").bind(v).run();   // it came out
   } catch {}
   console.log("release: pushed", v, assets.length, "files");
-  return json({ ok: true, version: v, files: assets.length });
+  return json({ ok: true, version: v, files: assets.length, own: await ownFolders(env) });
 }
 /// newest release that has `file` (and its .sig when `withSig`)
 async function release(env, file, withSig, channel = "stable") {
@@ -2814,14 +2814,15 @@ async function update(env, target, current, channel = "stable") {
   const version = relVersion(rel);
   // 7 Dec 2026, the kill switch for every channel: the admin page's switch "hold-updates@<version>" stops offering that
   // version within a minute (stable versions can also be paused on the releases list)
-  if (version && (await flagsFor(env, version)).includes("hold-updates")) return none("paused");
+  const flags = version ? await flagsFor(env, version) : [];
+  if (flags.includes("hold-updates")) return none("paused");
   // a beta / dev build: offered as it is (the changelog table, pause / hide and "#" internal texts are stable's)
   if (rel && rel.channel && rel.channel !== "stable" && newer(version, current)) {
     const sig = rel.assets.find((a) => a.name === `${file}.sig`);
     if (!sig || !sig.sig_text) return none("no-signature");
     const notes = ((rel.body || "").match(/Built from: (.*)/) || [])[1] || "";
     const url = rel.assets.find((a) => a.name === file).browser_download_url;
-    return json({ version, notes: notes.replace(/^#\s*/, ""), pub_date: rel.published_at || rel.created_at, url, signature: sig.sig_text.trim(), channel: rel.channel });
+    return json({ version, notes: notes.replace(/^#\s*/, ""), pub_date: rel.published_at || rel.created_at, url, signature: sig.sig_text.trim(), channel: rel.channel, ...ownAnswer(rel, file, version, flags) });
   }
   if (!version || !newer(version, current)) {
     // is there a newer real release in the changelog table than what GitHub's lookup gave us? = stale answer
@@ -2863,7 +2864,7 @@ async function update(env, target, current, channel = "stable") {
   }
   // the installer from the SAME release as the signature
   const url = updateUrl(rel, file, version, publicRepo(env));
-  return json({ version, notes, pub_date: rel.published_at || rel.created_at, url, signature });
+  return json({ version, notes, pub_date: rel.published_at || rel.created_at, url, signature, ...ownAnswer(rel, file, version, flags) });
 }
 
 // ----- changelog: every published version + its "What changed?" text -----
@@ -3389,7 +3390,7 @@ const app = {
         if (url.searchParams.has("m")) await count(() => countPerf(req, env, url, um[1], um[3]));
         if (url.searchParams.get("first") === "1") await count(() => countInstall(req, env, um[1], um[3], who));
         // 7 Dec 2026: Echo 2.0.48+ sends cr=1 once after it crashed (crashmark.rs) - the crash-free rate per version
-        if (url.searchParams.get("cr") === "1") await count(() => countCrash(req, env, um[1], um[3], { bump, allow, netOf }));
+        if (url.searchParams.get("cr") === "1") await count(() => countCrash(req, env, um[1], url.searchParams.get("cv") || um[3], { bump, allow, netOf })); // cv = an update came after the crash
         await count(() => noteChoice(env, req, url, who, { sha256 }));   // com=: is Community on there
         await count(() => noteDayOne(env, req, url, who, { sha256, allow }));   // did a new PC save a clip on a later day, do clips save
         const res = await update(env, um[1], um[3], ch);

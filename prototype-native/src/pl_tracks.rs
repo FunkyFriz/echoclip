@@ -313,7 +313,7 @@ mod tests {
         mix.rows[0].vol = 0.5; // the game 6 dB down
 
         let quiet = |_: f64| {};
-        let trim = |to: &Path| crate::pl_actions::encode_trim(ff, &clip, 2.5, 9.0, false, &[(2.5, 9.0)], false, 10.0, to, &quiet);
+        let trim = |to: &Path| crate::pl_actions::encode_trim(ff, &clip, 2.5, 9.0, &[(2.5, 9.0)], false, 10.0, to, &quiet);
         let (plain, new, all) = (dir.join("plain.mp4"), dir.join("new.mp4"), dir.join("all.mp4"));
         save(ff, &clip, false, None, &plain, &trim, 6.5, &quiet).unwrap();
         save(ff, &clip, false, Some(&mix), &new, &trim, 6.5, &quiet).unwrap();

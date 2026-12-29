@@ -88,6 +88,40 @@ fn state(a: &AppWindow) -> (bool, bool, bool, bool) {
     }
 }
 
+/// Nothing of Echo's window can be seen: other windows lie over all of it, a game in fullscreen for example. Echo on a second screen while
+/// something else has the keyboard isn't covered, and neither is one that shows at a side by more than a tenth.
+#[cfg(windows)]
+pub fn covered(a: &AppWindow) -> bool {
+    use windows_sys::Win32::Foundation::{POINT, RECT};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowRect, GetWindowThreadProcessId, WindowFromPoint};
+    let Some(h) = hwnd(a) else { return false };
+    let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+    // SAFETY: window calls that only read; a window that is gone answers 0 or null.
+    unsafe {
+        if GetWindowRect(h, &mut r) == 0 {
+            return false;
+        }
+        !spots((r.left, r.top, r.right, r.bottom)).into_iter().any(|(x, y)| {
+            let mut pid = 0u32;
+            // click-through overlays aren't hit
+            GetWindowThreadProcessId(WindowFromPoint(POINT { x, y }), &mut pid);
+            pid == std::process::id()
+        })
+    }
+}
+/// Linux doesn't say what lies over a window
+#[cfg(not(windows))]
+pub fn covered(_: &AppWindow) -> bool {
+    false
+}
+
+/// 25 places all over a window (left, top, right, bottom)
+#[cfg(any(windows, test))]
+fn spots((l, t, r, b): (i32, i32, i32, i32)) -> Vec<(i32, i32)> {
+    let at = |from: i32, to: i32, n: i32| from + (to - from) * (2 * n + 1) / 10;
+    (0..25).map(|n| (at(l, r, n % 5), at(t, b, n / 5))).collect()
+}
+
 /// Linux: Echo's window has the keyboard (Wayland gives no z-order to check)
 #[cfg(not(windows))]
 fn state(a: &AppWindow) -> (bool, bool, bool, bool) {
@@ -311,6 +345,17 @@ mod wl {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_strip_of_echo_that_shows_is_found() {
+        // Echo from 100, 100 to 1100, 700: a window that leaves its right fifth free, or its lowest one, doesn't cover it
+        let s = spots((100, 100, 1100, 700));
+        assert_eq!(s.len(), 25);
+        assert!(s.iter().all(|&(x, y)| (100..1100).contains(&x) && (100..700).contains(&y)), "{s:?}");
+        assert!(s.iter().any(|p| p.0 >= 900) && s.iter().any(|p| p.1 >= 580), "{s:?}");
+        // a second screen left of the first one has places below 0
+        assert_eq!(spots((-1920, 0, 0, 1080))[0], (-1728, 108));
+    }
 
     #[test]
     fn toggles() {

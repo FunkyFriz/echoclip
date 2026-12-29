@@ -4176,7 +4176,9 @@
   "Basic": "Einfach",
   "Best so far": "Die besten bisher",
   "Best this month": "Die besten dieses Monats",
+  "Best of the last 30 days": "Die besten der letzten 30 Tage",
   "Best this week": "Die besten dieser Woche",
+  "Best of the last 7 days": "Die besten der letzten 7 Tage",
   "Clipping lately": "Zuletzt aktiv",
   "Did a friend invite you?": "Hat dich ein Freund eingeladen?",
   "Frames and glow": "Rahmen und Leuchten",
@@ -4723,12 +4725,17 @@
   "Open settings": "Einstellungen öffnen",
   "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Melde dich bei Echo Cloud an oder verbinde deine eigene Cloud oder deinen eigenen Server.",
   "These clips are already in the cloud": "Diese Clips sind schon in der Cloud",
+  "The update didn't finish downloading. Check your internet and try again.": "Das Update wurde nicht fertig heruntergeladen. Prüf dein Internet und versuch es noch mal.",
+  "Only MP4 clips can go to the cloud": "Nur MP4-Clips können in die Cloud",
   "Upload": "Hochladen",
   "Upload the selected clips to your cloud": "Die ausgewählten Clips in deine Cloud hochladen",
   "Uploading 1 clip ({})": "1 Clip wird hochgeladen ({})",
   "Uploading {} clips ({})": "{} Clips werden hochgeladen ({})",
   "Off (Free!)": "Aus (Kostenlos!)",
-  "Arabic": "Arabisch"
+  "Arabic": "Arabisch",
+  "Change icon…": "Symbol ändern…",
+  "Remove your icon": "Eigenes Symbol entfernen",
+  "That picture can't be read": "Dieses Bild lässt sich nicht lesen"
  },
- "version": 80
+ "version": 82
 }

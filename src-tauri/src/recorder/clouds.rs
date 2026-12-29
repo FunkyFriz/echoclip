@@ -784,7 +784,7 @@ impl Recorder {
         // The other clouds' clips come back with the next listing (the sync runs right after).
         let held = super::statelock::hold();
         let mut st = self.cloud_state();
-        st.files.clear();
+        upasked::signed_out(&mut st, all.is_empty());
         self.save_cloud_state(&st);
         drop(held);
         rebuild_echo_remote(&all)?;
@@ -814,7 +814,7 @@ impl Recorder {
         // signed out: no cloud-only clips in the library, no old links handed out
         let held = super::statelock::hold();
         let mut st = self.cloud_state();
-        st.files.clear();
+        upasked::signed_out(&mut st, true);
         self.save_cloud_state(&st);
         drop(held);
         super::listfile::remove(&self.thumbs_dir().join("links.json"));
@@ -1076,6 +1076,7 @@ impl Recorder {
         // cloud-savings marks follow the clip (the server moves its own with /move)
         if st.share_only.remove(&old_rel) { st.share_only.insert(new_rel.clone()); }
         if let Some(v) = st.smaller.remove(&old_rel) { st.smaller.insert(new_rel.clone(), v); }
+        if let Some(v) = st.whole.remove(&old_rel) { st.whole.insert(new_rel.clone(), v); }
         if st.h264.remove(&old_rel) { st.h264.insert(new_rel.clone()); }
         st.own.renamed(&old_rel, &new_rel);
         if let Some(v) = st.dups.remove(&old_rel) { st.dups.insert(new_rel.clone(), v); }
@@ -1297,7 +1298,7 @@ impl Recorder {
             // "game": like "all", but only once the game is closed (no upload traffic while playing)
             let game_running = self.last_game.lock().unwrap().as_ref().map_or(false, |(_, t)| t.elapsed().as_secs() < 15);
             let every = cfg.cloud_upload == "all" || (cfg.cloud_upload == "game" && !game_running);
-            let rel_of = |c: &ClipInfo| if c.folder.is_empty() { format!("{}.mp4", c.name) } else { format!("{}/{}.mp4", c.folder, c.name) };
+            let rel_of = upasked::name_in_cloud;
             let auto = |c: &ClipInfo| favs.contains(&c.name) || (every && c.modified >= cfg.cloud_since);
             // cloud-savings: a clip uploaded only for a share link that now counts as backed up (favourite / auto
             // upload): Echo Cloud keeps it when the link expires

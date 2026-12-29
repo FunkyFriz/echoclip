@@ -295,7 +295,7 @@ pub fn clip_from(path: &Path, root: &Path) -> Option<Clip> {
 
 /// Echo's settings.json (hotkeys, storage limit), when it can be found
 /// a game -> the folder its new clips go to (settings.json folder_alias)
-fn folder_alias() -> BTreeMap<String, String> {
+pub fn folder_alias() -> BTreeMap<String, String> {
     echo_settings().and_then(|v| v.get("folder_alias").cloned()).and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default()
 }
 
@@ -1631,6 +1631,7 @@ impl LibModel {
             return Err("Move or delete the clips in it first".into());
         }
         std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
+        crate::foldicon::gone(&rel);
         *self.disk_dirs.borrow_mut() = None;
         let par = parent_of(&rel).to_string();
         let leaf = rel.rsplit('/').next().unwrap_or(&rel).to_string();
@@ -1776,6 +1777,7 @@ impl LibModel {
         if let Some(e) = ff.err {
             return Err(e);
         }
+        crate::foldicon::moved(&old, "", true);
         let moved = ff.merged.unwrap_or_default();
         let root = self.root();
         let src = root.join(&old);
@@ -1841,6 +1843,7 @@ impl LibModel {
         if let Some(e) = ff.err {
             return Err(e);
         }
+        crate::foldicon::moved(&old, &new, ff.merged.is_some());
         // merge: which file went where (a clip with the same name may already be there)
         let merged = ff.merged;
         // the clips follow in place (same ids); merged clips that got a new name are picked up by sync_disk
@@ -2279,15 +2282,6 @@ impl LibModel {
         self.nav_items().iter().filter(|n| !n.folder.is_empty()).map(|n| (n.folder.to_string(), n.depth as usize)).collect()
     }
 
-    /// this PC's own icon files for a top folder: <Echo's data folder>/icons/<safe name>.png of the folder's own name,
-    /// then of games whose new clips go to this folder (settings.json folder_alias)
-    fn local_icon_files(folder: &str, alias: &BTreeMap<String, String>) -> Vec<PathBuf> {
-        let Some(dir) = crate::settings::path().parent().map(|p| p.join("icons")) else { return vec![] };
-        let safe = |s: &str| s.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' || c == '.' { c } else { '_' }).collect::<String>();
-        let mut names = vec![folder.to_string()];
-        names.extend(alias.iter().filter(|(_, v)| v.eq_ignore_ascii_case(folder)).map(|(k, _)| k.clone()));
-        names.into_iter().map(|n| dir.join(format!("{}.png", safe(&n)))).collect()
-    }
     /// Settings > Games > Your games (29 Nov 2026 - it listed every top folder, so a folder made by hand ("Mixed")
     /// showed up as a game): the games Echo saw (games.json), the top folders that are games by Home's test (:
     /// a game icon, a game's clips go there, or Echo named its clips after it), and games of clips in the main folder
@@ -2317,28 +2311,25 @@ impl LibModel {
                 && c.name.to_lowercase().strip_prefix(&tl).is_some_and(|rest| date_at(rest) == Some(0)));
             let game = seen.iter().any(|g| g.eq_ignore_ascii_case(&t))
                 || alias.values().any(|v| v.eq_ignore_ascii_case(&t))
-                || Self::game_icon_path(&t).is_some()
+                || crate::foldicon::of_game(&t).is_some()
                 || named;
             if game { add(&t); }
         }
         out.sort_by_key(|g| g.to_lowercase());
         out
     }
-    /// a game's icon file: this PC's own (also of games whose clips go to that folder), else the account's (game_sync), else the website's (gamepic)
-    pub fn game_icon_path(folder: &str) -> Option<PathBuf> {
-        let alias = folder_alias();
-        Self::local_icon_file(folder, &alias).or_else(|| [crate::game_sync::icon_file(folder), crate::gamepic::icon_file(folder)].into_iter().find(|p| p.is_file()))
+    /// what a folder shows: the picture somebody picked for it, else its game's icon (foldicon.rs says where they are)
+    fn folder_icon(&self, folder: &str, alias: &BTreeMap<String, String>) -> Option<Image> {
+        self.first_icon(crate::foldicon::file(folder)).or_else(|| self.game_icon(folder, alias))
     }
-    /// cloud-games: the first of local_icon_files that exists (the one Echo sends to the account)
-    pub fn local_icon_file(folder: &str, alias: &BTreeMap<String, String>) -> Option<PathBuf> {
-        Self::local_icon_files(folder, alias).into_iter().find(|p| p.is_file())
-    }
-
-    /// Echo's game icon for a top folder (the old sidebar's gameIcons): this PC's own (local_icon_files), else the
-    /// Echo Cloud account's icon of that game (cloud-games, 12 Nov 2026: a game played on another PC - game_sync.rs)
     fn game_icon(&self, folder: &str, alias: &BTreeMap<String, String>) -> Option<Image> {
-        let mut paths = Self::local_icon_files(folder, alias);
-        paths.extend([crate::game_sync::icon_file(folder), crate::gamepic::icon_file(folder)]);
+        let icon = self.first_icon(crate::foldicon::exact(folder, alias)).or_else(|| self.first_icon(crate::foldicon::others(folder)));
+        if icon.is_none() {
+            crate::gamepic::missing(folder);
+        }
+        icon
+    }
+    fn first_icon(&self, paths: impl IntoIterator<Item = PathBuf>) -> Option<Image> {
         for p in paths {
             let Ok(t) = std::fs::metadata(&p).and_then(|m| m.modified()) else { continue };
             let mut cache = self.icon_cache.borrow_mut();
@@ -2357,14 +2348,13 @@ impl LibModel {
                 return img;
             }
         }
-        crate::gamepic::missing(folder);
         None
     }
 
     /// the pictures of several games at once, for the Storage window
     pub fn icons_of<'a>(&self, folders: impl Iterator<Item = &'a str>) -> HashMap<String, Image> {
         let alias = folder_alias();
-        folders.filter_map(|f| Some((f.to_string(), self.game_icon(f, &alias)?))).collect()
+        folders.filter_map(|f| Some((f.to_string(), self.folder_icon(f, &alias)?))).collect()
     }
 
     pub fn nav_items(&self) -> Vec<NavItem> {
@@ -2419,7 +2409,9 @@ impl LibModel {
         // each folder is looked up on the disk once (it was once for every other folder, on the window's thread)
         let real: BTreeSet<&str> = folders.iter().map(String::as_str).filter(|f| root.join(f).is_dir() && !folder_reserved(f)).collect();
         for (k, f) in folders.iter().enumerate() {
-            let icon = if f.contains('/') { None } else { self.game_icon(f, &alias) };
+            let game = if f.contains('/') { None } else { self.game_icon(f, &alias) };
+            let (own, is_game) = (self.first_icon(crate::foldicon::file(f)), game.is_some());
+            let (has_own, icon) = (own.is_some(), own.or(game));
             let lit = crate::navlight::of_icon(icon.as_ref());
             let depth = f.matches('/').count();
             let label = f.rsplit('/').next().unwrap_or(f);
@@ -2436,6 +2428,8 @@ impl LibModel {
                 real: real.contains(f.as_str()),
                 drop: "".into(),
                 has_img: icon.is_some(),
+                own_img: has_own,
+                game_img: is_game,
                 img: icon.unwrap_or_default(),
                 lit: lit.is_some(),
                 lit_a: lit.unwrap_or_default().0,
@@ -2487,7 +2481,7 @@ impl LibModel {
             .iter()
             .filter(|(n, _)| hit(n))
             .map(|(n, c)| {
-                let icon = self.game_icon(n, &alias);
+                let icon = self.folder_icon(n, &alias);
                 FOpt { group: "game".into(), key: n.as_str().into(), label: n.as_str().into(), count: *c as i32, on: on("game", n), has_img: icon.is_some(), img: icon.unwrap_or_default() }
             })
             .collect();
@@ -2683,7 +2677,7 @@ impl LibModel {
         // 9 Nov: Echo's .gico - the game's icon top-left on the picture (gameIcons[gameOf(c)]); the same
         // icons/<game>.png + cache as the sidebar folders
         let game_top = c.game.split('/').next().unwrap_or("").to_string();
-        let gicon = if game_top.is_empty() { None } else { self.game_icon(&game_top, &BTreeMap::new()) };
+        let gicon = if game_top.is_empty() { None } else { self.folder_icon(&game_top, &BTreeMap::new()) };
         let job = crate::lib_cards::job_of(&c.path);
         Card {
             has_gicon: gicon.is_some(),

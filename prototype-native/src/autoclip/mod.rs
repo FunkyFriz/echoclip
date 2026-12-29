@@ -67,11 +67,12 @@ fn mark(version: &str) -> String {
 
 /// The saved list, as Echo `version` may use it. The server's switch for one version ("off:gsr_times@2.0.65") arrives without the "@2.0.65",
 /// so after an update it also held for the first run of the new Echo, which has the fix: the recorder starts before the first update check
-/// (26 Dec 2026). Only this one goes: any other switch rather stays on for half a minute too long.
+/// (26 Dec 2026). The same for the encoder's effort (enclight.rs), or a new beta would be tried without it. Only these go: any other
+/// switch rather stays on for half a minute too long.
 fn kept(text: &str, version: &str) -> Vec<String> {
     let mut l: Vec<String> = serde_json::from_str(text).unwrap_or_default();
     if !l.contains(&mark(version)) {
-        l.retain(|x| x != "off:gsr_times" && !x.starts_with("for:"));
+        l.retain(|x| x != "off:gsr_times" && x != "off:encoder_light" && !x.starts_with("for:"));
     }
     l
 }
@@ -586,8 +587,8 @@ fn reg_text(key: &str, name: &str) -> Option<String> {
     (r == 0).then(|| String::from_utf16_lossy(&buf[..(len as usize / 2).saturating_sub(1)]))
 }
 
-/// Every Steam library's steamapps/common/<game> that exists.
-pub fn steam_game(dir: &str) -> Option<std::path::PathBuf> {
+/// The steamapps folder of every Steam library (the first one can be in it twice).
+pub fn steam_libs() -> Vec<std::path::PathBuf> {
     let mut libs = vec![];
     for r in steam_roots() {
         libs.push(r.join("steamapps"));
@@ -595,7 +596,12 @@ pub fn steam_game(dir: &str) -> Option<std::path::PathBuf> {
             libs.extend(vdf_paths(&t).into_iter().map(|p| std::path::PathBuf::from(p).join("steamapps")));
         }
     }
-    libs.into_iter().map(|l| l.join("common").join(dir)).find(|p| p.is_dir())
+    libs
+}
+
+/// Every Steam library's steamapps/common/<game> that exists.
+pub fn steam_game(dir: &str) -> Option<std::path::PathBuf> {
+    steam_libs().into_iter().map(|l| l.join("common").join(dir)).find(|p| p.is_dir())
 }
 
 fn vdf_paths(t: &str) -> Vec<String> {
@@ -638,6 +644,7 @@ mod tests {
         assert_eq!(kept(old, "2.0.66"), ["valorant", "off:auto_shout"], "2.0.65 wrote no version");
         assert_eq!(kept(r#"["off:gsr_times","for:2.0.66"]"#, "2.0.66"), ["off:gsr_times", "for:2.0.66"], "its own list counts");
         assert_eq!(kept(r#"["off:gsr_times","for:2.0.66"]"#, "2.0.67"), Vec::<String>::new());
+        assert_eq!(kept(r#"["off:encoder_light","for:2.0.70-dev.1"]"#, "2.0.70-dev.2"), Vec::<String>::new());
         assert!(kept("", "2.0.66").is_empty() && kept("not json", "2.0.66").is_empty());
     }
 

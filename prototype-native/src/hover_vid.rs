@@ -338,15 +338,24 @@ pub mod shown {
             a.window().request_redraw();
         }
     }
+    /// The other value than the last time. Kept here and never read back from the window: Slint draws once more when something changes that was
+    /// read for this drawing, so on a screen of 144 Hz and more each picture of a clip drew the whole window twice (28 Dec 2026)
+    fn turn(p: Place) -> bool {
+        thread_local!(static TICKS: std::cell::Cell<[bool; PLACES.len()]> = const { std::cell::Cell::new([false; PLACES.len()]) });
+        let mut t = TICKS.get();
+        t[p as usize] = !t[p as usize];
+        TICKS.set(t);
+        t[p as usize]
+    }
     /// before the window draws, with its OpenGL context current
     pub fn draw(gl: Option<&glow::Context>, a: &AppWindow) {
         onscreen::draw(gl, |p, i| match (i, p) {
             (Some(i), _) => show(a, p, i),
             // the same texture with new contents: a property that flips has the picture drawn again. Without it the picture under the
             // mouse stood still, its round corners are drawn from a copy
-            (None, Place::Page) => a.global::<Cc>().set_tick(!a.global::<Cc>().get_tick()),
-            (None, Place::Card) => a.global::<Fp>().set_tick(!a.global::<Fp>().get_tick()),
-            (None, Place::Peek) => a.global::<EdPeek>().set_tick(!a.global::<EdPeek>().get_tick()),
+            (None, Place::Page) => a.global::<Cc>().set_tick(turn(p)),
+            (None, Place::Card) => a.global::<Fp>().set_tick(turn(p)),
+            (None, Place::Peek) => a.global::<EdPeek>().set_tick(turn(p)),
         });
     }
     /// the window's OpenGL context goes: nothing may show a texture of it any more
@@ -355,6 +364,41 @@ pub mod shown {
         if let Some(a) = a {
             PLACES.into_iter().for_each(|p| show(&a, p, Image::default()));
         }
+    }
+}
+
+#[cfg(test)]
+mod tick_tests {
+    use i_slint_core::properties::{Property, PropertyTracker};
+    use std::{cell::Cell, pin::pin, rc::Rc};
+
+    /// The window as Slint keeps it: what is read while it draws is watched, a change of it asks for one more drawing
+    fn drawings(flip: impl Fn(std::pin::Pin<&Property<bool>>)) -> u32 {
+        let asked = Rc::new(Cell::new(0));
+        let n = asked.clone();
+        let window = pin!(PropertyTracker::<false, _>::new_with_dirty_handler(move || n.set(n.get() + 1)));
+        let tick = pin!(Property::new(false));
+        let window = window.as_ref();
+        for i in 0..11 {
+            window.evaluate_as_dependency_root(|| {
+                flip(tick.as_ref());
+                tick.as_ref().get(); // the picture reads it
+            });
+            if i == 0 {
+                asked.set(0); // the first drawing had to come anyway
+            }
+        }
+        asked.get()
+    }
+
+    #[test]
+    fn a_new_picture_doesnt_ask_for_a_second_drawing() {
+        let mine = Cell::new(false);
+        assert_eq!(drawings(|t| { mine.set(!mine.get()); t.set(mine.get()) }), 0);
+        assert_eq!(drawings(|t| t.set(!t.get())), 10, "read back from the window: twice each time");
+        let me = include_str!("hover_vid.rs");
+        let draw = me.split("pub fn draw(").nth(1).and_then(|s| s.split("pub fn lost(").next()).unwrap();
+        assert!(draw.contains("set_tick(turn(p))") && !draw.contains("get_"), "nothing is read from the window while it draws");
     }
 }
 

@@ -3,19 +3,43 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
-## Next version
+## 2.0.69 - 29 Dec 2026
+### New
+- Your own icon for a folder: right-click it in the Library and choose Change icon
+- Select several clips by dragging a box over them in the Library: start on an empty spot beside the clips
+### Changed
+- Community: "Best this week" is called "Best of the last 7 days" now, because that is what it counts
+- Folders you made or brought in from another app find their game's icon more often: when Steam has the game installed, or Echo saw it under a slightly different name
+- Windows: Echo's log says how busy Echo keeps your graphics card, and with what. It is only in the log, and we see it when you press "Send log"
+### Fixed
+- Community: a playing clip used the graphics card more than it had to on screens over 60 Hz
+- Windows: the next clip in Community no longer starts by itself while a game or another window covers Echo
+- Windows: a game whose icon couldn't be read the first time never got one
+- Windows: the graphics driver can't change the contrast or colours of a recording by itself any more
+- Linux: clips could be choppy when recording started while a Windows game was already running through Wine or Proton
+- Linux: the clip keys did nothing on some PCs while a YubiKey or another security key was plugged in
+- Windows: Echo could still crash and start again on NVIDIA cards, mostly when recording stopped or a setting changed
+- Windows: the player didn't start with some very old graphics drivers
+- With the replay buffer in memory, two pieces of a clip could change places after the PC stood still for a few seconds
+- Windows: a PC whose graphics card is too old to record says so, instead of asking for a driver update that can't help
+
+## 2.0.68 - 28 Dec 2026
 ### New
 - Echo in Arabic (العربية): Settings > Appearance > Language
 - Upload several clips at once: select them in the Library (Ctrl + A takes all of them) and click Upload. They go to Echo Cloud or your own cloud or server one after another, also when "Upload automatically" is off
 - Clips with music in Echo Cloud: after a copyright claim only the music can be turned off on your link. The game and the voices stay (for clips uploaded from this version on)
 ### Changed
 - Updates: the download shows how far it is and how fast, and goes on where it stopped when the connection breaks off
+- Updates after this one download from Echo's own storage first, and from GitHub when that doesn't work: much faster right after a release for many people
 - Discord says "lightweight game clipper with instant replays" when the mouse is on Echo's logo in your status
 - Turning Echo's logo on clips off says that it's free
 - Linux: sharper text (in betas for now, not in the Flatpak)
-- The logo on clips and share links waits a moment before it comes in, then the fox rolls into its place and its ears spring up
+- The logo on clips and share links waits a moment before it comes in, then the fox rolls into its place and its ears spring up. On a share link it does so each time the clip starts again
+- Trim: the box "Exact" is gone. Every trim starts exactly where you set it, MKV and WebM clips now too
 - Settings > App Settings: the language for captions is called "Caption language" now. Echo's own language is under Appearance
 ### Fixed
+- Other languages: the box in the sidebar that offers an update was in English
+- An update that can't be downloaded says so in plain words, and an internet break of up to a minute and a half in the middle of it is waited out
 - Other languages: the line under the clip on Home mixed up the game and the time ("vor FiveM · 3 Std."), and the time under screenshots was in English
 - Windows, NVIDIA: Echo could crash when recording stopped or started again
 - FiveM's logo was missing its top on Community pages, a few other games' logos had parts missing too

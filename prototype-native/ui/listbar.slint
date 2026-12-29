@@ -13,6 +13,7 @@ export global ListPos {
 // In every row: the one at the page's top edge reports the place
 export component RowSpot inherits Rectangle {
     in property <int> i;
+    in property <int> rows;      // how many the list has: with a new one above the page this row stays where it is, but it's further down the list
     in property <length> on;      // where the row's top is on the page
     in property <length> high;    // with the gap under it
     in property <length> card;
@@ -25,6 +26,7 @@ export component RowSpot inherits Rectangle {
     changed at => { root.tell(); }
     changed size => { root.tell(); }
     changed i => { root.tell(); }
+    changed rows => { root.tell(); }
 }
 
 export component ListBar inherits PageBar {

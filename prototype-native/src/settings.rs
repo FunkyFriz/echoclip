@@ -641,17 +641,9 @@ fn self_test_row(r: &mut R, setup: bool) {
     };
 }
 
-/// Echo's game icon file (<Echo's data folder>/icons/<safe name>.png, recorder.rs safe_name), "" = none
+/// the picture of a game's folder, "" = none
 fn game_icon_file(name: &str) -> String {
-    let safe: String = name.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' || c == '.' { c } else { '_' }).collect();
-    let p = echo_core::recorder::app_dir_pub().join("icons").join(format!("{safe}.png"));
-    if p.is_file() {
-        p.to_string_lossy().into_owned()
-    } else {
-        // 29 Nov 2026: FiveM showed a plain "F" though the library has its icon (from a game whose clips go there,
-        // or the account's icon of it)
-        crate::library::LibModel::game_icon_path(name).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()
-    }
+    crate::foldicon::file(name).or_else(|| crate::foldicon::of_game(name)).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
 thread_local! {

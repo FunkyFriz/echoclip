@@ -11,13 +11,35 @@ fn left(st: &CloudState, in_cloud: impl Fn(&str) -> bool, here: impl Fn(&str) ->
     st.asked.iter().filter(|rel| here(rel) && !there(rel)).cloned().collect()
 }
 
+/// A clip's name in the cloud, with the ending it has on the disk: "x.MP4" was looked for as "x.mp4" and never found
+pub(super) fn name_in_cloud(c: &ClipInfo) -> String {
+    let file = Path::new(&c.path).file_name().map_or_else(|| format!("{}.mp4", c.name), |n| n.to_string_lossy().to_string());
+    if c.folder.is_empty() { file } else { format!("{}/{file}", c.folder) }
+}
+
+/// The cloud's list has only .mp4 files, so the round would never send one of another kind
+fn can_go(rel: &str) -> bool {
+    Path::new(rel).extension().is_some_and(|x| x.eq_ignore_ascii_case("mp4"))
+}
+
+/// Signed out of a cloud. Without any left (`last`) nobody waits to go up any more: the next cloud can be somebody else's
+pub(super) fn signed_out(st: &mut CloudState, last: bool) {
+    st.files.clear();
+    if last {
+        st.asked.clear();
+    }
+}
+
 impl Recorder {
     /// These clips go to the cloud. Returns how many of them aren't there yet, and their size
     pub fn cloud_ask(&self, paths: &[String]) -> Result<(usize, u64), String> {
         if !self.cloud_on() {
             return Err("Set up the cloud first (Settings → Cloud)".into());
         }
-        let rels: BTreeSet<String> = paths.iter().filter_map(|p| self.rel_of(p)).collect();
+        let rels: BTreeSet<String> = paths.iter().filter_map(|p| self.rel_of(p)).filter(|r| can_go(r)).collect();
+        if rels.is_empty() && !paths.is_empty() {
+            return Err("Only MP4 clips can go to the cloud".into());
+        }
         let _held = super::statelock::hold();
         let mut st = self.cloud_state();
         let had = std::mem::replace(&mut st.asked, rels);
@@ -95,6 +117,23 @@ mod tests {
         };
         let got = left(&st, |r| r == "there.mp4" || r == "link.mp4", |r| r != "deleted.mp4");
         assert_eq!(got, set(&["new.mp4", "link.mp4"]));
+    }
+
+    #[test]
+    fn signing_out_empties_the_list() {
+        let mut st = CloudState { asked: set(&["a.mp4"]), files: vec![Default::default()], ..Default::default() };
+        signed_out(&mut st, false);
+        assert!(st.files.is_empty() && st.asked.len() == 1, "another cloud is still there for it");
+        signed_out(&mut st, true);
+        assert!(st.asked.is_empty());
+    }
+
+    #[test]
+    fn only_what_the_round_can_send_is_taken() {
+        assert!(can_go("CS2/a.mp4") && can_go("a.MP4") && !can_go("a.mkv") && !can_go("a.webm") && !can_go("mp4"));
+        let c = |path: &str, folder: &str| ClipInfo { path: path.into(), name: "a".into(), folder: folder.into(), size: 1, modified: 1 };
+        assert_eq!(name_in_cloud(&c("/clips/CS2/a.MP4", "CS2")), "CS2/a.MP4");
+        assert_eq!(name_in_cloud(&c("/clips/a.mp4", "")), "a.mp4");
     }
 
     /// Against a real cloud, a folder on this PC: HOME, XDG_CONFIG_HOME and TMPDIR on a scratch folder with rclone in it, ECHO_ASKED_CLOUD = an

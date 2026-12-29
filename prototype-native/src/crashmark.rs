@@ -8,18 +8,24 @@ fn mark_file() -> PathBuf {
     echo_core::recorder::app_dir_pub().join("crashed")
 }
 
-/// the panic hook: leave the mark (quietly - Echo is already going down)
-pub fn mark() {
-    let _ = std::fs::write(mark_file(), b"1");
+/// the panic hook: leave the mark (quietly - Echo is already going down). `ver` = the version that crashed, None = not known
+pub fn mark(ver: Option<&str>) {
+    let _ = std::fs::write(mark_file(), ver.unwrap_or("1"));
 }
 
-/// for the update check: true once after a crash when the numbers may be sent; the mark goes either way
-pub fn take(numbers_on: bool) -> bool {
-    take_from(&mark_file(), numbers_on)
+/// for the update check: what goes along once after a crash ("" = nothing) when the numbers may be sent; the mark goes either way
+pub fn take(numbers_on: bool) -> String {
+    take_from(&mark_file(), numbers_on, &crate::lib_set::app_version())
 }
 
-fn take_from(f: &Path, numbers_on: bool) -> bool {
-    std::fs::remove_file(f).is_ok() && numbers_on
+/// the version goes along when another one crashed than the one that asks
+fn take_from(f: &Path, numbers_on: bool, now: &str) -> String {
+    let ver = std::fs::read_to_string(f).unwrap_or_default();
+    if std::fs::remove_file(f).is_err() || !numbers_on {
+        return String::new();
+    }
+    let ver = ver.trim();
+    if ver != now && crate::errsend::is_version(ver) { format!("&cr=1&cv={ver}") } else { "&cr=1".into() }
 }
 
 // 16 Dec 2026: a version that dies in its first seconds (a panic before the 30 s update check, or a crash in a
@@ -142,12 +148,15 @@ mod tests {
         let d = std::env::temp_dir().join(format!("echo_crashmark_{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         let f = d.join("crashed");
-        assert!(!take_from(&f, true));
+        let take = |on| take_from(&f, on, "2.0.70");
+        assert_eq!(take(true), "");
+        for (mark, sent) in [("1", "&cr=1"), ("2.0.70", "&cr=1"), ("2.0.69", "&cr=1&cv=2.0.69"), ("2.0.69-beta.1\n", "&cr=1&cv=2.0.69-beta.1"), ("x&y=1", "&cr=1")] {
+            std::fs::write(&f, mark).unwrap();
+            assert_eq!(take(true), sent, "{mark}");
+            assert_eq!(take(true), "");
+        }
         std::fs::write(&f, b"1").unwrap();
-        assert!(take_from(&f, true));
-        assert!(!take_from(&f, true));
-        std::fs::write(&f, b"1").unwrap();
-        assert!(!take_from(&f, false));
+        assert_eq!(take(false), "");
         assert!(!f.exists());
         let _ = std::fs::remove_dir_all(&d);
     }

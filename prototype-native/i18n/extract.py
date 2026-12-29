@@ -199,7 +199,8 @@ def rs_texts(src):
 # that reach the screen through Tr.t(property) - the filters above leave them out
 # why an upload failed, word for word into the log and Send log: stays English
 AUTOCLIP_LINE = re.compile(r'^\s*\("auto_|\bname: "|set_status\(|toast\(|return "|=> "|^\s*"[^"]*",?\s*$')
-LOG_ONLY = ["True", "not sent",  # fontconfig's answer (engine.rs), and a line of oldicon.rs in the log
+LOG_ONLY = [", the connection broke off {} times", ", with a track without music", "download of {} broke off: {} of {} bytes", "{} sent another part than asked for", "{} brought only {} bytes so far",
+            "True", "not sent",  # fontconfig's answer (engine.rs), and a line of oldicon.rs in the log
             "echo cloud answered", "had a problem",  # words notes.rs looks for in a message
             "the drive didn't take the recording", "Impossible to open '", "{} guess",  # ffmpeg's words, and a mark next to a clip
             "Couldn't reach", "no answer for a part", "no upload id", "part answered {}: {}", "the copy is shorter than expected", "{} bytes sent, Echo Cloud has {}",

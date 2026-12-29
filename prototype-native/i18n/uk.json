@@ -4176,7 +4176,9 @@
   "Basic": "Проста",
   "Best so far": "Найкраще за весь час",
   "Best this month": "Найкраще за місяць",
+  "Best of the last 30 days": "Найкраще за останні 30 днів",
   "Best this week": "Найкраще за тиждень",
+  "Best of the last 7 days": "Найкраще за останні 7 днів",
   "Clipping lately": "Активні останнім часом",
   "Did a friend invite you?": "Тебе запросив друг?",
   "Frames and glow": "Рамки та сяйво",
@@ -4723,12 +4725,17 @@
   "Open settings": "Відкрити налаштування",
   "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Увійди в Echo Cloud або підключи свою хмару чи сервер.",
   "These clips are already in the cloud": "Ці кліпи вже в хмарі",
+  "The update didn't finish downloading. Check your internet and try again.": "Оновлення не завантажилося до кінця. Перевір інтернет і спробуй ще раз.",
+  "Only MP4 clips can go to the cloud": "У хмару можна завантажити лише кліпи MP4",
   "Upload": "Завантажити",
   "Upload the selected clips to your cloud": "Завантажити вибрані кліпи у твою хмару",
   "Uploading 1 clip ({})": "Завантажується 1 кліп ({})",
   "Uploading {} clips ({})": "Завантажується кліпів: {} ({})",
   "Off (Free!)": "Вимк. (Безкоштовно!)",
-  "Arabic": "Арабська"
+  "Arabic": "Арабська",
+  "Change icon…": "Змінити значок…",
+  "Remove your icon": "Видалити свій значок",
+  "That picture can't be read": "Не вдається прочитати це зображення"
  },
- "version": 80
+ "version": 82
 }

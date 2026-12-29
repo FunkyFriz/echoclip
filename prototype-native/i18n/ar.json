@@ -410,7 +410,9 @@
   "Best of the month": "أفضل ما في الشهر",
   "Best so far": "الأفضل حتى الآن",
   "Best this month": "الأفضل هذا الشهر",
+  "Best of the last 30 days": "الأفضل في آخر 30 يومًا",
   "Best this week": "الأفضل هذا الأسبوع",
+  "Best of the last 7 days": "الأفضل في آخر 7 أيام",
   "Beta": "Beta",
   "Beta gets new versions a little earlier than everyone else.": "تصل الإصدارات الجديدة إلى Beta قبل غيرها بقليل.",
   "Biggest first": "الأكبر أولًا",
@@ -2674,6 +2676,8 @@
   "Theme": "السمة",
   "There's already a folder called \"{}\". All clips in \"{}\" move into it. New {} clips will go there too.": "يوجد مجلد باسم «{}» من قبل. تنتقل كل مقاطع «{}» إليه. وتُحفظ مقاطع {} الجديدة هناك أيضًا.",
   "These clips are already in the cloud": "هذه المقاطع في السحابة أصلًا",
+  "The update didn't finish downloading. Check your internet and try again.": "لم يكتمل تنزيل التحديث. تحقق من اتصالك بالإنترنت وحاول مرة أخرى.",
+  "Only MP4 clips can go to the cloud": "يمكن رفع مقاطع MP4 فقط إلى السحابة",
   "These {} clips are only in the cloud - they will be gone for good.": "{1|هذا المقطع موجود في السحابة فقط - سيُحذف نهائيًا.|هذان المقطعان موجودان في السحابة فقط - سيُحذفان نهائيًا.|هذه المقاطع (#) موجودة في السحابة فقط - ستُحذف نهائيًا.|هذه المقاطع (#) موجودة في السحابة فقط - ستُحذف نهائيًا.|هذه المقاطع (#) موجودة في السحابة فقط - ستُحذف نهائيًا.}",
   "These {} clips are only in the cloud. You can restore them for up to 14 days: Settings > Cloud > Deleted clips.": "هذه المقاطع ({}) موجودة في السحابة فقط. يمكنك استعادتها خلال 14 يومًا: الإعدادات > السحابة > المقاطع المحذوفة.",
   "They can't like or comment on your clips or your wall anymore and stop following you. You can undo it here.": "لن يمكنه بعد الآن الإعجاب بمقاطعك أو جدارك أو التعليق عليها، وتتوقف متابعته لك. يمكنك التراجع عن ذلك هنا.",
@@ -3852,7 +3856,10 @@
   "✓ Healthy": "✓ سليم",
   "✓ Healthy · {} free": "✓ سليم · المتاح {}",
   "✓ Heard \"{}\". Echo Clip It works.": "✓ سمع Echo «{}». الأمر Echo Clip It يعمل.",
-  "✓ Your mic works (loudest {} dB).": "✓ الميكروفون يعمل (الأعلى {} dB)."
+  "✓ Your mic works (loudest {} dB).": "✓ الميكروفون يعمل (الأعلى {} dB).",
+  "Change icon…": "تغيير الأيقونة…",
+  "Remove your icon": "إزالة أيقونتك",
+  "That picture can't be read": "تعذّرت قراءة هذه الصورة"
  },
- "version": 1
+ "version": 3
 }

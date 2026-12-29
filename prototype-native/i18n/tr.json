@@ -4176,7 +4176,9 @@
   "Basic": "Basit",
   "Best so far": "Şimdiye kadarki en iyiler",
   "Best this month": "Bu ayın en iyileri",
+  "Best of the last 30 days": "Son 30 günün en iyileri",
   "Best this week": "Bu haftanın en iyileri",
+  "Best of the last 7 days": "Son 7 günün en iyileri",
   "Clipping lately": "Son zamanlarda klip paylaşanlar",
   "Did a friend invite you?": "Seni bir arkadaşın mı davet etti?",
   "Frames and glow": "Çerçeveler ve parıltı",
@@ -4723,12 +4725,17 @@
   "Open settings": "Ayarları aç",
   "Sign in to Echo Cloud, or connect a cloud or server of your own.": "Echo Cloud’da oturum aç ya da kendi bulutunu veya sunucunu bağla.",
   "These clips are already in the cloud": "Bu klipler zaten bulutta",
+  "The update didn't finish downloading. Check your internet and try again.": "Güncelleme tamamen indirilemedi. İnternetini kontrol edip tekrar dene.",
+  "Only MP4 clips can go to the cloud": "Buluta yalnızca MP4 klipler yüklenebilir",
   "Upload": "Yükle",
   "Upload the selected clips to your cloud": "Seçilen klipleri bulutuna yükle",
   "Uploading 1 clip ({})": "1 klip yükleniyor ({})",
   "Uploading {} clips ({})": "{} klip yükleniyor ({})",
   "Off (Free!)": "Kapalı (Ücretsiz!)",
-  "Arabic": "Arapça"
+  "Arabic": "Arapça",
+  "Change icon…": "Simgeyi değiştir…",
+  "Remove your icon": "Kendi simgeni kaldır",
+  "That picture can't be read": "Bu resim okunamıyor"
  },
- "version": 80
+ "version": 82
 }

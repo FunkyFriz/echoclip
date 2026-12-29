@@ -9,7 +9,7 @@ Yes, Echo clips automatically: its auto-clips save a clip by themselves on big m
 Last checked against the app: 12 December 2026 (Echo 2.0.52). What changed in each version: https://echoclip.link/changelog
 
 ## Recording
-- Replay buffer of up to 30 minutes; clips from 10 seconds to 30 minutes, each length on its own hotkey (keyboard, the middle or a side mouse button, Caps Lock, or an Xbox-style controller button combo). One key can do two jobs, for example save a clip and take a screenshot. The app is in 22 languages.
+- Replay buffer of up to 30 minutes; clips from 10 seconds to 30 minutes, each length on its own hotkey (keyboard, the middle or a side mouse button, Caps Lock, or an Xbox-style controller button combo). One key can do two jobs, for example save a clip and take a screenshot. The app is in 23 languages.
 - A Record button for whole sessions, a Bookmark key that marks the moment, and a key for full-resolution screenshots.
 - Record whole games (Settings > Quality > Recording, the Record button's menu, or the first-start setup; since Echo 2.0.40): Record starts by itself when a game opens and saves the whole game when it closes. The clip keys keep working while it records, so you get the whole match and the highlights.
 - Auto-clips (Settings > Auto-clips, off until you switch them on; since Echo 2.0.34): Counter-Strike 2 (aces, 3 or 4 kills in a round, knife and Zeus kills), Dota 2 (Rampage, Ultra kill, Triple kill, wins), Rocket League (goals, epic saves, hat tricks, demolitions), Minecraft Java (advancements, player kills, deaths), achievements in any Steam game and "When you shout" (a sudden yell or laugh into the mic while a game is open) save a clip by themselves, or only mark the moment. Echo uses what the game reports itself (Valve Game State Integration, the Rocket League Stats API, the Minecraft log, Steam's stats files) and never reads its memory. Valorant (Windows, from Echo 2.0.61): kills, found in the kill list of Echo's own recording.
@@ -20,7 +20,7 @@ Last checked against the app: 12 December 2026 (Echo 2.0.52). What changed in ea
 ## Sound
 - Seven sound tracks: the mix, desktop, microphone, game, voice chat (Discord, TeamSpeak, Mumble, Steam and more), browser and music. Each can be turned down later in the editor. An app Echo doesn't know can be put on the music, voice chat or browser track by hand.
 - Push-to-talk (also on a mouse button), a mute key and background noise removal for the microphone.
-- Game and voice chat sound can come from any output device instead of by app (Settings > Audio > Sound devices), for Elgato Wave Link, SteelSeries Sonar and similar setups.
+- Game and voice chat sound can come from any output device instead of by app (Settings > Audio), for Elgato Wave Link, SteelSeries Sonar and similar setups.
 
 ## Editing and sharing
 - Built-in editor: trim, cut out the middle, text, automatic captions written on your PC, vertical clips for TikTok and Shorts, montages of several clips, GIFs, several layer lanes, copy and paste of pieces.
@@ -34,7 +34,7 @@ Last checked against the app: 12 December 2026 (Echo 2.0.52). What changed in ea
 ## Storage
 - Echo Cloud: 5 GB free; 250 GB for EUR 4.95, 500 GB for EUR 9.95, 1 TB for EUR 19 a month. Clips show up on all your PCs.
 - Or back up for free to your own Google Drive, MEGA, pCloud, Filen, WebDAV, SFTP, S3 or a NAS.
-- Imports clips from Medal, SteelSeries Moments and Outplayed in one click, with their dates and game folders.
+- Imports clips from Medal, SteelSeries Moments, Outplayed, the NVIDIA App, AMD Adrenalin, Xbox Game Bar, Segra and OBS (its replays) in one click, with their dates and game folders. From Medal the titles, favourites, tags and bookmarks come along.
 - Can shrink old clips that aren't favourites to save space.
 
 ## How light it is

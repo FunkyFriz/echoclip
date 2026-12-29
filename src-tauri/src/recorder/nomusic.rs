@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::{log_line, mixfind, mp4box};
+use super::{log_line, mixfind, mp4box, CloudState};
 
 /// the server's switch (off:music_track): copies have the mix alone, as before
 pub static OFF: AtomicBool = AtomicBool::new(false);
@@ -15,6 +15,43 @@ pub static OFF: AtomicBool = AtomicBool::new(false);
 const NAME: &str = "Without music";
 /// browser and music (sound-tracks: the order never changes). Much music is a video in the browser
 const DROP: [u32; 2] = [5, 6];
+
+/// What goes up for a clip (cloudsave.rs `cloud_copy`)
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Goes {
+    /// the clip itself, or an AV1 clip's H.264 copy that is kept
+    Itself,
+    /// Echo Cloud's smaller copy, made for this upload
+    Small,
+    /// the clip with one more sound track (`beside`), made for this upload
+    Whole,
+}
+
+/// The file of `beside` for as long as it goes up. It is as big as the clip and made anew each time, so it goes on every way out: an upload that
+/// failed or was cancelled left it on the clips drive for a week
+pub(super) struct Passing(pub PathBuf);
+impl Drop for Passing {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+/// The cloud has this whole clip, with one more sound track: "Free up space" doesn't speak of a smaller copy, and the daily sweep may still make one.
+/// Known by its size too, so whatever else goes up for the clip later ends it
+pub(super) fn is_whole(st: &CloudState, rel: &str) -> bool {
+    st.whole.get(rel).is_some_and(|b| st.smaller.get(rel).is_some_and(|v| v[0] == *b))
+}
+
+/// the copy in the cloud isn't the clip itself, so the daily sweep leaves it alone
+pub(super) fn is_copy(st: &CloudState, rel: &str) -> bool {
+    st.h264.contains(rel) || st.smaller.contains_key(rel) && !is_whole(st, rel)
+}
+
+/// room in the cloud for the clip and the track; without it, the clip goes the way it always did and the upload says what's missing
+pub(super) fn fits(clip: &Path, left: Option<u64>) -> bool {
+    let size = fs::metadata(clip).map_or(0, |m| m.len());
+    left.is_none_or(|l| size + size / 10 + 1_000_000 < l)
+}
 
 /// the filter that makes the track, None = this clip needs none. `clip` = the first input
 pub(super) fn filter(clip: &Path) -> Option<String> {
@@ -83,6 +120,42 @@ pub(super) fn take_out(clip: &Path) {
 mod tests {
     use super::super::{ffmpeg, hidden};
     use super::*;
+
+    /// "Free up space" said "Echo Cloud keeps a smaller copy (up to 1080p, only the mixed sound track)" of a clip that was up as it is, and the
+    /// daily sweep never made that one smaller
+    #[test]
+    fn a_whole_clip_with_one_more_track_is_no_smaller_copy() {
+        let dir = folder("whole");
+        let clip = dir.join("a.mp4");
+        fs::write(&clip, vec![0u8; 100]).unwrap();
+        let rec = super::super::Recorder::new(crate::settings::Settings { clips_dir: dir.to_string_lossy().to_string(), ..Default::default() });
+        let path = clip.to_string_lossy().to_string();
+        let mut st = CloudState { smaller: [("a.mp4".to_string(), [104, 100])].into(), whole: [("a.mp4".to_string(), 104)].into(), ..Default::default() };
+        rec.save_cloud_state(&st);
+        assert!(!is_copy(&st, "a.mp4") && rec.same_clip(&st, "a.mp4", 104, 100));
+        assert_eq!((rec.cloud_copy_kind(&path), rec.cloud_copy_info(&path).0), ("", ""));
+        // the sweep, or another upload, put a smaller copy there
+        st.smaller.insert("a.mp4".into(), [30, 100]);
+        rec.save_cloud_state(&st);
+        assert!(is_copy(&st, "a.mp4"));
+        assert_eq!((rec.cloud_copy_kind(&path), rec.cloud_copy_info(&path)), ("smaller", ("smaller", 30, 100)));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn its_file_goes_on_every_way_out() {
+        let dir = folder("passing");
+        let f = dir.join("copy.mp4");
+        fs::write(&f, b"x").unwrap();
+        let sent = |ok: bool| -> Result<(), String> {
+            let _file = Passing(f.clone());
+            if ok { Ok(()) } else { Err("Upload cancelled".into()) }
+        };
+        assert!(sent(false).is_err() && !f.exists());
+        fs::write(&f, vec![0u8; 100]).unwrap();
+        assert!(fits(&f, None) && fits(&f, Some(1_000_111)) && !fits(&f, Some(150)));
+        let _ = fs::remove_dir_all(dir);
+    }
 
     fn no_ffmpeg() -> bool {
         hidden("ffmpeg").arg("-version").output().map_or(true, |o| !o.status.success())
