@@ -468,7 +468,7 @@ echoSay({
 "You can't use an invite from someone you invited": "Nu poți folosi invitația cuiva pe care l-ai invitat tu",
 "You can't write here.": "Nu poți scrie aici.",
 "You have no share links yet. In Echo, pick a clip and press Share link, then come back here.": "Nu ai încă linkuri de distribuire. În Echo, alege un clip și apasă pe Link de distribuire, apoi întoarce-te aici.",
-"You need a profile first. Make one in Echo, under Settings → Profile.": "Îți trebuie mai întâi un profil. Fă unul în Echo, la Setări → Profil.",
+"You need a profile first. Make one in Echo, under Settings → Echo Profile.": "Îți trebuie mai întâi un profil. Fă unul în Echo, la Setări → Profil Echo.",
 "You were invited": "Ai primit o invitație",
 "You won't get more space but new friends still count towards the badges.": "Nu mai primești spațiu, dar prietenii noi se pun în continuare pentru insigne.",
 "You wrote that already": "Ai scris deja asta",

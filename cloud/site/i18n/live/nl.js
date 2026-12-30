@@ -468,7 +468,7 @@ echoSay({
 "You can't use an invite from someone you invited": "Je kunt geen uitnodiging gebruiken van iemand die je zelf hebt uitgenodigd",
 "You can't write here.": "Je kunt hier niet schrijven.",
 "You have no share links yet. In Echo, pick a clip and press Share link, then come back here.": "Je hebt nog geen deellinks. Kies in Echo een clip, druk op Deellink en kom dan hier terug.",
-"You need a profile first. Make one in Echo, under Settings → Profile.": "Je hebt eerst een profiel nodig. Maak er een in Echo, onder Instellingen → Profiel.",
+"You need a profile first. Make one in Echo, under Settings → Echo Profile.": "Je hebt eerst een profiel nodig. Maak er een in Echo, onder Instellingen → Echo-profiel.",
 "You were invited": "Je bent uitgenodigd",
 "You won't get more space but new friends still count towards the badges.": "Je krijgt er geen ruimte meer bij maar nieuwe vrienden tellen nog wel mee voor de badges.",
 "You wrote that already": "Dat heb je al geschreven",

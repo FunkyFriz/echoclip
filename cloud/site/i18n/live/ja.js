@@ -468,7 +468,7 @@ echoSay({
 "You can't use an invite from someone you invited": "自分が招待した人の招待は使えません",
 "You can't write here.": "ここには書き込めません。",
 "You have no share links yet. In Echo, pick a clip and press Share link, then come back here.": "共有リンクがまだありません。Echoでクリップを選び、「共有リンク」を押してから、ここに戻ってください。",
-"You need a profile first. Make one in Echo, under Settings → Profile.": "先にプロフィールが必要です。Echoの「設定 → プロフィール」で作成してください。",
+"You need a profile first. Make one in Echo, under Settings → Echo Profile.": "先にプロフィールが必要です。Echoの「設定 → Echoプロフィール」で作成してください。",
 "You were invited": "招待が届いています",
 "You won't get more space but new friends still count towards the badges.": "容量はもう増えませんが、新しく参加した友だちもバッジの人数に入ります。",
 "You wrote that already": "同じ内容をすでに書いています",

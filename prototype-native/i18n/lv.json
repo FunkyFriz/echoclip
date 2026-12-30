@@ -4735,7 +4735,25 @@
   "Arabic": "Arābu",
   "Change icon…": "Mainīt ikonu…",
   "Remove your icon": "Noņemt savu ikonu",
-  "That picture can't be read": "Šo attēlu nevar nolasīt"
+  "That picture can't be read": "Šo attēlu nevar nolasīt",
+  "Second monitor": "Otrais monitors",
+  "Each clip and recording gets a second file with this monitor, in 1080p and 30 fps at most. Uses more of your graphics card and storage. The second file is never uploaded by itself.": "Katrs klips un ieraksts saņem otru failu ar šo monitoru, ne vairāk kā 1080p un 30 fps. Vairāk noslogo videokarti un aizņem vairāk vietas. Otrais fails nekad netiek augšupielādēts pats no sevis.",
+  "The second monitor can't be recorded right now. Your clips are saved without it.": "Otro monitoru pašlaik nevar ierakstīt. Klipi tiek saglabāti bez tā.",
+  "{} (already recorded)": "{} (jau tiek ierakstīts)",
+  "Echo can't write into that folder. Pick another one.": "Echo nevar rakstīt šajā mapē. Izvēlies citu.",
+  "Echo can't write into your clips folder. Pick another one in Settings > Storage": "Echo nevar rakstīt tavā klipu mapē. Izvēlies citu: Iestatījumi > Krātuve",
+  "The clip is kept in another folder, because Echo can't write into your clips folder. Pick another one in Settings > Storage, and the clip moves over": "Klips glabājas citā mapē, jo Echo nevar rakstīt tavā klipu mapē. Izvēlies citu: Iestatījumi > Krātuve, un klips tiks pārvietots uz turieni",
+  "Echo couldn't give the finished clip its name ({}). It's in your clips folder as \"{}\", and Echo tries again later": "Echo neizdevās piešķirt nosaukumu gatavajam klipam ({}). Tas ir tavā klipu mapē kā “{}”, un Echo vēlāk mēģinās vēlreiz",
+  "Your clips can't be saved, because the drive they go to is full": "Tavus klipus nevar saglabāt, jo disks, uz kuru tie nonāk, ir pilns",
+  "Your clips can't be saved, because the drive they go to is write-protected": "Tavus klipus nevar saglabāt, jo disks, uz kuru tie nonāk, ir aizsargāts pret rakstīšanu",
+  "Clips folder blocked": "Klipu mape ir bloķēta",
+  "Pick another folder": "Izvēlies citu mapi",
+  "Open Echo to see what to do": "Atver Echo, lai redzētu, ko darīt",
+  "Clip kept in another folder": "Klips glabājas citā mapē",
+  "Echo can write there": "Echo var tur rakstīt",
+  "Echo can't write into your clips folder. Windows' ransomware protection (Controlled folder access) may be blocking it. In Settings > Storage, pick a folder outside Videos, Documents and Pictures, or allow EchoClip.exe and ffmpeg.exe in Windows Security and restart Echo": "Echo nevar rakstīt tavā klipu mapē. Varbūt to bloķē Windows aizsardzība pret izspiedējvīrusiem (Kontrolēta piekļuve mapēm). Sadaļā Iestatījumi > Krātuve izvēlies mapi ārpus video, dokumentu un attēlu mapēm vai atļauj EchoClip.exe un ffmpeg.exe sadaļā Windows drošība un restartē Echo",
+  "The clip is kept in another folder, because Echo can't write into your clips folder. Windows' ransomware protection (Controlled folder access) may be blocking it. In Settings > Storage, pick a folder outside Videos, Documents and Pictures, or allow EchoClip.exe and ffmpeg.exe in Windows Security and restart Echo. The clip moves over then": "Klips glabājas citā mapē, jo Echo nevar rakstīt tavā klipu mapē. Varbūt to bloķē Windows aizsardzība pret izspiedējvīrusiem (Kontrolēta piekļuve mapēm). Sadaļā Iestatījumi > Krātuve izvēlies mapi ārpus video, dokumentu un attēlu mapēm vai atļauj EchoClip.exe un ffmpeg.exe sadaļā Windows drošība un restartē Echo. Tad klips tiks pārvietots",
+  "Echo couldn't name the finished clip. Windows' ransomware protection may be blocking it. The clip is in your clips folder as \"{}\". In Settings > Storage, pick a folder outside Videos, Documents and Pictures for new clips, or allow EchoClip.exe in Windows Security and restart Echo, then this one gets its name too": "Echo neizdevās piešķirt nosaukumu gatavajam klipam. Varbūt to bloķē Windows aizsardzība pret izspiedējvīrusiem. Klips ir tavā klipu mapē kā “{}”. Jauniem klipiem sadaļā Iestatījumi > Krātuve izvēlies mapi ārpus video, dokumentu un attēlu mapēm vai atļauj EchoClip.exe sadaļā Windows drošība un restartē Echo, tad arī šis iegūs savu nosaukumu"
  },
- "version": 83
+ "version": 88
 }

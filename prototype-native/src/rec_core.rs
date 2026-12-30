@@ -487,6 +487,7 @@ fn handle(a: &AppWindow, e: Ev) {
                     crate::linux::clip_saved(a); // one-time KDE Do Not Disturb tip
                 }
                 Ok(_) => {}
+                Err(e) if crate::shutout::note(&e) => {}
                 Err(e) => crate::toast(a, e),
             }
         }
@@ -780,12 +781,17 @@ fn draw_status(a: &AppWindow) {
     }.into());
     // 4 Dec 2026: a full drive stops the recorder without a word - the card says it while there's too little room
     let disk = crate::diskwatch::current();
-    if !disk.is_empty() && paused.is_empty() {
-        a.set_rec_state("Drive almost full".into());
-        a.set_rail_state("Drive almost full".into());
-        a.set_rail_sub(crate::diskwatch::headline(&disk).into());
-        a.set_rail_mode(disk.clone().into());
-        a.set_rec_tip(disk.into());
+    let card = match disk.is_empty() {
+        false => Some(("Drive almost full", crate::diskwatch::headline(&disk), disk)),
+        true if on => crate::shutout::card(a.global::<crate::Su>().get_open()), // not over a recorder that doesn't run: that comes first
+        true => None,
+    };
+    if let Some((name, sub, why)) = card.filter(|_| paused.is_empty()) {
+        a.set_rec_state(name.into());
+        a.set_rail_state(name.into());
+        a.set_rail_sub(sub.into());
+        a.set_rail_mode(why.clone().into());
+        a.set_rec_tip(why.into());
     }
     // 10 Nov: each connected cloud on its own in the hover panel (they were added together)
     match crate::cloud::usages_for_sidebar(a).filter(|v| !v.is_empty()) {
@@ -1032,7 +1038,7 @@ pub fn do_save(seconds: Option<u32>) -> Result<String, String> {
         }
         Err(e) => {
             recorder::play_sound(Sound::Failed, &cfg, false);
-            toast("Couldn't save clip", e, false);
+            toast(crate::shutout::headline(e), e, false);
             crate::errsend::save_failed(rec, e);
         }
     }
@@ -1281,7 +1287,9 @@ fn settings_changed(rec: &Recorder) -> bool {
     echo_core::pad::set_combo(new.pad_buttons);
     autostart(new.start_with_windows && !admin_task(&new));
     SYNC_SOON.store(true, Ordering::Relaxed);
+    let folder = rec.settings().clips_dir != new.clips_dir;
     let restart = rec.apply_now(new);
+    if folder { recorder::keptclips::new_folder(rec.clips_dir()); }
     if restart {
         rec.until_switched(); // a Record that ends still reads its last pieces
         recorder::log_line("settings changed - restarting the recorder");
@@ -1402,6 +1410,8 @@ fn watch_loop() {
             *rec.last_game.lock().unwrap() = Some((g.0.clone(), Instant::now()));
             recorder::gamenow::seen();
         }
+        recorder::second::tick(rec);
+        if let Some(why) = recorder::second::gave_up() { toast("Second monitor", &why, false); }
         crate::headset::look();
         crate::keys::apply(cfg.keys_on_clips, cfg.buffer_seconds() as f64);
         crate::keys::front(game.as_ref().map(|g| g.0.as_str()));
@@ -1612,6 +1622,7 @@ fn background_loops() {
     std::thread::spawn(|| loop {
         std::thread::sleep(Duration::from_secs(60));
         let Some(rec) = rec() else { return };
+        rec.bring_kept(); // before the clean-up
         rec.remove_stale_tmp();
         let days = rec.settings().cleanup_days;
         if days > 0 {

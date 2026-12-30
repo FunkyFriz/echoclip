@@ -4636,7 +4636,25 @@
   "Arabic": "Arabština",
   "Change icon…": "Změnit ikonu…",
   "Remove your icon": "Odebrat vlastní ikonu",
-  "That picture can't be read": "Tento obrázek nejde načíst"
+  "That picture can't be read": "Tento obrázek nejde načíst",
+  "Second monitor": "Druhý monitor",
+  "Each clip and recording gets a second file with this monitor, in 1080p and 30 fps at most. Uses more of your graphics card and storage. The second file is never uploaded by itself.": "Každý klip a záznam dostane druhý soubor s tímto monitorem, nejvýše v 1080p a 30 fps. Víc zatíží grafickou kartu a zabere víc místa. Druhý soubor se nikdy nenahraje sám.",
+  "The second monitor can't be recorded right now. Your clips are saved without it.": "Druhý monitor teď nejde nahrávat. Klipy se ukládají bez něj.",
+  "{} (already recorded)": "{} (už se nahrává)",
+  "Echo can't write into that folder. Pick another one.": "Echo do té složky nemůže zapisovat. Vyber jinou.",
+  "Echo can't write into your clips folder. Pick another one in Settings > Storage": "Echo nemůže zapisovat do tvé složky klipů. Vyber jinou v Nastavení > Úložiště",
+  "The clip is kept in another folder, because Echo can't write into your clips folder. Pick another one in Settings > Storage, and the clip moves over": "Klip je uložený v jiné složce, protože Echo nemůže zapisovat do tvé složky klipů. Vyber jinou v Nastavení > Úložiště a klip se tam přesune",
+  "Echo couldn't give the finished clip its name ({}). It's in your clips folder as \"{}\", and Echo tries again later": "Echo nemohlo hotový klip pojmenovat ({}). Je ve složce klipů jako „{}“ a Echo to později zkusí znovu",
+  "Your clips can't be saved, because the drive they go to is full": "Tvoje klipy nejde uložit, protože disk, na který patří, je plný",
+  "Your clips can't be saved, because the drive they go to is write-protected": "Tvoje klipy nejde uložit, protože disk, na který patří, je chráněný proti zápisu",
+  "Clips folder blocked": "Složka klipů blokována",
+  "Pick another folder": "Vyber jinou složku",
+  "Open Echo to see what to do": "Otevři Echo a uvidíš, co dělat",
+  "Clip kept in another folder": "Klip je uložený v jiné složce",
+  "Echo can write there": "Echo tam může zapisovat",
+  "Echo can't write into your clips folder. Windows' ransomware protection (Controlled folder access) may be blocking it. In Settings > Storage, pick a folder outside Videos, Documents and Pictures, or allow EchoClip.exe and ffmpeg.exe in Windows Security and restart Echo": "Echo nemůže zapisovat do tvé složky klipů. Možná ji blokuje ochrana Windows proti ransomwaru (Řízený přístup ke složkám). Vyber v Nastavení > Úložiště složku mimo Videa, Dokumenty a Obrázky, nebo povol EchoClip.exe a ffmpeg.exe v Zabezpečení Windows a restartuj Echo",
+  "The clip is kept in another folder, because Echo can't write into your clips folder. Windows' ransomware protection (Controlled folder access) may be blocking it. In Settings > Storage, pick a folder outside Videos, Documents and Pictures, or allow EchoClip.exe and ffmpeg.exe in Windows Security and restart Echo. The clip moves over then": "Klip je uložený v jiné složce, protože Echo nemůže zapisovat do tvé složky klipů. Možná ji blokuje ochrana Windows proti ransomwaru (Řízený přístup ke složkám). Vyber v Nastavení > Úložiště složku mimo Videa, Dokumenty a Obrázky, nebo povol EchoClip.exe a ffmpeg.exe v Zabezpečení Windows a restartuj Echo. Potom se klip přesune",
+  "Echo couldn't name the finished clip. Windows' ransomware protection may be blocking it. The clip is in your clips folder as \"{}\". In Settings > Storage, pick a folder outside Videos, Documents and Pictures for new clips, or allow EchoClip.exe in Windows Security and restart Echo, then this one gets its name too": "Echo nemohlo hotový klip pojmenovat. Možná ji blokuje ochrana Windows proti ransomwaru. Klip je ve složce klipů jako „{}“. Vyber v Nastavení > Úložiště pro nové klipy složku mimo Videa, Dokumenty a Obrázky, nebo povol EchoClip.exe v Zabezpečení Windows a restartuj Echo, pak dostane jméno i tenhle"
  },
- "version": 48
+ "version": 54
 }

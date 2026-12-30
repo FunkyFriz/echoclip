@@ -16,6 +16,7 @@ fn list() -> Vec<(&'static str, &'static AtomicBool)> {
         ("game_desktop", &r::GAME_DESKTOP_OFF),         // GitHub #7 (gamevoice.rs)
         ("exact_cfr", &r::EXACT_CFR_OFF),               // saves keep the captured picture times (save.rs)
         ("side_write", &r::sidewrite::OFF),             // a clip ffmpeg may not write isn't tried beside the buffer (sidewrite.rs)
+        ("keep_refused", &r::keptclips::OFF),           // a clip for a folder Echo may not write into is lost (keptclips.rs)
         ("own_sound_out", &r::ownsound::OFF),           // Echo's own sounds stay in clips
         ("popup_mark", &echo_core::popupmark::OFF),     // the popup is marked once and not looked for in the picture
         ("after_game", &r::aftergame::OFF),             // no clip after the game closed
@@ -25,6 +26,7 @@ fn list() -> Vec<(&'static str, &'static AtomicBool)> {
         ("drive_wait", &r::drivewait::OFF),             // the recorder waits for a drive that stands still
         ("encoder_shutdown", &echo_core::encshut::OFF), // the graphics encoder is only let go of (encshut.rs)
         ("encoder_drain", &echo_core::encshut::DRAIN_OFF), // NVIDIA's ends like the others, its work isn't finished first (encshut.rs)
+        ("encoder_light", &echo_core::enclight::OFF),   // NVIDIA's encoder keeps its own effort (enclight.rs)
         ("picture_queue", &echo_core::picqueue::OFF),   // pictures wait while ffmpeg stalls
         ("enc_skip", &r::ENC_SKIP_OFF),                 // a dead backup encoder is left out
         ("gpu_again", &r::gpuagain::OFF),               // back to the graphics card after a driver update
@@ -39,8 +41,10 @@ fn list() -> Vec<(&'static str, &'static AtomicBool)> {
         ("capture_times", &r::CAPTURE_TIMES_OFF),       // frames with their own time (framepipe.rs)
         ("gsr_qp", &echo_core::gsrqp::OFF),             // Linux, AMD: dark pictures keep their detail
         ("cloud_limit", &r::cloudlimit::OFF),           // no clip goes from the cloud by itself
+        ("record_live", &r::liverec::OFF),              // a recording's file is put together after Stop, as before 2.0.70
         ("music_track", &r::nomusic::OFF),              // Echo Cloud copies have the mix alone
         ("mic_one", &r::micone::OFF),                   // a microphone with one channel goes through the noise filter once
+        ("second_monitor", &r::second::OFF),            // no second file with another monitor
         ("game_first", &r::gamenow::OFF),               // copies, trims and exports run behind a game
         ("grab_lp", &echo_core::grablp::OFF),           // the X11 grab's low-power encoder
     ];

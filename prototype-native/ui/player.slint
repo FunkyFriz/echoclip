@@ -730,7 +730,7 @@ export component PanelBtn inherits Rectangle {
     border-bottom-left-radius: root.part == "right" ? 0px : T.r-m;
     border-top-right-radius: root.part == "left" ? 0px : T.r-m;
     border-bottom-right-radius: root.part == "left" ? 0px : T.r-m;
-    background: root.primary ? (ta.pressed ? T.accent.darker(0.12) : ta.has-hover ? T.accent2 : T.accent) : (ta.pressed ? T.text.with-alpha(0.14) : ta.has-hover ? T.text.with-alpha(0.11) : T.text.with-alpha(0.07));
+    background: root.primary ? (ta.pressed ? T.act.darker(0.12) : !ta.has-hover ? T.act : T.act-own ? T.act.brighter(0.12) : T.accent2) : (ta.pressed ? T.text.with-alpha(0.14) : ta.has-hover ? T.text.with-alpha(0.11) : T.text.with-alpha(0.07));
     animate background { duration: 100ms; enabled: T.motion; }
     // the two parts of a split button touch: a light line between them like on Home, no gap to the dark behind
     if root.part == "right": Rectangle { x: 0; width: 1phx; height: 100%; background: T.on-accent.with-alpha(0.28); }

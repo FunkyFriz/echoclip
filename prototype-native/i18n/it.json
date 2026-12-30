@@ -4735,7 +4735,25 @@
   "Arabic": "Arabo",
   "Change icon…": "Cambia icona…",
   "Remove your icon": "Rimuovi la tua icona",
-  "That picture can't be read": "Impossibile leggere questa immagine"
+  "That picture can't be read": "Impossibile leggere questa immagine",
+  "Second monitor": "Secondo monitor",
+  "Each clip and recording gets a second file with this monitor, in 1080p and 30 fps at most. Uses more of your graphics card and storage. The second file is never uploaded by itself.": "Ogni clip e ogni registrazione ha un secondo file con questo monitor, al massimo in 1080p e 30 fps. Usa di più la scheda grafica e lo spazio. Il secondo file non viene mai caricato da solo.",
+  "The second monitor can't be recorded right now. Your clips are saved without it.": "Al momento il secondo monitor non può essere registrato. Le tue clip vengono salvate senza.",
+  "{} (already recorded)": "{} (già registrato)",
+  "Echo can't write into that folder. Pick another one.": "Echo non può scrivere in quella cartella. Scegline un'altra.",
+  "Echo can't write into your clips folder. Pick another one in Settings > Storage": "Echo non può scrivere nella tua cartella delle clip. Scegline un'altra in Impostazioni > Spazio",
+  "The clip is kept in another folder, because Echo can't write into your clips folder. Pick another one in Settings > Storage, and the clip moves over": "La clip è salvata in un'altra cartella, perché Echo non può scrivere nella tua cartella delle clip. Scegline un'altra in Impostazioni > Spazio e la clip verrà spostata lì",
+  "Echo couldn't give the finished clip its name ({}). It's in your clips folder as \"{}\", and Echo tries again later": "Echo non è riuscito a dare il nome alla clip finita ({}). È nella cartella delle clip come \"{}\" ed Echo riproverà più tardi",
+  "Your clips can't be saved, because the drive they go to is full": "Le tue clip non possono essere salvate perché l'unità di destinazione è piena",
+  "Your clips can't be saved, because the drive they go to is write-protected": "Le tue clip non possono essere salvate perché l'unità di destinazione è protetta da scrittura",
+  "Clips folder blocked": "Cartella bloccata",
+  "Pick another folder": "Scegli un'altra cartella",
+  "Open Echo to see what to do": "Apri Echo per vedere cosa fare",
+  "Clip kept in another folder": "Clip salvata in un'altra cartella",
+  "Echo can write there": "Echo può scrivere lì",
+  "Echo can't write into your clips folder. Windows' ransomware protection (Controlled folder access) may be blocking it. In Settings > Storage, pick a folder outside Videos, Documents and Pictures, or allow EchoClip.exe and ffmpeg.exe in Windows Security and restart Echo": "Echo non può scrivere nella tua cartella delle clip. Forse la blocca la protezione ransomware di Windows (Accesso alle cartelle controllato). Scegli in Impostazioni > Spazio una cartella fuori da Video, Documenti e Immagini, oppure consenti EchoClip.exe e ffmpeg.exe in Sicurezza di Windows e riavvia Echo",
+  "The clip is kept in another folder, because Echo can't write into your clips folder. Windows' ransomware protection (Controlled folder access) may be blocking it. In Settings > Storage, pick a folder outside Videos, Documents and Pictures, or allow EchoClip.exe and ffmpeg.exe in Windows Security and restart Echo. The clip moves over then": "La clip è salvata in un'altra cartella, perché Echo non può scrivere nella tua cartella delle clip. Forse la blocca la protezione ransomware di Windows (Accesso alle cartelle controllato). Scegli in Impostazioni > Spazio una cartella fuori da Video, Documenti e Immagini, oppure consenti EchoClip.exe e ffmpeg.exe in Sicurezza di Windows e riavvia Echo. A quel punto la clip verrà spostata",
+  "Echo couldn't name the finished clip. Windows' ransomware protection may be blocking it. The clip is in your clips folder as \"{}\". In Settings > Storage, pick a folder outside Videos, Documents and Pictures for new clips, or allow EchoClip.exe in Windows Security and restart Echo, then this one gets its name too": "Echo non è riuscito a dare un nome alla clip finita. Forse la blocca la protezione ransomware di Windows. La clip è nella cartella delle clip come \"{}\". Scegli in Impostazioni > Spazio per le nuove clip una cartella fuori da Video, Documenti e Immagini, oppure consenti EchoClip.exe in Sicurezza di Windows e riavvia Echo: così anche questa avrà il suo nome"
  },
- "version": 83
+ "version": 89
 }

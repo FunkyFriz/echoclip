@@ -522,6 +522,7 @@ impl Recorder {
         // first start, and nothing tried again all session. A save makes the folder (and says so when it can't)
         if let Err(e) = fs::create_dir_all(&cfg.clips_dir) {
             log_line(&format!("start: the clips folder isn't there yet ({e}) - recording anyway, saves make it"));
+            super::keptclips::at_start(&cfg.clips_dir, &e);
         }
         // keep the previous session's log for troubleshooting - only on the first start of this Echo run:
         // recorder restarts (device changed, unhealthy, settings) keep writing to the same log, so the reason
@@ -827,6 +828,12 @@ impl Recorder {
                 next -= 1;
                 continue;
             }
+            // NVIDIA's encoder is asked for less effort (enclight.rs): not a word against the graphics card until it failed without that too
+            if mode == "gpu" && FIRST_PICTURE.lock().is_ok_and(|p| p.is_none()) && crate::enclight::again() {
+                log_line("--- gpu: no picture with less encoder effort - the same mode again with the encoder's own ---");
+                next -= 1;
+                continue;
+            }
             if super::pipeproof::again(mode, piped, crate::recorder::FIRST_PICTURE.lock().map(|p| p.is_some()).unwrap_or(false)) {
                 log_line(&format!("--- {mode}: Echo's capture gave ffmpeg no picture - the same mode again with ffmpeg's own screen grab ---"));
                 next -= 1;
@@ -955,6 +962,7 @@ impl Recorder {
     /// server). Left running, it kept tools\rclone.exe locked so the installer couldn't replace it.
     pub fn shutdown(&self) {
         self.stop();
+        super::second::quit();
         self.stop_serve();
     }
 
@@ -1117,6 +1125,9 @@ impl Recorder {
             r.push(("Save a clip".into(), false, e));
             return r;
         }
+        // the test clip goes into the temp folder: whether real ones get into the clips folder is asked by itself
+        let no = super::sidewrite::echo_can(Path::new(&cfg.clips_dir)).err().map(|e| joinwhy::no_clips(&cfg.clips_dir, &e).text);
+        r.push(("Clips folder".into(), no.is_none(), no.unwrap_or_else(|| "Echo can write there".into())));
         r.push(("Save a clip".into(), true, format!("{:.1} MB for ~5 s", fs::metadata(&out).map(|m| m.len()).unwrap_or(0) as f64 / 1e6)));
         // video
         let probe = hidden("ffprobe")

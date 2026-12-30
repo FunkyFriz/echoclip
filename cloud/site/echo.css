@@ -15,9 +15,9 @@
   --display-tracking: -0.035em;
   --display-tracking-xl: -0.04em;
 }
-/* Echo's own violet, the colour of the app and its icon. The theme picker (site.js) swaps the accent; --accent-rgb feeds
+/* Echo's own violet, the colour of the app and its icon; the main buttons are a bluer one (--p-action, 29 Dec 2026), in the app too. The theme picker (site.js) swaps the accent; --accent-rgb feeds
    the hero's particles. */
-:root { --p-accent: #7c5cff; --p-action: #6a4cf5; --p-inv-accent: #7c5cff; --p-inv-action: #6a4cf5; --ec-link: #a996ff; --accent-rgb: 124,92,255; }
+:root { --p-accent: #7c5cff; --p-action: #4c57f6; --p-inv-accent: #7c5cff; --p-inv-action: #4c57f6; --ec-link: #a996ff; --accent-rgb: 124,92,255; }
 :root[data-theme="ocean"]   { --p-accent: #2fa8e0; --p-action: #2fa8e0; --p-action-ink: #0a0a0a; --p-accent-ink: #0a0a0a; --ec-link: #7cc9f0; --accent-rgb: 47,168,224; }
 :root[data-theme="ember"]   { --p-accent: #f07a1a; --p-action: #f07a1a; --p-action-ink: #0a0a0a; --p-accent-ink: #0a0a0a; --ec-link: #ffa154; --accent-rgb: 240,122,26; }
 :root[data-theme="emerald"] { --p-accent: #2fbf86; --p-action: #2fbf86; --p-action-ink: #0a0a0a; --p-accent-ink: #0a0a0a; --ec-link: #6fd9ab; --accent-rgb: 47,191,134; }
@@ -115,7 +115,7 @@
 .agrow { flex: 1; }
 .abtn { display: flex; align-items: center; gap: 6px; border: 1px solid var(--a-line); background: var(--a-panel); border-radius: 10px; padding: 5px 10px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .abtn .rec { width: 7px; height: 7px; border-radius: 50%; background: #fb5c7c; }
-.abtn.pri { background: var(--p-accent); color: var(--p-accent-ink); border-color: transparent; }
+.abtn.pri { background: var(--p-action); color: var(--p-action-ink); border-color: transparent; }
 /* Record has its menu arrow at its right end, no line before it, like the app's Record button (7 Dec 2026) */
 .abtn--split { padding-right: 0; }
 .abtn--split .adrop { display: grid; place-items: center; align-self: stretch; margin: -5px 0 -5px 0; padding: 0 6px 0 2px; color: var(--a-muted); }
@@ -144,7 +144,7 @@
 .mclip:hover .mmeta > div, .mclip.menu .mmeta > div { visibility: hidden; }
 .mcopy { display: flex; align-items: center; border: 1px solid var(--a-line); border-radius: 6px; }
 .mcopy .mch { width: 14px; } .mcopy .mch svg { width: 9px; height: 9px; stroke-width: 2.6; }
-.mstar.on { color: #ffd23f; } .mstar.on svg { fill: #ffd23f; stroke: #ffd23f; }
+.mstar.on { color: #694ed9; } .mstar.on svg { fill: #694ed9; stroke: #694ed9; }
 
 .mmenu { position: absolute; z-index: 5; width: 260px; background: var(--a-panel); border: 1px solid var(--a-line); border-radius: 10px; padding: 5px; font-size: 12.5px; }
 .mmenu[hidden] { display: none; }
@@ -169,7 +169,7 @@
 /* the line after the page name sits right over the sidebar's edge and runs the bar's full height, fading out at the top */
 .atop .atitle::after { content:""; position:absolute; right:0; top:0; bottom:0; width:1px; background:linear-gradient(transparent, var(--a-line) 60%); }
 .atitle .ec-logo { width:24px; height:24px; }
-.app[data-view="library"] .vset, .app[data-view="settings"] .vlib { display:none; }
+.app:not([data-view="settings"]) .vset, .app[data-view="settings"] .vlib, .app[data-view="editor"] .amain > .vlib, .app:not([data-view="editor"]) .ved { display:none; }
 .atop .apill { border:0; padding:3px 6px; }
 .atop .apill svg { width:10px; height:10px; }
 .atop .abtn { background:var(--a-panel); }
@@ -183,9 +183,9 @@
 .atabs { display:flex; gap:14px; padding:2px 6px 10px; margin-bottom:6px; border-bottom:1px solid var(--a-line); }
 .atab { color:var(--a-muted); font-weight:600; font-size:12.5px; padding-bottom:3px; border-bottom:2px solid transparent; cursor:pointer; }
 .atab:hover { color:#f5f5f7; }
-.app[data-view="library"] .atab[data-v="library"], .app[data-view="settings"] .atab[data-v="settings"] { color:#f5f5f7; border-bottom-color:rgb(var(--accent-rgb)); }
+.app[data-view="library"] .atab[data-v="library"], .app[data-view="editor"] .atab[data-v="editor"] { color:#f5f5f7; border-bottom-color:rgb(var(--accent-rgb)); }
 .arail .vlib, .arail .vset { display:flex; flex-direction:column; gap:1px; }
-.app[data-view="library"] .arail .vset, .app[data-view="settings"] .arail .vlib { display:none; }
+.app:not([data-view="settings"]) .arail .vset, .app[data-view="settings"] .arail .vlib { display:none; }
 .aflt, .aset { padding:5px 8px; gap:9px; }
 .aset { display:flex; align-items:center; border-radius:10px; color:var(--a-muted); cursor:pointer; }
 .aset:hover, .aflt:hover { color:#f5f5f7; }
@@ -215,7 +215,7 @@
 .mthumb b, .mmarks { z-index:1; }
 .medit { cursor:pointer; }
 /* the settings page: one page you can look at, the others say so */
-@media (max-width:1023px) { .app[data-view="settings"] .vset { display:none; } .app[data-view="settings"] .vlib { display:block; } .atop .atitle { width:auto; padding-right:12px; } }
+@media (max-width:1023px) { .app .vset, .app .ved, .app .ame { display:none; } .app[data-view] .vlib { display:block; } .atop .atitle { width:auto; padding-right:12px; } }
 .mclip:hover .mmeta > div, .mclip.menu .mmeta > div { visibility: visible; }
 .mact .mx { display: grid; max-width: 0; opacity: 0; overflow: hidden; margin-right: -4px; transition: max-width .18s, opacity .15s, margin .18s; }
 .mclip:hover .mact .mx, .mclip.menu .mact .mx { max-width: 22px; opacity: 1; margin-right: 0; }
@@ -675,11 +675,11 @@ html[data-buttons="arrow"] button.btn:not(#tb-go, #bp-go)::after { display: none
   #library .arail { padding: 18px 12px 14px; }
   #library .atabs { height: 40px; gap: 2px; padding: 0 0 8px; margin: 0 0 4px; box-sizing: content-box; }
   #library .atab { flex: 1; text-align: center; font: 800 15px/36px "Cantarell", "Segoe UI", sans-serif; letter-spacing: -.1px; padding: 0; border: 0; white-space: nowrap; }
-  #library .app[data-view="library"] .atab[data-v="library"], #library .app[data-view="settings"] .atab[data-v="settings"] { color: #c0b1fb; }
+  #library .app[data-view="library"] .atab[data-v="library"], #library .app[data-view="editor"] .atab[data-v="editor"] { color: #c0b1fb; }
   /* one colour bar under the open page that slides over to the other word and takes its width, like the app's */
   #library .atabs { position: relative; }
   #library .atab { height: 36px; border-radius: 10px; transition: color .2s, background-color .12s; }
-  #library .app[data-view="library"] .atab:not([data-v="library"]):hover, #library .app[data-view="settings"] .atab:not([data-v="settings"]):hover { background-color: rgba(245, 245, 247, .05); }
+  #library .app[data-view="library"] .atab:not([data-v="library"]):hover, #library .app[data-view="settings"] .atab:hover, #library .app[data-view="editor"] .atab:not([data-v="editor"]):hover { background-color: rgba(245, 245, 247, .05); }
   #library .atabs::after { content: ""; position: absolute; left: 0; top: 34px; width: var(--bw, 0px); height: 2px; border-radius: 1px; background: linear-gradient(90deg, #8b6cff, #4f7bff); transform: translateX(var(--bx, 0px)); }
   #library .atabs.slide::after { transition: transform .24s cubic-bezier(.3, .7, .2, 1), width .24s cubic-bezier(.3, .7, .2, 1); }
   @media (prefers-reduced-motion: reduce) { #library .atabs.slide::after, #library .atab { transition: none; } }
@@ -694,7 +694,6 @@ html[data-buttons="arrow"] button.btn:not(#tb-go, #bp-go)::after { display: none
   html main > #library, html[data-zoom] main > #library, #library > .wrap { height: auto; max-height: none; }
   #library .app.fill { min-height: 700px; flex: none; }
 }
-@media (min-width: 1024px) and (max-width: 1279px) { #library .atop .apill + .apill + .apill { display: none; } #library .atop .abtn { min-width: 0; } }
 
 /* the cards' buttons and the two menus, sizes from library.slint, theme.slint (CopyMenuBody) and cloud.slint */
 #library .mact { gap: 0; } #library .mact i { width: 30px; height: 30px; border-radius: 10px; } #library .mact svg { width: 16px; height: 16px; }
@@ -743,7 +742,7 @@ html[data-buttons="arrow"] button.btn:not(#tb-go, #bp-go)::after { display: none
   #library .arail .vset { gap: 2px; flex: 1; }
   #library .arail .vset .alab { margin: 12px 0 0; padding: 10px 10px 6px; border-radius: 10px 0 0 0; position: relative; }
   #library .arail .vset .alab::before { content: ""; position: absolute; z-index: 0; left: 0; right: 0; top: 0; height: calc(100% + var(--n) * 34px + 4px); border-radius: 10px; background: linear-gradient(90deg, #f5f5f70a, transparent 95%); pointer-events: none; }
-  #library .vset .alab:nth-of-type(1) { --n: 5; } #library .vset .alab:nth-of-type(2) { --n: 2; } #library .vset .alab:nth-of-type(3) { --n: 3; }
+  #library .vset .alab:nth-of-type(1) { --n: 5; } #library .vset .alab:nth-of-type(2) { --n: 3; } #library .vset .alab:nth-of-type(3) { --n: 6; }
   #library .arail .vset .aset { padding: 0 12px; position: relative; }
   #library .arail .vset .adisc { display: flex; align-items: center; gap: 10px; height: 40px; margin: auto -12px 0; padding: 0 16px 0 20px; border-top: 1px solid var(--a-line); font-size: 12.5px; color: var(--a-muted); cursor: pointer; }
   #library .adisc:hover, #library .adisc:focus-visible { color: #f5f5f7; } #library .adisc svg { transition: color .12s; } #library .adisc:hover svg:first-child { color: #5865f2; } #library .adisc svg { width: 16px; height: 16px; fill: currentColor; stroke: none; } #library .adisc svg + svg, #library .adisc svg:last-child { margin-left: auto; width: 13px; height: 13px; fill: none; stroke: currentColor; }

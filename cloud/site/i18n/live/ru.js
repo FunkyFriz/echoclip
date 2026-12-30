@@ -468,7 +468,7 @@ echoSay({
 "You can't use an invite from someone you invited": "Нельзя использовать приглашение от того, кого вы сами пригласили",
 "You can't write here.": "Здесь нельзя писать.",
 "You have no share links yet. In Echo, pick a clip and press Share link, then come back here.": "У вас пока нет ссылок. Выберите клип в Echo, нажмите «Ссылка для друзей» и вернитесь сюда.",
-"You need a profile first. Make one in Echo, under Settings → Profile.": "Сначала нужен профиль. Создайте его в Echo: Настройки → Профиль.",
+"You need a profile first. Make one in Echo, under Settings → Echo Profile.": "Сначала нужен профиль. Создайте его в Echo: Настройки → Профиль Echo.",
 "You were invited": "Вас пригласили",
 "You won't get more space but new friends still count towards the badges.": "Места больше не прибавится, но новые друзья всё равно засчитываются для значков.",
 "You wrote that already": "Вы это уже писали",

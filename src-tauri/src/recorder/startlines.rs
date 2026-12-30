@@ -4,10 +4,10 @@
 /// Words in those lines. 3 Dec 2026: how each recording started (capture way, encoder, monitor) and sound that fell behind. Dec 2026: the
 /// encoder's first seconds (which one, its first packet or why none came). 23 Dec 2026: which capture or graphics chip had to stand in.
 /// Reword such a log line and its words here change along: the test reads the code that writes the capture's lines.
-const KEYS: [&str; 22] = [r"flatpak:", r"hotkey:", r"update:", r"recording:", r"gpu: capturing", r"Desktop Duplication refused",
+const KEYS: [&str; 23] = [r"flatpak:", r"hotkey:", r"update:", r"recording:", r"gpu: capturing", r"Desktop Duplication refused",
     r"Windows Graphics Capture refused", r"has no video part", r"gsr: gpu-screen-recorder", r"gsr info: the monitor", r"audio: ffmpeg",
     r"audio: writer fell behind", r"ffmpeg: this ffmpeg", r"encoder '", r"gpu: first packet", r"gpu: no picture", r"no picture after",
-    r"gpu: failed", r"mode failed", r"gpu: skipped", r"start: ways left out", r"start: takes over"];
+    r"gpu: failed", r"mode failed", r"gpu: skipped", r"start: ways left out", r"start: takes over", r"encoder effort"];
 
 fn is_one(line: &str) -> bool {
     KEYS.iter().any(|k| line.contains(k))

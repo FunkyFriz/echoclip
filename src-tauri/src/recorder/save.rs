@@ -462,7 +462,7 @@ impl Recorder {
         let super::oldruns::Filled { segs, covered, older, .. } = &super::oldruns::fill(&self.buf_dir, segs, seconds, covered);
         let (covered, older, start) = (*covered, *older, 0);
 
-        fs::create_dir_all(&cfg.clips_dir).map_err(|e| format!("The clips folder {} isn't there - is its drive connected? ({e})", cfg.clips_dir))?;
+        let made = fs::create_dir_all(&cfg.clips_dir).map_err(|e| joinwhy::no_clips(&cfg.clips_dir, &e));
         // game in front now, else the last game seen during this clip
         let game = detect_game().or_else(|| {
             self.last_game.lock().unwrap().as_ref()
@@ -476,26 +476,37 @@ impl Recorder {
             Some(g) => PathBuf::from(&cfg.clips_dir).join(g.trim_end_matches('.')),
             None => PathBuf::from(&cfg.clips_dir),
         };
-        fs::create_dir_all(&dir).map_err(|e| joinwhy::no_folder(&cfg.clips_dir, &dir, &e))?;
+        let made = made.and_then(|_| fs::create_dir_all(&dir).map_err(|e| joinwhy::no_folder(&cfg.clips_dir, &dir, &e)));
         let test = to.is_some();
         // a clip with this name already there (two saves in one second, the autumn clock change) gets " (2)": the
         // rename below replaced it without a word (15 Dec 2026)
         let out = to.unwrap_or_else(|| free_name(dir.join(name)));
         // write next to it under a temp name: the library never shows a half-written (black) clip
         let fin = out.clone();
-        let out = out.with_extension("saving.tmp");
+        let mut out = out.with_extension("saving.tmp");
+        // a folder Echo may not write into: the clip goes into one of Echo's own and comes over later (keptclips.rs)
+        let mut shut = made.err();
+        if let Some(no) = &shut {
+            out = keptclips::instead(&fin, segs, no, test)?;
+        }
         // Try with the newest (still-being-written) segment; if that breaks the join, drop it.
         // Still failing: drop the oldest segments one by one (up to 3 = 6 s) - a broken oldest segment
         // (e.g. half overwritten by the buffer wrap) shouldn't lose the whole clip. (An audio track without
         // any data is handled inside join() with a silent track.)
-        let (mut ok, mut refused) = (false, false);
+        let (mut used, mut refused) = (None, false); // which pieces are in it
         // (at last without anything from before a restart)
         'tries: for skip in (0..=3usize).chain((older > 3).then_some(older)) {
             for end in [segs.len(), segs.len().saturating_sub(1)] {
                 if end <= start + skip {
                     break 'tries;
                 }
-                let joined = super::sidewrite::or_beside(&self.buf_dir, &out, |to| self.join(&segs[start + skip..end], &to.to_path_buf()));
+                let mut joined = super::sidewrite::or_beside(&self.buf_dir, &out, |to| self.join(&segs[start + skip..end], &to.to_path_buf()));
+                if joined == Ok(Join::Shut) && shut.is_none() {
+                    let no = joinwhy::shut();
+                    out = keptclips::instead(&fin, segs, &no, test)?;
+                    shut = Some(no);
+                    joined = self.join(&segs[start + skip..end], &out);
+                }
                 if joined.is_err() {
                     let _ = fs::remove_file(&out); // a half-written clip would keep its disk space for hours
                 }
@@ -505,18 +516,21 @@ impl Recorder {
                     if skip > 0 {
                         log_line(&format!("save: worked without the oldest {skip} segment(s)"));
                     }
-                    ok = true;
+                    used = Some(&segs[start + skip..end]);
                     break 'tries;
                 }
             }
         }
-        if !ok {
+        let Some(used) = used else {
             let _ = fs::remove_file(&out);
             return Err(joinwhy::not_joined(refused, &cfg.clips_dir, &out));
+        };
+        if let Some(no) = &shut {
+            return Err(keptclips::keep(&out, &fin, &cfg.clips_dir, no));
         }
         // Windows: an antivirus or indexer may hold the new file a moment - a plain rename failed and the finished
         // clip was swept away an hour later as a leftover (15 Dec 2026)
-        super::rename_patient(&out, &fin).map_err(|e| joinwhy::not_named(&cfg.clips_dir, &out, &e))?;
+        super::rename_waiting(&out, &fin).map_err(|e| joinwhy::not_named(&cfg.clips_dir, &out, &fin, &e))?;
         let out = fin.to_string_lossy().to_string();
         log_line(&format!("save: {seconds}s -> {out} in {:.1}s", t0.elapsed().as_secs_f32()));
         if test {
@@ -534,7 +548,9 @@ impl Recorder {
                 RESTART_REC.store(true, Ordering::Relaxed);
             }
         }
+        super::second::clip_saved(&out, used); // Settings > Quality > Second monitor
         self.enforce_storage(&cfg);
+        keptclips::worked(self.clips_dir());
         Ok(out)
     }
 
@@ -1174,9 +1190,9 @@ mod ts_timing_tests {
 
 /// clips being saved now (`saving`); a start() that holds save_lock isn't one
 static SAVES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-struct Saving;
+pub(super) struct Saving;
 impl Saving {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         SAVES.fetch_add(1, Ordering::SeqCst);
         Saving
     }
@@ -1205,7 +1221,7 @@ impl Drop for JoinList {
 }
 
 /// `p`, or "<name> (2).mp4", "(3)"... if a file already has that name
-fn free_name(p: PathBuf) -> PathBuf {
+pub(super) fn free_name(p: PathBuf) -> PathBuf {
     if !p.exists() {
         return p;
     }

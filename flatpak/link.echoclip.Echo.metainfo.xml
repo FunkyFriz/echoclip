@@ -98,6 +98,11 @@
 
   <!-- ci/build.yml adds a <release> for every publish to the public repo's copy of this file (newest first) -->
   <releases>
+    <release version="2.0.70" date="2026-12-30">
+      <description>
+        <p>Long recordings ready right after you stop, second monitor recording (extra file next to each clip, off by default), less GPU use on NVIDIA cards, bug fixes.</p>
+      </description>
+    </release>
     <release version="2.0.69" date="2026-12-28">
       <description>
         <p>Folders can have your own icon: right-click one in the Library and choose Change icon. Select several clips by dragging a box over them. Windows with an NVIDIA card: a fix for Echo crashing when recording stops or a setting changes, and the graphics driver can't change a recording's contrast or colours any more. Linux: clips stay smooth when recording starts next to a Windows game, and the clip keys work with a YubiKey plugged in. More games get their icon by themselves.</p>
@@ -241,11 +246,6 @@
     <release version="2.0.41" date="2026-12-05">
       <description>
         <p>Fixed: playing a clip in fullscreen could show only a black screen on some AMD graphics cards.</p>
-      </description>
-    </release>
-    <release version="2.0.40" date="2026-12-05">
-      <description>
-        <p>Smoother clips on Windows: no more hitches every second or so on AMD and NVIDIA cards, and on 60 Hz monitors every frame the game draws is caught. New: Record whole games (Record starts when a game opens and saves when it closes, and your clip keys keep working during it), and a When you shout auto-clip.</p>
       </description>
     </release>
   </releases>

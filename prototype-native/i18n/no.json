@@ -4735,7 +4735,25 @@
   "Arabic": "Arabisk",
   "Change icon…": "Endre ikon …",
   "Remove your icon": "Fjern ditt ikon",
-  "That picture can't be read": "Bildet kan ikke leses"
+  "That picture can't be read": "Bildet kan ikke leses",
+  "Second monitor": "Andre skjerm",
+  "Each clip and recording gets a second file with this monitor, in 1080p and 30 fps at most. Uses more of your graphics card and storage. The second file is never uploaded by itself.": "Hvert klipp og opptak får en ekstra fil med denne skjermen, høyst i 1080p og 30 fps. Bruker mer av skjermkortet og mer lagringsplass. Den ekstra filen blir aldri lastet opp av seg selv.",
+  "The second monitor can't be recorded right now. Your clips are saved without it.": "Den andre skjermen kan ikke tas opp akkurat nå. Klippene dine lagres uten den.",
+  "{} (already recorded)": "{} (tas allerede opp)",
+  "Echo can't write into that folder. Pick another one.": "Echo kan ikke skrive i den mappen. Velg en annen.",
+  "Echo can't write into your clips folder. Pick another one in Settings > Storage": "Echo kan ikke skrive i klippmappen din. Velg en annen i Innstillinger > Lagring",
+  "The clip is kept in another folder, because Echo can't write into your clips folder. Pick another one in Settings > Storage, and the clip moves over": "Klippet er lagret i en annen mappe, fordi Echo ikke kan skrive i klippmappen din. Velg en annen i Innstillinger > Lagring, så blir klippet flyttet over",
+  "Echo couldn't give the finished clip its name ({}). It's in your clips folder as \"{}\", and Echo tries again later": "Echo kunne ikke gi det ferdige klippet navnet sitt ({}). Det ligger i klippmappen din som «{}», og Echo prøver igjen senere",
+  "Your clips can't be saved, because the drive they go to is full": "Klippene dine kan ikke lagres, fordi disken de skal ligge på er full",
+  "Your clips can't be saved, because the drive they go to is write-protected": "Klippene dine kan ikke lagres, fordi disken de skal ligge på er skrivebeskyttet",
+  "Clips folder blocked": "Klippmappen blokkert",
+  "Pick another folder": "Velg en annen mappe",
+  "Open Echo to see what to do": "Åpne Echo for å se hva du kan gjøre",
+  "Clip kept in another folder": "Klippet er lagret i en annen mappe",
+  "Echo can write there": "Echo kan skrive der",
+  "Echo can't write into your clips folder. Windows' ransomware protection (Controlled folder access) may be blocking it. In Settings > Storage, pick a folder outside Videos, Documents and Pictures, or allow EchoClip.exe and ffmpeg.exe in Windows Security and restart Echo": "Echo kan ikke skrive i klippmappen din. Kanskje blokkerer Windows' beskyttelse mot løsepengevirus (Kontrollert mappetilgang) den. Velg i Innstillinger > Lagring en mappe utenfor Videoer, Dokumenter og Bilder, eller tillat EchoClip.exe og ffmpeg.exe i Windows-sikkerhet og start Echo på nytt",
+  "The clip is kept in another folder, because Echo can't write into your clips folder. Windows' ransomware protection (Controlled folder access) may be blocking it. In Settings > Storage, pick a folder outside Videos, Documents and Pictures, or allow EchoClip.exe and ffmpeg.exe in Windows Security and restart Echo. The clip moves over then": "Klippet er lagret i en annen mappe, fordi Echo ikke kan skrive i klippmappen din. Kanskje blokkerer Windows' beskyttelse mot løsepengevirus (Kontrollert mappetilgang) den. Velg i Innstillinger > Lagring en mappe utenfor Videoer, Dokumenter og Bilder, eller tillat EchoClip.exe og ffmpeg.exe i Windows-sikkerhet og start Echo på nytt. Da blir klippet flyttet over",
+  "Echo couldn't name the finished clip. Windows' ransomware protection may be blocking it. The clip is in your clips folder as \"{}\". In Settings > Storage, pick a folder outside Videos, Documents and Pictures for new clips, or allow EchoClip.exe in Windows Security and restart Echo, then this one gets its name too": "Echo kunne ikke gi det ferdige klippet navn. Kanskje blokkerer Windows' beskyttelse mot løsepengevirus den. Klippet ligger i klippmappen din som «{}». Velg i Innstillinger > Lagring en mappe utenfor Videoer, Dokumenter og Bilder til nye klipp, eller tillat EchoClip.exe i Windows-sikkerhet og start Echo på nytt, så får dette også navnet sitt"
  },
- "version": 83
+ "version": 89
 }

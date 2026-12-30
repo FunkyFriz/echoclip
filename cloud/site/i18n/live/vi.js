@@ -468,7 +468,7 @@ echoSay({
 "You can't use an invite from someone you invited": "Bạn không thể dùng lời mời của người mà bạn đã mời",
 "You can't write here.": "Bạn không thể viết ở đây.",
 "You have no share links yet. In Echo, pick a clip and press Share link, then come back here.": "Bạn chưa có liên kết chia sẻ nào. Trong Echo, chọn một clip, nhấn Liên kết chia sẻ rồi quay lại đây.",
-"You need a profile first. Make one in Echo, under Settings → Profile.": "Bạn cần có hồ sơ trước. Hãy tạo trong Echo, ở Cài đặt → Hồ sơ.",
+"You need a profile first. Make one in Echo, under Settings → Echo Profile.": "Bạn cần có hồ sơ trước. Hãy tạo trong Echo, ở Cài đặt → Hồ sơ Echo.",
 "You were invited": "Bạn được mời",
 "You won't get more space but new friends still count towards the badges.": "Bạn không được thêm dung lượng nữa nhưng bạn bè mới vẫn được tính vào huy hiệu.",
 "You wrote that already": "Bạn đã viết điều đó rồi",

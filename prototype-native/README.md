@@ -25,7 +25,7 @@ builds come from `../ci/public-build.yml`.
 - `ui/` - the Slint interface (`app.slint` and the files it imports)
 - `echo-core/` - the recorder crate (see above)
 
-The app's own log is `proto.log` next to the exe (Settings → Send log sends it together with the recorder's log).
+The app's own log is `proto.log` next to the exe (Settings > Help > Send log sends it together with the recorder's log).
 
 ## Switches for testing (environment variables)
 

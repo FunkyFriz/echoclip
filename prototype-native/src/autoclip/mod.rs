@@ -67,11 +67,12 @@ fn mark(version: &str) -> String {
 
 /// The saved list, as Echo `version` may use it. The server's switch for one version ("off:gsr_times@2.0.65") arrives without the "@2.0.65",
 /// so after an update it also held for the first run of the new Echo, which has the fix: the recorder starts before the first update check
-/// (26 Dec 2026). Only this one goes: any other switch rather stays on for half a minute too long.
+/// (26 Dec 2026). The same for the encoder's effort (enclight.rs), or a new beta would be tried without it. Only these go: any other
+/// switch rather stays on for half a minute too long.
 fn kept(text: &str, version: &str) -> Vec<String> {
     let mut l: Vec<String> = serde_json::from_str(text).unwrap_or_default();
     if !l.contains(&mark(version)) {
-        l.retain(|x| x != "off:gsr_times" && !x.starts_with("for:"));
+        l.retain(|x| x != "off:gsr_times" && x != "off:encoder_light" && !x.starts_with("for:"));
     }
     l
 }
@@ -643,6 +644,7 @@ mod tests {
         assert_eq!(kept(old, "2.0.66"), ["valorant", "off:auto_shout"], "2.0.65 wrote no version");
         assert_eq!(kept(r#"["off:gsr_times","for:2.0.66"]"#, "2.0.66"), ["off:gsr_times", "for:2.0.66"], "its own list counts");
         assert_eq!(kept(r#"["off:gsr_times","for:2.0.66"]"#, "2.0.67"), Vec::<String>::new());
+        assert_eq!(kept(r#"["off:encoder_light","for:2.0.70-dev.1"]"#, "2.0.70-dev.2"), Vec::<String>::new());
         assert!(kept("", "2.0.66").is_empty() && kept("not json", "2.0.66").is_empty());
     }
 

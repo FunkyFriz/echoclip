@@ -468,7 +468,7 @@ echoSay({
 "You can't use an invite from someone you invited": "No puedes usar la invitación de alguien a quien has invitado tú",
 "You can't write here.": "No puedes escribir aquí.",
 "You have no share links yet. In Echo, pick a clip and press Share link, then come back here.": "Aún no tienes enlaces para compartir. En Echo, elige un clip, pulsa Enlace para compartir y vuelve aquí.",
-"You need a profile first. Make one in Echo, under Settings → Profile.": "Primero necesitas un perfil. Crea uno en Echo, en Ajustes → Perfil.",
+"You need a profile first. Make one in Echo, under Settings → Echo Profile.": "Primero necesitas un perfil. Crea uno en Echo, en Ajustes → Perfil de Echo.",
 "You were invited": "Tienes una invitación",
 "You won't get more space but new friends still count towards the badges.": "Ya no recibes más espacio pero los amigos nuevos siguen contando para las insignias.",
 "You wrote that already": "Eso ya lo escribiste",

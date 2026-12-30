@@ -468,7 +468,7 @@ echoSay({
 "You can't use an invite from someone you invited": "Du kan ikke bruge en invitation fra en, du selv har inviteret",
 "You can't write here.": "Du kan ikke skrive her.",
 "You have no share links yet. In Echo, pick a clip and press Share link, then come back here.": "Du har ingen delingslinks endnu. Vælg et clip i Echo, tryk på Delingslink, og kom så tilbage hertil.",
-"You need a profile first. Make one in Echo, under Settings → Profile.": "Du skal have en profil først. Lav en i Echo under Indstillinger → Profil.",
+"You need a profile first. Make one in Echo, under Settings → Echo Profile.": "Du skal have en profil først. Lav en i Echo under Indstillinger → Echo-profil.",
 "You were invited": "Du er blevet inviteret",
 "You won't get more space but new friends still count towards the badges.": "Du får ikke mere plads, men nye venner tæller stadig med til dine badges.",
 "You wrote that already": "Det har du allerede skrevet",

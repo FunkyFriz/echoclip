@@ -468,7 +468,7 @@ echoSay({
 "You can't use an invite from someone you invited": "Kendi davet ettiğin birinin davetini kullanamazsın",
 "You can't write here.": "Buraya yazamazsın.",
 "You have no share links yet. In Echo, pick a clip and press Share link, then come back here.": "Henüz paylaşım linkin yok. Echo'da bir klip seç, Paylaşım linki'ne bas, sonra buraya dön.",
-"You need a profile first. Make one in Echo, under Settings → Profile.": "Önce bir profile ihtiyacın var. Echo'da Ayarlar → Profil altında oluştur.",
+"You need a profile first. Make one in Echo, under Settings → Echo Profile.": "Önce bir profile ihtiyacın var. Echo'da Ayarlar → Echo Profili'nden bir tane oluştur.",
 "You were invited": "Davet edildin",
 "You won't get more space but new friends still count towards the badges.": "Daha fazla alan gelmez ama yeni arkadaşlar rozetler için sayılmaya devam eder.",
 "You wrote that already": "Bunu zaten yazdın",

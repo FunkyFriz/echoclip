@@ -54,7 +54,7 @@ import { TIP_TABLES, tipRoutes, tipsDaily } from "./tip.js";
 import { finishParts, oldEcho, startParts } from "./upkeep.js";
 import { flagsFor, isOff, switchRoutes } from "./switches.js";
 import { KIND_TABLES, adminScript, badgePic, badgeRoutes, book } from "./badgebook.js";
-import { FACT_COLUMNS, factsFrom, recChips } from "./clipfacts.js";
+import { FACT_COLUMNS, factsFrom, logoFrom, logoInside, recChips } from "./clipfacts.js";
 import { channelFor, devCode, devCodeRoutes, sameSecret } from "./devcode.js";
 import { ticketRoutes } from "./tickets.js";
 import { countCrash, runAlerts } from "./alerts.js";
@@ -2039,7 +2039,8 @@ async function share(req, user, env, origin) {
     } catch { /* bad base64: no thumbnail */ }
   }
   // Echo watermark the page lays over the video ("link" / "echo"; none = no logo; "kimbo" = the first one, Echo before 30 Nov 2026). The clip itself stays as uploaded.
-  const wm = b.wm === "kimbo" ? "link" : b.wm === "echo" || b.wm === "link" ? b.wm : null, wms = [50, 75, 125, 150].includes(b.wm_size) ? b.wm_size : 0;   // 0 = the usual size
+  if (b.wm && b.wm_seen !== true && logoInside(title)) await oldEcho(req, env, bump, "edit-logo");   // OLD-ECHO before 2.0.70
+  const wm = logoFrom(b), wms = [50, 75, 125, 150].includes(b.wm_size) ? b.wm_size : 0;   // 0 = the usual size
   // fps / kbps: an update that doesn't know them (a new thumbnail for an older link) keeps the ones there
   const { fps, kbps } = factsFrom(b);
   await env.DB.prepare("UPDATE shares SET title = CASE WHEN named > 0 THEN title ELSE ? END, w = ?, h = ?, dur = ?, thumb = MAX(thumb, ?), wm = ?, wms = ?, fps = COALESCE(NULLIF(?, 0), fps), kbps = COALESCE(NULLIF(?, 0), kbps) WHERE id = ?")
@@ -2244,7 +2245,7 @@ main.xp button.btn{font:inherit;font-weight:500;cursor:pointer}main.xp .btn.sq{w
 
 main.xp .btn{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 20px;border-radius:10px;font-weight:500;border:1px solid #ffffff12;background:#ffffff0d;color:#efefef;text-decoration:none;transition:transform .15s,filter .15s}
 main.xp .btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-main.xp .btn.p{background:var(--p-action,#6a4cf5);border-color:transparent;color:var(--p-action-ink,#fff)}
+main.xp .btn.p{background:var(--p-action,#4c57f6);border-color:transparent;color:var(--p-action-ink,#fff)}
 main.xp .btn:hover{text-decoration:none;transform:translateY(-1px);filter:brightness(1.1)}/* a little see-through, so the clip's glow behind the page shows in them too (21 Dec 2026) */.info .btn.btn{border-color:#ffffff12;border-radius:10px;background:#ffffff0d;transition:background-color .15s ease,border-color .15s ease,transform .15s;-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);font-size:15px}/* main.xp .btn svg (17px) used to win over this, so the icons looked small next to their words (21 Dec 2026) */main.xp .info .btn svg{width:20px;height:20px;stroke-width:2.1}main.xp .acts #li svg{width:22px;height:22px}.info .btn.btn.on:hover{background:rgba(var(--accent-rgb,124,92,255),.30)}.acts #more svg{width:21px;height:21px;stroke-width:3.4}.acts #li span{font-variant-numeric:tabular-nums}.info .btn.btn:hover{background:#ffffff1f;border-color:#ffffff1f;filter:none;transform:none}.info .btn.btn.on{border-color:transparent;background:rgba(var(--accent-rgb,124,92,255),.20)}.who #fo.btn:not(.on){background:#ffffff1f}@media(max-width:640px){.who #fo{margin-left:auto}}
 .promo{margin-top:40px;display:flex;gap:20px;align-items:center;flex-wrap:wrap;background:#151515;border:1px solid #ffffff1f;border-radius:20px;padding:24px}
 .promo .logo{width:46px;height:46px;border-radius:14px;flex:none}

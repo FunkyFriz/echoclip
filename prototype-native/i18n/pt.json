@@ -4735,7 +4735,25 @@
   "Arabic": "Árabe",
   "Change icon…": "Mudar ícone…",
   "Remove your icon": "Remover seu ícone",
-  "That picture can't be read": "Não foi possível ler essa imagem"
+  "That picture can't be read": "Não foi possível ler essa imagem",
+  "Second monitor": "Segundo monitor",
+  "Each clip and recording gets a second file with this monitor, in 1080p and 30 fps at most. Uses more of your graphics card and storage. The second file is never uploaded by itself.": "Cada clipe e gravação ganha um segundo arquivo com este monitor, no máximo em 1080p e 30 fps. Usa mais da placa de vídeo e do armazenamento. O segundo arquivo nunca é enviado sozinho.",
+  "The second monitor can't be recorded right now. Your clips are saved without it.": "O segundo monitor não pode ser gravado agora. Seus clipes são salvos sem ele.",
+  "{} (already recorded)": "{} (já está sendo gravado)",
+  "Echo can't write into that folder. Pick another one.": "O Echo não consegue gravar nessa pasta. Escolha outra.",
+  "Echo can't write into your clips folder. Pick another one in Settings > Storage": "O Echo não consegue gravar na sua pasta de clipes. Escolha outra em Configurações > Armazenamento",
+  "The clip is kept in another folder, because Echo can't write into your clips folder. Pick another one in Settings > Storage, and the clip moves over": "O clipe está guardado em outra pasta, porque o Echo não consegue gravar na sua pasta de clipes. Escolha outra em Configurações > Armazenamento, e o clipe vai para lá",
+  "Echo couldn't give the finished clip its name ({}). It's in your clips folder as \"{}\", and Echo tries again later": "O Echo não conseguiu dar nome ao clipe pronto ({}). Ele está na sua pasta de clipes como \"{}\", e o Echo tenta de novo mais tarde",
+  "Your clips can't be saved, because the drive they go to is full": "Seus clipes não podem ser salvos, porque a unidade para onde eles vão está cheia",
+  "Your clips can't be saved, because the drive they go to is write-protected": "Seus clipes não podem ser salvos, porque a unidade para onde eles vão está protegida contra gravação",
+  "Clips folder blocked": "Pasta bloqueada",
+  "Pick another folder": "Escolha outra pasta",
+  "Open Echo to see what to do": "Abra o Echo para ver o que fazer",
+  "Clip kept in another folder": "Clipe guardado em outra pasta",
+  "Echo can write there": "O Echo consegue gravar lá",
+  "Echo can't write into your clips folder. Windows' ransomware protection (Controlled folder access) may be blocking it. In Settings > Storage, pick a folder outside Videos, Documents and Pictures, or allow EchoClip.exe and ffmpeg.exe in Windows Security and restart Echo": "O Echo não consegue gravar na sua pasta de clipes. A proteção contra ransomware do Windows (Acesso controlado a pastas) pode estar bloqueando essa pasta. Escolha em Configurações > Armazenamento uma pasta fora de Vídeos, Documentos e Imagens, ou permita o EchoClip.exe e o ffmpeg.exe na Segurança do Windows e reinicie o Echo",
+  "The clip is kept in another folder, because Echo can't write into your clips folder. Windows' ransomware protection (Controlled folder access) may be blocking it. In Settings > Storage, pick a folder outside Videos, Documents and Pictures, or allow EchoClip.exe and ffmpeg.exe in Windows Security and restart Echo. The clip moves over then": "O clipe está guardado em outra pasta, porque o Echo não consegue gravar na sua pasta de clipes. A proteção contra ransomware do Windows (Acesso controlado a pastas) pode estar bloqueando essa pasta. Escolha em Configurações > Armazenamento uma pasta fora de Vídeos, Documentos e Imagens, ou permita o EchoClip.exe e o ffmpeg.exe na Segurança do Windows e reinicie o Echo. Aí o clipe vai para lá",
+  "Echo couldn't name the finished clip. Windows' ransomware protection may be blocking it. The clip is in your clips folder as \"{}\". In Settings > Storage, pick a folder outside Videos, Documents and Pictures for new clips, or allow EchoClip.exe in Windows Security and restart Echo, then this one gets its name too": "O Echo não conseguiu dar nome ao clipe pronto. A proteção contra ransomware do Windows pode estar bloqueando essa pasta. O clipe está na sua pasta de clipes como \"{}\". Escolha em Configurações > Armazenamento para os clipes novos uma pasta fora de Vídeos, Documentos e Imagens, ou permita o EchoClip.exe na Segurança do Windows e reinicie o Echo; aí este também recebe o nome dele"
  },
- "version": 83
+ "version": 89
 }

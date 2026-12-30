@@ -40,7 +40,7 @@ fn defaults() -> Value {
         "shrink_old": false, "shrink_days": 30, "shrink_av1": true, "smart_bitrate": true, "capture_cursor": true,
         "share_watermark": true, "cloud_1440": false, "smart_quality": 72, "pad_buttons": 0, "pad_seconds": 0, "watermark_style": "link", "watermark_size": 100,
         "theme": if cfg!(target_os = "linux") { "system" } else { "" }, "theme_accent": "", "theme_bg": "", "theme_hi": "",
-        "monitor": "", "encoder_gpu": "", "mix_mode": "all", "vol_game": 1.0, "vol_discord": 1.0, "vol_browser": 1.0, "vol_music": 1.0,
+        "monitor": "", "second_monitor": "", "encoder_gpu": "", "mix_mode": "all", "vol_game": 1.0, "vol_discord": 1.0, "vol_browser": 1.0, "vol_music": 1.0,
         "mix_game": true, "mix_discord": true, "mix_browser": false, "mix_music": false, "mic_mono": false,
         "cloud_free_after": false, "cloud_max_gb": 0, "link_days": 0, "up_limit": 0, "auto_copy_link": false, "cloud_upload": "favs", "cloud_download": false, "dl_v": 1,
         "capture": "screen", "codec": "h264", "buffer_in": "drive", "ec_email": "", "cloud_accounts": [], "cloud_target": "",
@@ -300,8 +300,12 @@ impl Store {
                 // 11 Nov 2026: a typed folder that doesn't exist yet is made now - the library only opens a clips
                 // folder that exists (library.rs find_clips_dir), so after the restart it showed Videos\EchoClips
                 // while new clips went to the typed folder
-                if std::fs::create_dir_all(&p).is_err() {
-                    return Some("Couldn't make that folder. Check the drive and the name.".into());
+                if let Err(e) = std::fs::create_dir_all(&p) {
+                    let no = cfg!(windows) && echo_core::recorder::keptclips::refused(&e, std::path::Path::new(&p));
+                    return Some(if no { crate::clipsdir::CLOSED } else { "Couldn't make that folder. Check the drive and the name." }.into());
+                }
+                if let Some(e) = crate::clipsdir::no_writing(&p) {
+                    return Some(e);
                 }
                 self.write(&[("clips_dir", json!(p))])
             }
@@ -1075,6 +1079,7 @@ impl Store {
                 }
                 let mons = crate::monlist::choices(&self.monitors, &self.s("monitor")).iter().map(|(id, name)| opt(id, name)).collect();
                 let mut cap = vec![self.sel("monitor", "Monitor", "HDR monitors are converted to normal colours automatically.", mons)];
+                cap.extend(self.second_monitor_row());
                 let gpus: Vec<_> = echo_core::encgpu::options(&echo_core::encgpu::cards()).into_iter().map(|(k, l)| opt(&k, &l)).collect();
                 if gpus.len() > 2 { cap.push(self.sel("encoder_gpu", "Recording GPU", "Which graphics card encodes your clips. Auto is the fastest. Another card can help in games that need all of the first one.", gpus)); }
                 cap.push(self.sw("capture_cursor", "Mouse pointer", "Show the mouse pointer in clips, such as in menus and inventories. It isn't shown while the game hides it."));
@@ -1268,6 +1273,8 @@ pub struct Palette {
     /// 29 Nov 2026: the accent used AS text / icon on the panels (open menu item, outline button on hover): accent2,
     /// moved toward the text colour until it has 3:1 there - a dark custom accent (#301060) was near invisible
     pub accent_text: Color,
+    /// the main buttons' own colour, for the themes whose accent is Echo's violet; None = they take the accent and its gradient
+    pub act: Option<Color>,
     pub accent_hex: String,
     pub bg_hex: String,
 }
@@ -1488,6 +1495,7 @@ pub fn theme_vars(id: &str, accent: &str, bg: &str, hi_c: &str) -> Palette {
         on_accent: col(on_colour(&a)),
         hi_text: col(&readable(&hi, &panel, text)),
         accent_text: col(&readable(&a2, &panel, text)),
+        act: matches!(id, "" | "light" | "midnight").then(|| col(crate::lib_color::ACT)),
         accent_hex: a,
         bg_hex: b,
     }

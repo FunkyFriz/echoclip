@@ -468,7 +468,7 @@ echoSay({
 "You can't use an invite from someone you invited": "Nejde použít pozvánku od někoho, kdo přišel přes tebe",
 "You can't write here.": "Tady psát nemůžeš.",
 "You have no share links yet. In Echo, pick a clip and press Share link, then come back here.": "Zatím nemáš žádné odkazy. V Echo vyber klip, stiskni Odkaz ke sdílení a pak se sem vrať.",
-"You need a profile first. Make one in Echo, under Settings → Profile.": "Nejdřív potřebuješ profil. Vytvoř si ho v Echo, v Nastavení → Profil.",
+"You need a profile first. Make one in Echo, under Settings → Echo Profile.": "Nejdřív potřebuješ profil. Vytvoř si ho v Echo, v Nastavení → Echo profil.",
 "You were invited": "Máš pozvánku",
 "You won't get more space but new friends still count towards the badges.": "Víc místa už nedostaneš, ale noví kamarádi se dál počítají do odznaků.",
 "You wrote that already": "To už jsi napsal/a",

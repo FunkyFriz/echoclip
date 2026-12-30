@@ -4735,7 +4735,25 @@
   "Arabic": "アラビア語",
   "Change icon…": "アイコンを変更…",
   "Remove your icon": "設定したアイコンを削除",
-  "That picture can't be read": "この画像は読み込めません"
+  "That picture can't be read": "この画像は読み込めません",
+  "Second monitor": "2台目のモニター",
+  "Each clip and recording gets a second file with this monitor, in 1080p and 30 fps at most. Uses more of your graphics card and storage. The second file is never uploaded by itself.": "クリップと録画ごとに、このモニターの映像を2つ目のファイルとして保存します（最大1080p、30fps）。グラフィックカードの負荷とストレージの使用量が増えます。2つ目のファイルが自動でアップロードされることはありません。",
+  "The second monitor can't be recorded right now. Your clips are saved without it.": "2台目のモニターは今は録画できません。クリップは2台目なしで保存されます。",
+  "{} (already recorded)": "{}（録画中のモニター）",
+  "Echo can't write into that folder. Pick another one.": "Echoはそのフォルダーに書き込めません。別のフォルダーを選んでください。",
+  "Echo can't write into your clips folder. Pick another one in Settings > Storage": "Echoはクリップフォルダーに書き込めません。設定 > ストレージで別のフォルダーを選んでください",
+  "The clip is kept in another folder, because Echo can't write into your clips folder. Pick another one in Settings > Storage, and the clip moves over": "Echoがクリップフォルダーに書き込めないため、クリップは別のフォルダーに保存されています。設定 > ストレージで別のフォルダーを選ぶと、クリップはそこへ移動されます",
+  "Echo couldn't give the finished clip its name ({}). It's in your clips folder as \"{}\", and Echo tries again later": "完成したクリップに名前を付けられませんでした ({})。クリップフォルダーに「{}」としてあり、Echoは後でもう一度試します",
+  "Your clips can't be saved, because the drive they go to is full": "保存先のドライブがいっぱいのため、クリップを保存できません",
+  "Your clips can't be saved, because the drive they go to is write-protected": "保存先のドライブが書き込み禁止のため、クリップを保存できません",
+  "Clips folder blocked": "保存先がブロック中",
+  "Pick another folder": "別のフォルダーを選んでください",
+  "Open Echo to see what to do": "Echoを開いて対処方法を確認してください",
+  "Clip kept in another folder": "クリップを別のフォルダーに保存しました",
+  "Echo can write there": "Echoはそこに書き込めます",
+  "Echo can't write into your clips folder. Windows' ransomware protection (Controlled folder access) may be blocking it. In Settings > Storage, pick a folder outside Videos, Documents and Pictures, or allow EchoClip.exe and ffmpeg.exe in Windows Security and restart Echo": "Echoはクリップフォルダーに書き込めません。Windows のランサムウェア防止 (コントロールされたフォルダー アクセス) がブロックしているかもしれません。設定 > ストレージでビデオ、ドキュメント、ピクチャ以外のフォルダーを選ぶか、Windows セキュリティで EchoClip.exe と ffmpeg.exe を許可してEchoを再起動してください",
+  "The clip is kept in another folder, because Echo can't write into your clips folder. Windows' ransomware protection (Controlled folder access) may be blocking it. In Settings > Storage, pick a folder outside Videos, Documents and Pictures, or allow EchoClip.exe and ffmpeg.exe in Windows Security and restart Echo. The clip moves over then": "Echoがクリップフォルダーに書き込めないため、クリップは別のフォルダーに保存されています。Windows のランサムウェア防止 (コントロールされたフォルダー アクセス) がブロックしているかもしれません。設定 > ストレージでビデオ、ドキュメント、ピクチャ以外のフォルダーを選ぶか、Windows セキュリティで EchoClip.exe と ffmpeg.exe を許可してEchoを再起動してください。その後クリップは移動されます",
+  "Echo couldn't name the finished clip. Windows' ransomware protection may be blocking it. The clip is in your clips folder as \"{}\". In Settings > Storage, pick a folder outside Videos, Documents and Pictures for new clips, or allow EchoClip.exe in Windows Security and restart Echo, then this one gets its name too": "完成したクリップに名前を付けられませんでした。Windows のランサムウェア防止がブロックしているかもしれません。クリップはクリップフォルダーに「{}」としてあります。新しいクリップ用に設定 > ストレージでビデオ、ドキュメント、ピクチャ以外のフォルダーを選ぶか、Windows セキュリティで EchoClip.exe を許可してEchoを再起動すると、このクリップにも名前が付きます"
  },
- "version": 84
+ "version": 90
 }

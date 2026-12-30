@@ -4735,7 +4735,25 @@
   "Arabic": "Arabų",
   "Change icon…": "Keisti piktogramą…",
   "Remove your icon": "Pašalinti savo piktogramą",
-  "That picture can't be read": "Šio paveikslėlio nepavyksta perskaityti"
+  "That picture can't be read": "Šio paveikslėlio nepavyksta perskaityti",
+  "Second monitor": "Antras monitorius",
+  "Each clip and recording gets a second file with this monitor, in 1080p and 30 fps at most. Uses more of your graphics card and storage. The second file is never uploaded by itself.": "Kiekvienas klipas ir įrašas gauna antrą failą su šiuo monitoriumi, daugiausia 1080p ir 30 fps. Labiau apkrauna vaizdo plokštę ir užima daugiau vietos. Antras failas niekada neįkeliamas savaime.",
+  "The second monitor can't be recorded right now. Your clips are saved without it.": "Antro monitoriaus dabar įrašyti nepavyksta. Klipai išsaugomi be jo.",
+  "{} (already recorded)": "{} (jau įrašomas)",
+  "Echo can't write into that folder. Pick another one.": "Echo negali rašyti į tą aplanką. Pasirink kitą.",
+  "Echo can't write into your clips folder. Pick another one in Settings > Storage": "Echo negali rašyti į tavo klipų aplanką. Pasirink kitą: Nustatymai > Saugykla",
+  "The clip is kept in another folder, because Echo can't write into your clips folder. Pick another one in Settings > Storage, and the clip moves over": "Klipas laikomas kitame aplanke, nes Echo negali rašyti į tavo klipų aplanką. Pasirink kitą: Nustatymai > Saugykla, ir klipas bus ten perkeltas",
+  "Echo couldn't give the finished clip its name ({}). It's in your clips folder as \"{}\", and Echo tries again later": "Echo nepavyko suteikti pavadinimo baigtam klipui ({}). Jis yra klipų aplanke kaip „{}“, o Echo vėliau bandys dar kartą",
+  "Your clips can't be saved, because the drive they go to is full": "Tavo klipų negalima įrašyti, nes diskas, į kurį jie dedami, pilnas",
+  "Your clips can't be saved, because the drive they go to is write-protected": "Tavo klipų negalima įrašyti, nes diskas, į kurį jie dedami, apsaugotas nuo rašymo",
+  "Clips folder blocked": "Aplankas užblokuotas",
+  "Pick another folder": "Pasirink kitą aplanką",
+  "Open Echo to see what to do": "Atidaryk Echo ir pamatysi, ką daryti",
+  "Clip kept in another folder": "Klipas laikomas kitame aplanke",
+  "Echo can write there": "Echo gali ten rašyti",
+  "Echo can't write into your clips folder. Windows' ransomware protection (Controlled folder access) may be blocking it. In Settings > Storage, pick a folder outside Videos, Documents and Pictures, or allow EchoClip.exe and ffmpeg.exe in Windows Security and restart Echo": "Echo negali rašyti į tavo klipų aplanką. Galbūt jį blokuoja Windows apsauga nuo išpirkos reikalaujančių programų (Kontroliuojama prieiga prie aplankų). Dalyje Nustatymai > Saugykla pasirink aplanką ne vaizdo įrašų, dokumentų ar paveikslėlių aplankuose arba leisk EchoClip.exe ir ffmpeg.exe Windows saugoje ir paleisk Echo iš naujo",
+  "The clip is kept in another folder, because Echo can't write into your clips folder. Windows' ransomware protection (Controlled folder access) may be blocking it. In Settings > Storage, pick a folder outside Videos, Documents and Pictures, or allow EchoClip.exe and ffmpeg.exe in Windows Security and restart Echo. The clip moves over then": "Klipas laikomas kitame aplanke, nes Echo negali rašyti į tavo klipų aplanką. Galbūt jį blokuoja Windows apsauga nuo išpirkos reikalaujančių programų (Kontroliuojama prieiga prie aplankų). Dalyje Nustatymai > Saugykla pasirink aplanką ne vaizdo įrašų, dokumentų ar paveikslėlių aplankuose arba leisk EchoClip.exe ir ffmpeg.exe Windows saugoje ir paleisk Echo iš naujo. Tada klipas bus perkeltas",
+  "Echo couldn't name the finished clip. Windows' ransomware protection may be blocking it. The clip is in your clips folder as \"{}\". In Settings > Storage, pick a folder outside Videos, Documents and Pictures for new clips, or allow EchoClip.exe in Windows Security and restart Echo, then this one gets its name too": "Echo nepavyko suteikti pavadinimo baigtam klipui. Galbūt jį blokuoja Windows apsauga nuo išpirkos reikalaujančių programų. Klipas yra klipų aplanke kaip „{}“. Naujiems klipams dalyje Nustatymai > Saugykla pasirink aplanką ne vaizdo įrašų, dokumentų ar paveikslėlių aplankuose arba leisk EchoClip.exe Windows saugoje ir paleisk Echo iš naujo, tada ir šis gaus savo pavadinimą"
  },
- "version": 84
+ "version": 90
 }

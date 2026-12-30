@@ -205,13 +205,13 @@ export component CloudMenuBody inherits MenuIn {
                 padding-right: 4px;
                 Rectangle {
                     border-radius: T.r-m;
-                    background: @linear-gradient(135deg, T.g0.mix(T.panel, 0.8) 0%, T.g1.mix(T.panel, 0.8) 55%, T.g2.mix(T.panel, 0.8) 100%);
+                    background: T.act-own ? T.act.mix(T.panel, 0.8) : @linear-gradient(135deg, T.g0.mix(T.panel, 0.8) 0%, T.g1.mix(T.panel, 0.8) 55%, T.g2.mix(T.panel, 0.8) 100%);
                     drop-shadow-blur: 12px;
                     drop-shadow-offset-y: 4px;
-                    drop-shadow-color: T.accent.with-alpha(0.18);
+                    drop-shadow-color: T.act.with-alpha(0.18);
                     Rectangle {
                         border-radius: T.r-m;
-                        background: T.grad;
+                        background: T.act-fill;
                         opacity: lta.has-hover ? 1 : 0;
                         animate opacity { duration: T.fade; enabled: T.motion; }
                     }

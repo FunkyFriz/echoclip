@@ -4735,7 +4735,25 @@
   "Arabic": "Árabe",
   "Change icon…": "Cambiar icono…",
   "Remove your icon": "Quitar tu icono",
-  "That picture can't be read": "No se puede leer esa imagen"
+  "That picture can't be read": "No se puede leer esa imagen",
+  "Second monitor": "Segundo monitor",
+  "Each clip and recording gets a second file with this monitor, in 1080p and 30 fps at most. Uses more of your graphics card and storage. The second file is never uploaded by itself.": "Cada clip y cada grabación tiene un segundo archivo con este monitor, como máximo a 1080p y 30 fps. Usa más tarjeta gráfica y más almacenamiento. El segundo archivo nunca se sube solo.",
+  "The second monitor can't be recorded right now. Your clips are saved without it.": "Ahora mismo no se puede grabar el segundo monitor. Tus clips se guardan sin él.",
+  "{} (already recorded)": "{} (ya se graba)",
+  "Echo can't write into that folder. Pick another one.": "Echo no puede escribir en esa carpeta. Elige otra.",
+  "Echo can't write into your clips folder. Pick another one in Settings > Storage": "Echo no puede escribir en tu carpeta de clips. Elige otra en Ajustes > Almacenamiento",
+  "The clip is kept in another folder, because Echo can't write into your clips folder. Pick another one in Settings > Storage, and the clip moves over": "El clip está guardado en otra carpeta, porque Echo no puede escribir en tu carpeta de clips. Elige otra en Ajustes > Almacenamiento y el clip pasará allí",
+  "Echo couldn't give the finished clip its name ({}). It's in your clips folder as \"{}\", and Echo tries again later": "Echo no pudo ponerle nombre al clip terminado ({}). Está en tu carpeta de clips como \"{}\" y Echo lo intentará más tarde",
+  "Your clips can't be saved, because the drive they go to is full": "Tus clips no se pueden guardar porque la unidad donde van está llena",
+  "Your clips can't be saved, because the drive they go to is write-protected": "Tus clips no se pueden guardar porque la unidad donde van está protegida contra escritura",
+  "Clips folder blocked": "Carpeta bloqueada",
+  "Pick another folder": "Elige otra carpeta",
+  "Open Echo to see what to do": "Abre Echo para ver qué hacer",
+  "Clip kept in another folder": "Clip guardado en otra carpeta",
+  "Echo can write there": "Echo puede escribir ahí",
+  "Echo can't write into your clips folder. Windows' ransomware protection (Controlled folder access) may be blocking it. In Settings > Storage, pick a folder outside Videos, Documents and Pictures, or allow EchoClip.exe and ffmpeg.exe in Windows Security and restart Echo": "Echo no puede escribir en tu carpeta de clips. Puede que la esté bloqueando la protección contra ransomware de Windows (Acceso controlado a carpetas). Elige en Ajustes > Almacenamiento una carpeta fuera de Vídeos, Documentos e Imágenes, o permite EchoClip.exe y ffmpeg.exe en Seguridad de Windows y reinicia Echo",
+  "The clip is kept in another folder, because Echo can't write into your clips folder. Windows' ransomware protection (Controlled folder access) may be blocking it. In Settings > Storage, pick a folder outside Videos, Documents and Pictures, or allow EchoClip.exe and ffmpeg.exe in Windows Security and restart Echo. The clip moves over then": "El clip está guardado en otra carpeta, porque Echo no puede escribir en tu carpeta de clips. Puede que la esté bloqueando la protección contra ransomware de Windows (Acceso controlado a carpetas). Elige en Ajustes > Almacenamiento una carpeta fuera de Vídeos, Documentos e Imágenes, o permite EchoClip.exe y ffmpeg.exe en Seguridad de Windows y reinicia Echo. Entonces el clip pasará a la nueva",
+  "Echo couldn't name the finished clip. Windows' ransomware protection may be blocking it. The clip is in your clips folder as \"{}\". In Settings > Storage, pick a folder outside Videos, Documents and Pictures for new clips, or allow EchoClip.exe in Windows Security and restart Echo, then this one gets its name too": "Echo no pudo ponerle nombre al clip terminado. Puede que la esté bloqueando la protección contra ransomware de Windows. El clip está en tu carpeta de clips como \"{}\". Elige en Ajustes > Almacenamiento para los clips nuevos una carpeta fuera de Vídeos, Documentos e Imágenes, o permite EchoClip.exe en Seguridad de Windows y reinicia Echo; así este también tendrá su nombre"
  },
- "version": 84
+ "version": 90
 }

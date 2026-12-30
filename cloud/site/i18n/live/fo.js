@@ -468,7 +468,7 @@ echoSay({
 "You can't use an invite from someone you invited": "Tú kanst ikki brúka eina innbjóðing frá onkrum, sum tú hevur boðið",
 "You can't write here.": "Tú kanst ikki skriva her.",
 "You have no share links yet. In Echo, pick a clip and press Share link, then come back here.": "Tú hevur ongar deilileinkjur enn. Vel eitt klipp í Echo, trýst á Deilileinki og kom so aftur higar.",
-"You need a profile first. Make one in Echo, under Settings → Profile.": "Tú mást hava ein vanga fyrst. Ger ein í Echo undir Stillingar → Vangi.",
+"You need a profile first. Make one in Echo, under Settings → Echo Profile.": "Tú mást hava ein vanga fyrst. Ger ein í Echo undir Stillingar → Echo-vangi.",
 "You were invited": "Onkur hevur boðið tær",
 "You won't get more space but new friends still count towards the badges.": "Tú fært ikki meiri pláss, men nýggir vinir telja framvegis við til merkini.",
 "You wrote that already": "Tað hevur tú longu skrivað",

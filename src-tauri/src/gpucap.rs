@@ -1742,7 +1742,12 @@ impl Encoder {
                 "av1" => {}
                 _ => ot.SetUINT32(&MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_High.0 as u32).map_err(e("out profile"))?,
             }
-            mft.SetOutputType(0, &ot, 0).map_err(e("SetOutputType"))?;
+            let had = crate::enclight::set(api.as_ref(), nvidia, codec, log);
+            if let Err(x) = mft.SetOutputType(0, &ot, 0) {
+                if !crate::enclight::back(api.as_ref(), had) { return Err(e("SetOutputType")(x)); }
+                mft.SetOutputType(0, &ot, 0).map_err(e("SetOutputType"))?;
+                crate::enclight::it_was(log);
+            }
             // setting the output type can reset rate control on some drivers: apply it again
             if let (Some(api), true) = (&api, own.is_some()) {
                 let _ = set_own_rc(api, rc, |_| {});
@@ -1767,6 +1772,7 @@ impl Encoder {
             let _ = it.SetUINT32(&MF_MT_VIDEO_PRIMARIES, MFVideoPrimaries_BT709.0 as u32);
             let _ = it.SetUINT32(&MF_MT_TRANSFER_FUNCTION, MFVideoTransFunc_709.0 as u32);
             mft.SetInputType(0, &it, 0).map_err(e("SetInputType"))?;
+            crate::enclight::ready(api.as_ref(), had, log);
 
             let events: IMFMediaEventGenerator = mft.cast().map_err(e("event generator"))?;
             mft.ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0).map_err(e("BEGIN_STREAMING"))?;
