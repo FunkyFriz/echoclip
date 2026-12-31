@@ -497,7 +497,8 @@ impl Recorder {
         }
         let _steps = super::startsteps::begin();
         crate::outsize::starts(self.session_secs().is_some());
-        let r = self.start_held();
+        let mut r = self.start_held();
+        if r.is_err() && self.drive_refuses_ffmpeg() { r = self.start_held(); }
         self.keep_start_error(&r);
         r
     }
@@ -515,9 +516,11 @@ impl Recorder {
         let rec_mode = REC_MODE.load(Ordering::Relaxed);
         let cfg = if rec_mode { self.settings().for_recording() } else { self.settings() };
         super::aftergame::started();
-        super::oldruns::restart(&self.buf_dir, super::oldruns::Seen {
+        let buf_secs = if rec_mode { self.settings().rec_buffer_seconds() } else { cfg.buffer_seconds() };
+        self.place_buffer(&cfg, buf_secs);
+        super::oldruns::restart(&self.buf_dir(), super::oldruns::Seen {
             monitor: cfg.monitor.clone(), capture: cfg.capture.clone(), window: self.window.load(Ordering::Relaxed), desktop: cfg.desktop_audio, mic: cfg.mic, fps: cfg.fps,
-        }, if rec_mode { self.settings().rec_buffer_seconds() } else { cfg.buffer_seconds() });
+        }, buf_secs);
         // 16 Dec 2026: the buffer doesn't need the clips folder - a USB / network drive not there yet at login stopped the
         // first start, and nothing tried again all session. A save makes the folder (and says so when it can't)
         if let Err(e) = fs::create_dir_all(&cfg.clips_dir) {
@@ -629,10 +632,10 @@ impl Recorder {
             let try_pos = fs::metadata(log_path()).map(|m| m.len()).unwrap_or(0);
             *crate::recorder::FIRST_PICTURE.lock().unwrap() = None;
             super::writewatch::new_try();
-            super::membuf::close(&self.buf_dir);
-            super::oldruns::empty(&self.buf_dir);
-            crate::diskcheck::drop_old_buffer(&self.buf_dir); // the /tmp one of older Echos (RAM on tmpfs)
-            fs::create_dir_all(&self.buf_dir).map_err(super::startwhy::no_buffer)?;
+            super::membuf::close(&self.buf_dir());
+            super::oldruns::empty(&self.buf_dir());
+            crate::diskcheck::drop_old_buffer(&self.buf_dir()); // the /tmp one of older Echos (RAM on tmpfs)
+            fs::create_dir_all(self.buf_dir()).map_err(super::startwhy::no_buffer)?;
             let (stop, failed) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
             let mut pipe_name = None;
             let video: Vec<String> = if mode == "gpu" || cfg!(not(windows)) {
@@ -744,7 +747,7 @@ impl Recorder {
             let inside = if mode == SOFTWARE_MODE { "h264" } else { cfg.codec.as_str() };
             let secs = if rec_mode { self.settings().rec_buffer_seconds() } else { cfg.buffer_seconds() };
             if cfg.buffer_in == "memory" {
-                super::membuf::open(&self.buf_dir, secs, crate::diskcheck::buffer_need(secs, cfg.bitrate_mbps, tracks as u32, inside));
+                super::membuf::open(&self.buf_dir(), secs, crate::diskcheck::buffer_need(secs, cfg.bitrate_mbps, tracks as u32, inside));
             }
             let mut child = self.spawn(video, inside, offset, rate, ch, secs, tracks, nr).inspect_err(|_| stop.store(true, Ordering::Relaxed))?;
             if let Some(stdin) = child.stdin.take() {
@@ -754,14 +757,14 @@ impl Recorder {
                 // Windows stamps every picture with the time of day: the sound has to count on the same clock
                 let wall = cfg!(windows) && offset.is_some();
                 let gsr = pipe_name.clone().filter(|_| own_times);
-                if !super::membuf::in_memory(&self.buf_dir) {
-                    super::drivestop::watch(stop.clone(), self.buf_dir.clone());
+                if !super::membuf::in_memory(&self.buf_dir()) {
+                    super::drivestop::watch(stop.clone(), self.buf_dir());
                 }
                 if super::nothread::refused(move || audio_thread(stdin, s, rate, ch, audio_start, wall, gsr, d, m, mn, v, apps)) {
                     super::nothread::give_up(&stop, &mut child, pipe_name.clone())?;
                 }
             }
-            let sure = super::recstart::watch(&mut child, &self.buf_dir, mode, rec_mode);
+            let sure = super::recstart::watch(&mut child, &self.buf_dir(), mode, rec_mode);
             super::startwhy::ffmpeg_quit(&mut child, try_pos);
             // Over a pipe, a running ffmpeg isn't proof: it also keeps running while it waits for a picture that never
             // comes. On an RX 9060 XT (Dec 2026) the card's encoder took frames and gave nothing back, ffmpeg waited,
@@ -774,7 +777,7 @@ impl Recorder {
             #[cfg(target_os = "linux")]
             if !sure {
                 crate::gsrwatch::settle(Duration::from_secs(5));
-                let hangs = crate::gsrask::grab_instead(&|| super::recstart::has_bytes(&self.buf_dir));
+                let hangs = crate::gsrask::grab_instead(&|| super::recstart::has_bytes(&self.buf_dir()));
                 if let Some(end) = crate::gsrwatch::end() {
                     log_line(&format!("{mode}: gpu-screen-recorder ended ({end:?}) - nothing is recorded this way"));
                 }
@@ -824,7 +827,7 @@ impl Recorder {
             // a moment for ffmpeg's last error lines (and the capture thread's) to reach the log
             std::thread::sleep(Duration::from_millis(if piped { 600 } else { 200 }));
             note_fail(&mut fails, mode, try_pos);
-            if super::membuf::refused(&self.buf_dir, try_pos) {
+            if super::membuf::refused(&self.buf_dir(), try_pos) {
                 next -= 1;
                 continue;
             }
@@ -936,7 +939,7 @@ impl Recorder {
         if container == "matroska" {
             // each finished piece's video cut times, for exact joins (save.rs listed_lengths)
             tail.extend::<Vec<String>>(vec![
-                "-segment_list".into(), self.buf_dir.join(super::save::PIECE_LIST).to_string_lossy().into_owned(),
+                "-segment_list".into(), self.buf_dir().join(super::save::PIECE_LIST).to_string_lossy().into_owned(),
                 "-segment_list_type".into(), "csv".into(), "-segment_list_size".into(), wrap.to_string(),
             ]);
         }
@@ -945,7 +948,7 @@ impl Recorder {
         cmd.args(no_tqs(args))
             .args(no_tqs(video))
             .args(&tail)
-            .arg(super::membuf::target(&self.buf_dir))
+            .arg(super::membuf::target(&self.buf_dir()))
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(log)
@@ -974,8 +977,8 @@ impl Recorder {
             super::recstart::let_go();
             #[cfg(windows)]
             self.judge_run();
-            super::plaincodec::ended(&self.buf_dir);
-            super::membuf::stopped(&self.buf_dir);
+            super::plaincodec::ended(&self.buf_dir());
+            super::membuf::stopped(&self.buf_dir());
         }
         log_flush(); // not inside: the lock on `child` is held there
     }
@@ -1097,7 +1100,7 @@ impl Recorder {
 
     /// Seconds since ffmpeg last sent something for the replay buffer (None = no buffer yet).
     pub fn buffer_age(&self) -> Option<f64> {
-        let newest = super::membuf::newest(&self.buf_dir)?;
+        let newest = super::membuf::newest(&self.buf_dir())?;
         Some(SystemTime::now().duration_since(newest).map(|d| d.as_secs_f64()).unwrap_or(0.0))
     }
 
@@ -1193,8 +1196,8 @@ impl Recorder {
             log_line(&format!("selftest: audio writer last wrote {} ms ago, recorder running {} s",
                 if wrote > 0 { now_ms().saturating_sub(wrote) as i64 } else { -1 },
                 now_ms().saturating_sub(REC_STARTED_MS.load(Ordering::Relaxed)) / 1000));
-            let segs = super::membuf::list(&self.buf_dir).unwrap_or_default();
-            let (segs, _files) = super::membuf::files(&self.buf_dir, segs[segs.len().saturating_sub(2)..].to_vec()).unwrap_or_default();
+            let segs = super::membuf::list(&self.buf_dir()).unwrap_or_default();
+            let (segs, _files) = super::membuf::files(&self.buf_dir(), segs[segs.len().saturating_sub(2)..].to_vec()).unwrap_or_default();
             let v = ffmpeg().arg("-version").output().map(|o| String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("").to_string()).unwrap_or_default();
             log_line(&format!("selftest: {v}"));
             // the newest finished segment (the very newest is still being written)
@@ -1459,7 +1462,7 @@ mod buffer_tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let es = dir.join("frames.ivf");
-        if !ok(ff().args(["-f", "lavfi", "-i", "testsrc2=s=320x240:r=60:d=6", "-c:v", "libsvtav1", "-preset", "12",
+        if !ok(ff().args(["-f", "lavfi", "-i", "testsrc2=s=320x240:r=60:d=6", "-c:v", "libsvtav1", "-preset", "12", "-svtav1-params", "lp=2",
             "-g", "120", "-f", "ivf"]).arg(&es)) {
             eprintln!("this ffmpeg can't encode AV1 - skipped");
             let _ = std::fs::remove_dir_all(&dir);
@@ -1497,7 +1500,7 @@ mod buffer_tests {
         let made = Command::new(&ff)
             .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=144:d=6",
                 "-f", "lavfi", "-i", "sine=r=48000:d=6", "-map", "0:v", "-map", "1:a", "-map", "1:a",
-                "-c:v", "libsvtav1", "-preset", "12", "-g", "288", "-c:a", acodec, "-strict", "-2", "-ac", "2",
+                "-c:v", "libsvtav1", "-preset", "12", "-svtav1-params", "lp=2", "-g", "288", "-c:a", acodec, "-strict", "-2", "-ac", "2",
                 "-f", "segment", "-segment_time", "2", "-reset_timestamps", "1", "-segment_format", container,
                 "-segment_list_type", "csv", "-segment_list"])
             .arg(dir.join(super::super::save::PIECE_LIST)).arg(dir.join("seg_%04d.ts")).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());

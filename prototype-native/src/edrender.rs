@@ -1587,7 +1587,7 @@ impl Editor {
             gp += &format!(";[{lp}]nullsink");
         }
         let dir = self.clip.parent().map(|d| d.to_path_buf()).unwrap_or_default();
-        let stem = self.clip.file_stem().unwrap_or_default().to_string_lossy().to_string();
+        let stem = crate::ed_session::export_stem(&self.clip, self.opened_as.as_deref());
         let out = (1..).map(|n| dir.join(if n == 1 { format!("{stem} (edit).mp4") } else { format!("{stem} (edit {n}).mp4") })).find(|p| !p.exists()).unwrap();
         let mut inputs: Vec<(Vec<String>, PathBuf)> = self.other_files().into_iter().map(|f| (vec![], PathBuf::from(f))).collect();
         if let Some(miss) = inputs.iter().find(|p| !p.1.exists()) {

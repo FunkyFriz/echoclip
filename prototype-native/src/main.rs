@@ -38,6 +38,7 @@ mod weblink;
 mod folders;
 mod foxmark; // the logo at the top left, in the theme's colours
 mod clipsdir;
+#[cfg(target_os = "linux")] mod moretls; // the player next to NVIDIA's driver
 mod cloudtext;
 mod edmath;
 pub use folders::{open_folder, show_in_folder};

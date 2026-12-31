@@ -1392,7 +1392,7 @@ pub mod choice {
         let now = choice::ask(&mut calm, &l, || crate::lib_fx::once("community_choice"));
         CALM.with(|c| c.set(calm));
         if now {
-            a.global::<Ch>().set_yes(false);
+            a.global::<Ch>().set_picked(false);
             a.global::<Ch>().set_open(true);
         }
     }

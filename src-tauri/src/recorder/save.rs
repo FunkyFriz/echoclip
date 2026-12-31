@@ -401,7 +401,7 @@ impl Recorder {
         let list = || -> Result<Vec<(SystemTime, PathBuf)>, String> {
             // 8 Dec 2026: no buffer folder at all = the recorder never started (a full /tmp on a Bazzite PC): say the
             // buffer is empty, not "No such file or directory (os error 2)"
-            match super::membuf::list(&self.buf_dir) {
+            match super::membuf::list(&self.buf_dir()) {
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
                 r => r.map_err(err),
             }
@@ -435,7 +435,7 @@ impl Recorder {
         let ends: Vec<f64> = segs.iter().map(|(t, _)| t.duration_since(SystemTime::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64())).collect();
         let (need, covered) = pieces_for(&ends, seconds);
         // 21 Dec 2026: a piece ffmpeg can't open stopped every try below and lost the clip (brokenpiece.rs)
-        let (mut segs, _files) = super::membuf::files(&self.buf_dir, segs.split_off(segs.len().saturating_sub(need)))?;
+        let (mut segs, _files) = super::membuf::files(&self.buf_dir(), segs.split_off(segs.len().saturating_sub(need)))?;
         let before = segs.len();
         let mut left = super::brokenpiece::PATIENCE;
         segs.retain(|(_, p)| super::brokenpiece::usable(p, &mut left));
@@ -459,7 +459,7 @@ impl Recorder {
             return Err(self.empty_buffer(bytes));
         }
         // shortly after a restart: what the new pieces don't have yet (oldruns.rs)
-        let super::oldruns::Filled { segs, covered, older, .. } = &super::oldruns::fill(&self.buf_dir, segs, seconds, covered);
+        let super::oldruns::Filled { segs, covered, older, .. } = &super::oldruns::fill(&self.buf_dir(), segs, seconds, covered);
         let (covered, older, start) = (*covered, *older, 0);
 
         let made = fs::create_dir_all(&cfg.clips_dir).map_err(|e| joinwhy::no_clips(&cfg.clips_dir, &e));
@@ -500,7 +500,7 @@ impl Recorder {
                 if end <= start + skip {
                     break 'tries;
                 }
-                let mut joined = super::sidewrite::or_beside(&self.buf_dir, &out, |to| self.join(&segs[start + skip..end], &to.to_path_buf()));
+                let mut joined = super::sidewrite::or_beside(&self.buf_dir(), &out, |to| self.join(&segs[start + skip..end], &to.to_path_buf()));
                 if joined == Ok(Join::Shut) && shut.is_none() {
                     let no = joinwhy::shut();
                     out = keptclips::instead(&fin, segs, &no, test)?;
@@ -544,7 +544,7 @@ impl Recorder {
             // the next one
             if t.duration > covered.max(seconds as f64) + 60.0 {
                 log_line(&format!("save: clip is {:.0} s long, wanted {seconds} s - timestamps broke, restarting the recorder", t.duration));
-                super::oldruns::broke(&self.buf_dir);
+                super::oldruns::broke(&self.buf_dir());
                 RESTART_REC.store(true, Ordering::Relaxed);
             }
         }
@@ -579,7 +579,8 @@ impl Recorder {
         let hevc = hevc.unwrap_or_else(|| self.hevc_tag());
         // a Record's list lies next to its pieces: at Echo's start the recorder makes and empties the buffer folder at the same moment
         // a cut-off Record is joined, and without its list every join failed (23 Dec 2026)
-        let at = out.parent().filter(|_| record).unwrap_or(&self.buf_dir);
+        let buf = self.buf_dir();
+        let at = out.parent().filter(|_| record).unwrap_or(&buf);
         let list = at.join(format!("list_{}_{}.txt", std::process::id(), JOIN_N.fetch_add(1, Ordering::Relaxed)));
         let _gone = JoinList(list.clone());
         let paths: Vec<PathBuf> = segs.iter().map(|(_, p)| p.clone()).collect();

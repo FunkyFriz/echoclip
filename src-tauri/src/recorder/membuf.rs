@@ -1003,7 +1003,7 @@ mod tests {
                 let made = std::process::Command::new("ffmpeg")
                     .args(["-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=14", "-f", "lavfi", "-i", "sine=f=440:r=48000:d=14",
                         "-map", "0:v", "-map", "1:a", "-map", "1:a", "-map", "1:a", "-c:v", vcodec, "-g", "60", "-pix_fmt", "yuv420p"])
-                    .args(if vcodec == "libx264" { ["-preset", "ultrafast"] } else { ["-preset", "12"] })
+                    .args(if vcodec == "libx264" { ["-preset", "ultrafast"].as_slice() } else { &["-preset", "12", "-svtav1-params", "lp=2"] })
                     .args(["-c:a", acodec, "-strict", "-2", "-ac", "2", "-f", "segment", "-segment_time", "2", "-segment_wrap", "30", "-reset_timestamps", "1",
                         "-segment_format", container, "-segment_list_type", "csv", "-segment_list"])
                     .arg(buf.join(super::super::save::PIECE_LIST)).arg(target(&buf)).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
@@ -1032,7 +1032,7 @@ mod tests {
                     codec: if vcodec == "libx264" { "h264" } else { "av1" }.into(), ..Default::default()
                 };
                 let mut rec = super::super::Recorder::new(cfg);
-                rec.buf_dir = buf.clone();
+                rec.buf = crate::bufplace::Place::new(buf.clone());
                 let clip = root.join(format!("{container}_{memory}.mp4"));
                 rec.save_to(Some(8), Some(clip.clone())).unwrap();
                 let o = std::process::Command::new("ffprobe")

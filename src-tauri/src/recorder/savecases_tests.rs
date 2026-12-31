@@ -52,7 +52,7 @@ fn pictures(root: &Path, c: &Case) -> Option<Vec<Vec<u8>>> {
     cmd.args(["-v", "error", "-y", "-f", "lavfi", "-i", &src, "-pix_fmt", "yuv420p", "-c:v", enc, "-bf", "0", "-g", &g, "-keyint_min", &g]);
     match c.codec {
         "hevc" => cmd.args(["-preset", "ultrafast", "-x265-params", "log-level=none:bframes=0:repeat-headers=1"]),
-        "av1" => cmd.args(["-preset", "12"]),
+        "av1" => cmd.args(["-preset", "12", "-svtav1-params", "lp=2"]),
         _ => cmd.args(["-preset", "ultrafast", "-x264-params", "repeat-headers=1"]),
     };
     if !cmd.args(["-f", raw]).arg(&es).stderr(Stdio::null()).status().is_ok_and(|s| s.success()) {
@@ -153,7 +153,7 @@ fn cases_inside_scratch() {
         let buf = root.join(format!("buf-{}", c.name));
         fs::create_dir_all(&buf).unwrap();
         let mut rec = Recorder::new(Settings { clips_dir: root.join("clips").to_string_lossy().into(), codec: c.codec.into(), fps: c.fps as u32, app_tracks: true, ..Default::default() });
-        rec.buf_dir = buf.clone();
+        rec.buf = crate::bufplace::Place::new(buf.clone());
         let at = record(&rec, &root, c, &pics);
         let secs = at[at.len() - 1];
         let log = || fs::read_to_string(log_path()).unwrap_or_default();
