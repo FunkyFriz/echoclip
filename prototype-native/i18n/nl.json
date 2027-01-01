@@ -2595,6 +2595,7 @@
   "This clip is only in the cloud - download it first": "Deze clip staat alleen in de cloud - download hem eerst",
   "This clip is only in the cloud - download it to this PC first": "Deze clip staat alleen in de cloud - download hem eerst naar deze pc",
   "This clip isn't in the cloud yet - upload it first": "Deze clip staat nog niet in de cloud - upload hem eerst",
+  "This clip is no longer on the Community page": "Deze clip staat niet meer op de Community-pagina",
   "This clip isn't on the Community page any more": "Deze clip staat niet meer op de Community-pagina",
   "This clip isn't public": "Deze clip is niet openbaar",
   "This cloud didn't return a link": "Deze cloud gaf geen link terug",
@@ -4797,7 +4798,18 @@
   "The drive you picked for it isn't there.": "De schijf die je ervoor koos is er niet.",
   "The replay buffer can't go there. Pick a folder on a drive in this PC.": "De replaybuffer kan daar niet staan. Kies een map op een schijf in deze pc.",
   "The replay buffer is in its usual folder": "De replaybuffer staat in zijn gewone map",
-  "Drive for the replay buffer": "De schijf van de replaybuffer"
+  "Drive for the replay buffer": "De schijf van de replaybuffer",
+  "A shape can be from 1:5 to 5:1": "Een verhouding kan van 1:5 tot 5:1 zijn",
+  "Centre the frame": "Kader centreren",
+  "Crop": "Bijsnijden",
+  "Cut the video to another shape": "De video bijsnijden naar een andere verhouding",
+  "Drag the frame to choose what stays in view": "Sleep het kader om te kiezen wat in beeld blijft",
+  "Own place for the frame": "Eigen plek voor het kader",
+  "Pitch follows the speed": "Toonhoogte volgt de snelheid",
+  "Square": "Vierkant",
+  "The clip has this shape already": "De clip heeft deze verhouding al",
+  "Vertical 1080×1920, cut from the middle": "Staand 1080×1920, uit het midden gesneden",
+  "Only what's inside the frame": "Alleen wat in het kader staat"
  },
- "version": 92
+ "version": 94
 }

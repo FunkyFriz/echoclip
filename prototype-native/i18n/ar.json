@@ -2707,6 +2707,7 @@
   "This clip is only in the cloud - download it to this PC first": "هذا المقطع في السحابة فقط - نزّله إلى هذا الجهاز أولًا",
   "This clip is open in the editor": "هذا المقطع مفتوح في المحرر",
   "This clip isn't in the cloud yet - upload it first": "هذا المقطع ليس في السحابة بعد - ارفعه أولًا",
+  "This clip is no longer on the Community page": "لم يعد هذا المقطع في صفحة المجتمع",
   "This clip isn't on the Community page any more": "لم يعد هذا المقطع في صفحة المجتمع",
   "This clip isn't public": "هذا المقطع ليس عامًا",
   "This cloud didn't return a link": "لم تُعد هذه السحابة رابطًا",
@@ -3922,7 +3923,18 @@
   "The drive you picked for it isn't there.": "القرص الذي اخترته لها غير موجود.",
   "The replay buffer can't go there. Pick a folder on a drive in this PC.": "لا يمكن وضع الذاكرة المؤقتة هناك. اختر مجلدًا على قرص في هذا الكمبيوتر.",
   "The replay buffer is in its usual folder": "الذاكرة المؤقتة في مجلدها المعتاد",
-  "Drive for the replay buffer": "قرص الذاكرة المؤقتة"
+  "Drive for the replay buffer": "قرص الذاكرة المؤقتة",
+  "A shape can be from 1:5 to 5:1": "يمكن أن يكون الشكل من 1:5 إلى 5:1",
+  "Centre the frame": "توسيط الإطار",
+  "Crop": "قص",
+  "Cut the video to another shape": "قص الفيديو إلى شكل آخر",
+  "Drag the frame to choose what stays in view": "اسحب الإطار لاختيار ما يبقى ظاهرًا",
+  "Own place for the frame": "مكان خاص للإطار",
+  "Pitch follows the speed": "طبقة الصوت تتبع السرعة",
+  "Square": "مربع",
+  "The clip has this shape already": "المقطع بهذا الشكل بالفعل",
+  "Vertical 1080×1920, cut from the middle": "عمودي 1080×1920، مقصوص من الوسط",
+  "Only what's inside the frame": "ما بداخل الإطار فقط"
  },
- "version": 13
+ "version": 15
 }

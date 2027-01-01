@@ -2595,6 +2595,7 @@
   "This clip is only in the cloud - download it first": "Ten klip jest tylko w chmurze - najpierw go pobierz",
   "This clip is only in the cloud - download it to this PC first": "Ten klip jest tylko w chmurze - najpierw pobierz go na ten komputer",
   "This clip isn't in the cloud yet - upload it first": "Tego klipu nie ma jeszcze w chmurze - najpierw go wyślij",
+  "This clip is no longer on the Community page": "Tego klipu nie ma już na stronie Społeczności",
   "This clip isn't on the Community page any more": "Tego klipu nie ma już na stronie Społeczności",
   "This clip isn't public": "Ten klip nie jest publiczny",
   "This cloud didn't return a link": "Ta chmura nie zwróciła linku",
@@ -4797,7 +4798,18 @@
   "The drive you picked for it isn't there.": "Nie ma wybranego dysku.",
   "The replay buffer can't go there. Pick a folder on a drive in this PC.": "Bufor powtórek nie może tam być. Wybierz folder na dysku w tym komputerze.",
   "The replay buffer is in its usual folder": "Bufor powtórek jest w swoim zwykłym folderze",
-  "Drive for the replay buffer": "Dysk z buforem powtórek"
+  "Drive for the replay buffer": "Dysk z buforem powtórek",
+  "A shape can be from 1:5 to 5:1": "Proporcje mogą być od 1:5 do 5:1",
+  "Centre the frame": "Wyśrodkuj kadr",
+  "Crop": "Przytnij",
+  "Cut the video to another shape": "Przytnij film do innych proporcji",
+  "Drag the frame to choose what stays in view": "Przeciągnij ramkę, by wybrać, co zostaje w kadrze",
+  "Own place for the frame": "Własne miejsce kadru",
+  "Pitch follows the speed": "Wysokość dźwięku zmienia się z prędkością",
+  "Square": "Kwadrat",
+  "The clip has this shape already": "Klip ma już te proporcje",
+  "Vertical 1080×1920, cut from the middle": "Pionowo 1080×1920, wycięte ze środka",
+  "Only what's inside the frame": "Tylko to, co jest w ramce"
  },
- "version": 96
+ "version": 98
 }

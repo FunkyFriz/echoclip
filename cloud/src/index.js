@@ -1637,10 +1637,11 @@ async function profilePin(req, user, env) {
   const b = await body(req), id = String(b.id || "");
   const paused = await suspension(env, user.id);
   if (paused && b.on) return fail(suspendedText(paused), 403);
-  const s = await env.DB.prepare("SELECT id, gate, kind FROM shares WHERE id = ? AND user_id = ? AND hidden = 0").bind(id, user.id).first();
-  if (!s || (b.on && s.kind === "image")) return fail("That share link isn't yours or is gone", 404);
-  if (b.on && s.gate) return fail("That clip's link has a password or a number of views, so it can't be on your profile");
+  // taking one off always works, also a clip that was taken down since
   if (!b.on) { await env.DB.prepare("DELETE FROM pins WHERE user_id = ? AND share_id = ?").bind(user.id, id).run(); return json({ ok: true }); }
+  const s = await env.DB.prepare("SELECT id, gate, kind FROM shares WHERE id = ? AND user_id = ? AND hidden = 0").bind(id, user.id).first();
+  if (!s || s.kind === "image") return fail("That share link isn't yours or is gone", 404);
+  if (s.gate) return fail("That clip's link has a password or a number of views, so it can't be on your profile");
   const c = await env.DB.prepare(`SELECT COUNT(*) AS n, MAX(p.pos) AS m FROM pins p JOIN shares s ON s.id = p.share_id
       WHERE p.user_id = ? AND s.kind != 'image' AND (s.expires = 0 OR s.expires > ?)`).bind(user.id, now()).first();
   const max = (await perks(env, user)) ? PINS_PREMIUM : PIN_MAX;

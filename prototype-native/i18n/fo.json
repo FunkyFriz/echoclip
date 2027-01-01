@@ -2595,6 +2595,7 @@
   "This clip is only in the cloud - download it first": "Hetta klippið er bara í skýnum - tak tað niður fyrst",
   "This clip is only in the cloud - download it to this PC first": "Hetta klippið er bara í skýnum - tak tað niður á hesa telduna fyrst",
   "This clip isn't in the cloud yet - upload it first": "Hetta klippið er ikki í skýnum enn - legg tað upp fyrst",
+  "This clip is no longer on the Community page": "Hetta klippið er ikki á felagsskaparsíðuni longur",
   "This clip isn't on the Community page any more": "Hetta klippið er ikki á felagsskaparsíðuni longur",
   "This clip isn't public": "Hetta klippið er ikki alment",
   "This cloud didn't return a link": "Hetta skýggið sendi einki leinki aftur",
@@ -4797,7 +4798,18 @@
   "The drive you picked for it isn't there.": "Drevið, tú valdi til hann, er ikki har.",
   "The replay buffer can't go there. Pick a folder on a drive in this PC.": "Endurspælingarbufferin kann ikki liggja har. Vel eina mappu á einum drevi í hesi telduni.",
   "The replay buffer is in its usual folder": "Endurspælingarbufferin er í sínari vanligu mappu",
-  "Drive for the replay buffer": "Drevið við afturspælingarbuffaranum"
+  "Drive for the replay buffer": "Drevið við afturspælingarbuffaranum",
+  "A shape can be from 1:5 to 5:1": "Eitt skap kann vera frá 1:5 til 5:1",
+  "Centre the frame": "Miðsett myndina",
+  "Crop": "Sker til",
+  "Cut the video to another shape": "Sker videoina til eitt annað skap",
+  "Drag the frame to choose what stays in view": "Drag karmin fyri at velja, hvat skal vera í mynd",
+  "Own place for the frame": "Egið pláss til myndina",
+  "Pitch follows the speed": "Tónahæddin fylgir ferðini",
+  "Square": "Kvadrat",
+  "The clip has this shape already": "Klippið hevur longu hetta skapið",
+  "Vertical 1080×1920, cut from the middle": "Standandi 1080×1920, skorið úr miðjuni",
+  "Only what's inside the frame": "Bert tað, sum er innan fyri karmin"
  },
- "version": 92
+ "version": 94
 }

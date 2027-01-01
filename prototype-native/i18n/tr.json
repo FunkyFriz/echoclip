@@ -2595,6 +2595,7 @@
   "This clip is only in the cloud - download it first": "Bu klip sadece bulutta - önce indir",
   "This clip is only in the cloud - download it to this PC first": "Bu klip sadece bulutta - önce bu PC'ye indir",
   "This clip isn't in the cloud yet - upload it first": "Bu klip henüz bulutta değil - önce yükle",
+  "This clip is no longer on the Community page": "Bu klip artık Topluluk sayfasında değil",
   "This clip isn't on the Community page any more": "Bu klip artık Topluluk sayfasında değil",
   "This clip isn't public": "Bu klip herkese açık değil",
   "This cloud didn't return a link": "Bu bulut bir link döndürmedi",
@@ -4797,7 +4798,18 @@
   "The drive you picked for it isn't there.": "Seçtiğin sürücü yerinde değil.",
   "The replay buffer can't go there. Pick a folder on a drive in this PC.": "Tekrar arabelleği orada olamaz. Bu bilgisayardaki bir sürücüde klasör seç.",
   "The replay buffer is in its usual folder": "Tekrar arabelleği her zamanki klasöründe",
-  "Drive for the replay buffer": "Tekrar arabelleğinin sürücüsü"
+  "Drive for the replay buffer": "Tekrar arabelleğinin sürücüsü",
+  "A shape can be from 1:5 to 5:1": "Oran 1:5 ile 5:1 arasında olabilir",
+  "Centre the frame": "Çerçeveyi ortala",
+  "Crop": "Kırp",
+  "Cut the video to another shape": "Videoyu başka bir orana kırp",
+  "Drag the frame to choose what stays in view": "Görünümde ne kalacağını seçmek için çerçeveyi sürükle",
+  "Own place for the frame": "Çerçeve için ayrı yer",
+  "Pitch follows the speed": "Ses perdesi hıza uyar",
+  "Square": "Kare",
+  "The clip has this shape already": "Klip zaten bu oranda",
+  "Vertical 1080×1920, cut from the middle": "Dikey 1080×1920, ortadan kırpılır",
+  "Only what's inside the frame": "Yalnızca çerçevenin içi"
  },
- "version": 93
+ "version": 95
 }

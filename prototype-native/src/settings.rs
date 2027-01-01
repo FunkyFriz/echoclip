@@ -1279,6 +1279,9 @@ pub struct Palette {
     pub accent: Color,
     pub accent2: Color,
     pub hi: Color,
+    /// what is picked: a highlight somebody chose for their own theme, else the accent; on_pick = the tick on it
+    pub pick: Color,
+    pub on_pick: Color,
     pub grad: [Color; 3],
     /// 11 Nov 2026: text / icons drawn ON the accent or its gradient (Save clip, Done, switches, chips): near-black
     /// on a light accent, white on a dark one
@@ -1490,7 +1493,9 @@ pub fn theme_vars(id: &str, accent: &str, bg: &str, hi_c: &str) -> Palette {
     };
     // the highlight: a slightly darker accent (the old fixed yellow looked off next to most accents); a highlight
     // someone picked for their custom theme stays
-    let hi = if id == "custom" && parse_hex(hi_c).is_some() { hi_c.to_string() } else { mix(&a, "#000000", 0.15) };
+    let own_hi = (id == "custom" && parse_hex(hi_c).is_some()).then(|| hi_c.to_string());
+    let pick = own_hi.clone().unwrap_or_else(|| a.clone());
+    let hi = own_hi.unwrap_or_else(|| mix(&a, "#000000", 0.15));
     let light = lum(&b) > 0.5;
     let (rail, panel, panel2, line, hover, text, muted, dim) = if light {
         (mix(&b, "#000000", 0.035), "#ffffff".into(), mix(&b, "#000000", 0.045), mix(&b, "#000000", 0.11), mix(&b, "#000000", 0.18), "#16161c", "#55555f", "#86868f")
@@ -1510,6 +1515,8 @@ pub fn theme_vars(id: &str, accent: &str, bg: &str, hi_c: &str) -> Palette {
         accent: col(&a),
         accent2: col(&a2),
         hi: col(&hi),
+        pick: col(&pick),
+        on_pick: col(on_colour(&pick)),
         grad: [col(&g[0]), col(&g[1]), col(&g[2])],
         on_accent: col(on_colour(&a)),
         hi_text: col(&readable(&hi, &panel, text)),

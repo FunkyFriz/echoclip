@@ -2854,6 +2854,7 @@
   "This clip is only in the cloud - download it first": "Tento klip je jen v cloudu - nejdřív ho stáhni",
   "This clip is only in the cloud - download it to this PC first": "Tento klip je jen v cloudu - nejdřív ho stáhni do tohoto PC",
   "This clip isn't in the cloud yet - upload it first": "Tento klip ještě není v cloudu - nejdřív ho nahraj",
+  "This clip is no longer on the Community page": "Tento klip už není na stránce Komunita",
   "This clip isn't on the Community page any more": "Tento klip už není na stránce Komunita",
   "This clip isn't public": "Tento klip není veřejný",
   "This cloud didn't return a link": "Tento cloud nevrátil odkaz",
@@ -4698,7 +4699,18 @@
   "The drive you picked for it isn't there.": "Vybraný disk není připojený.",
   "The replay buffer can't go there. Pick a folder on a drive in this PC.": "Tam záznamový buffer být nemůže. Vyber složku na disku v tomhle počítači.",
   "The replay buffer is in its usual folder": "Záznamový buffer je ve své obvyklé složce",
-  "Drive for the replay buffer": "Disk záznamového bufferu"
+  "Drive for the replay buffer": "Disk záznamového bufferu",
+  "A shape can be from 1:5 to 5:1": "Poměr stran může být od 1:5 do 5:1",
+  "Centre the frame": "Vystředit záběr",
+  "Crop": "Oříznout",
+  "Cut the video to another shape": "Oříznout video na jiný poměr stran",
+  "Drag the frame to choose what stays in view": "Tažením záběru vybereš, co zůstane vidět",
+  "Own place for the frame": "Vlastní místo pro záběr",
+  "Pitch follows the speed": "Výška tónu podle rychlosti",
+  "Square": "Čtverec",
+  "The clip has this shape already": "Klip už tento poměr stran má",
+  "Vertical 1080×1920, cut from the middle": "Na výšku 1080×1920, oříznuto na střed",
+  "Only what's inside the frame": "Jen to, co je v záběru"
  },
- "version": 59
+ "version": 61
 }

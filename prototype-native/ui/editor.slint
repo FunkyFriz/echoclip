@@ -12,7 +12,8 @@ import { EdClips, ClipPanel } from "ed_clips.slint"; // Media: your clips + "Fro
 import { EdgeLight } from "edgelight.slint"; // the soft light on a menu's top edge
 import { EdKeys, KeysBox } from "ed_keys.slint"; // keys on clips in the Clip panel (src/ed_keys.rs)
 import { Picked } from "ed_picked.slint"; // the white line and ends of what's selected on the timeline
-import { EdVert, VertBox, PlaceBox } from "ed_vertical.slint"; // 9:16 in the Clip panel (src/ed_vertical.rs)
+import { EdVert, VertBox, PlaceBox } from "ed_vertical.slint"; // 9:16 in the Clip panel (src/editor/ed_vertical.rs)
+import { EdShape, ShapeMenu } from "ed_shape.slint"; // Crop: the shapes a video can be cut to (src/editor/ed_shape.rs)
 
 export struct EdSeg {
     at: float,
@@ -130,6 +131,7 @@ export global Ed {
     // inspector
     in-out property <string> sel-kind;      // "" / "seg" / "txt" / "cap" / "box"
     in-out property <float> sel-speed: 1;
+    in-out property <bool> sel-pitch; // its pitch goes with the speed (src/editor/ed_speed.rs)
     in-out property <float> sel-fi;
     in-out property <float> sel-fo;
     in-out property <float> sel-fmax: 1;
@@ -271,7 +273,7 @@ component Label inherits Text {
     color: T.muted;
 }
 
-// the Centre buttons (ed_snap.rs): the selected text, box or layer to the middle of the frame (the 9:16 frame when it's on)
+// the Centre buttons (ed_snap.rs): the selected text, box or layer to the middle of the frame (the one the video is cut to, when there is one)
 component AlignRow inherits VerticalLayout {
     spacing: 6px;
     Label { text: Tr.t("Centre in the frame"); }
@@ -393,7 +395,7 @@ component Field inherits Rectangle {
         wrap: word-wrap;
         font-size: T.fs-m;
         color: T.text;
-        selection-background-color: T.accent.with-alpha(0.45);
+        selection-background-color: T.pick.with-alpha(0.45);
         selection-foreground-color: T.text;
         edited => { root.edited(self.text); }
         key-pressed(e) => {
@@ -441,7 +443,7 @@ component TimeBox inherits Rectangle {
             text: root.value;
             font-size: T.fs-s;
             color: T.text;
-            selection-background-color: T.accent.with-alpha(0.45);
+            selection-background-color: T.pick.with-alpha(0.45);
             selection-foreground-color: T.text;
             accepted => { Ed.act("blur"); }
             changed has-focus => {
@@ -492,7 +494,7 @@ component CapText inherits Rectangle {
             text: root.value;
             font-size: T.fs-s;
             color: T.text;
-            selection-background-color: T.accent.with-alpha(0.45);
+            selection-background-color: T.pick.with-alpha(0.45);
             selection-foreground-color: T.text;
             edited => { Ed.set("cap-text", root.idx + "|" + self.text); }
             changed has-focus => {
@@ -755,7 +757,7 @@ component ColorPick inherits VerticalLayout {
             border-width: 1phx;
             border-color: hti.has-focus ? T.accent : T.line;
             hti := TextInput {
-                selection-background-color: T.accent.with-alpha(0.45);
+                selection-background-color: T.pick.with-alpha(0.45);
                 selection-foreground-color: T.text;
                 x: 8px;
                 width: parent.width - 16px;
@@ -953,12 +955,12 @@ export component EditorView inherits Rectangle {
                 tip: Tr.t("Undo (Ctrl+Z)");
                 clicked => { Ed.act("undo"); }
             }
-            Btn {
-                text: "9:16";
-                icon: "M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z";
+            shbtn := Btn {
+                text: EdShape.name != "" ? EdShape.name : Tr.t("Crop");
+                icon: "M6 2v4M2 6h4M6 6l3 3M14 4h6v6M20 14v6h-6M10 20H4v-6";
                 active: Ed.vertical;
-                tip: Tr.t("Vertical 9:16 for TikTok / Shorts - drag the frame on the video");
-                clicked => { Ed.act("vertical"); }
+                tip: EdShape.open ? "" : Tr.t("Cut the video to another shape");
+                clicked => { Ed.export-menu = false; EdShape.open = !EdShape.open; }
             }
             expbtn := Btn {
                 text: Tr.t(Ed.busy ? (Ed.export-pct > 0.5 ? "Exporting " + round(Ed.export-pct) + "%" : "Exporting…") : "Export");
@@ -1087,7 +1089,7 @@ export component EditorView inherits Rectangle {
                     }
                     MuteBtn { on: Ed.mute; clicked => { Ed.set("mute", Ed.mute ? "0" : "1"); } }
                 }
-                if Ed.vertical: Chip { text: Tr.t("Centre the 9:16 frame"); clicked => { Ed.act("align:across"); } }
+                if Ed.vertical: Chip { text: Tr.t("Centre the frame"); clicked => { Ed.act("align:both"); } }
                 if Ed.vertical: VertBox { set(k, v) => { Ed.set(k, v); } }
                 if EdKeys.has: KeysBox { set(k, v) => { Ed.set(k, v); } }
                 Rectangle { height: 6px; }
@@ -1176,6 +1178,7 @@ export component EditorView inherits Rectangle {
                         Chip { text: "1.5x"; on: abs(Ed.sel-speed - 1.5) < 0.01; clicked => { Ed.set("speed", "1.5"); } }
                         Chip { text: "2x"; on: abs(Ed.sel-speed - 2) < 0.01; clicked => { Ed.set("speed", "2"); } }
                     }
+                    if abs(Ed.sel-speed - 1) > 0.01: SwitchRow { text: Tr.t("Pitch follows the speed"); on: Ed.sel-pitch; toggled => { Ed.set("pitch", Ed.sel-pitch ? "0" : "1"); } }
                 }
                 Label { text: Tr.t(Ed.sel-info); wrap: word-wrap; }
                 if !Ed.sel-freeze: SwitchRow { text: Tr.t("Play backwards"); on: Ed.sel-rev; toggled => { Ed.set("rev", Ed.sel-rev ? "0" : "1"); } }
@@ -1335,6 +1338,7 @@ export component EditorView inherits Rectangle {
                     Chip { text: "1.5x"; on: abs(Ed.sel-speed - 1.5) < 0.01; clicked => { Ed.set("speed", "1.5"); } }
                     Chip { text: "2x"; on: abs(Ed.sel-speed - 2) < 0.01; clicked => { Ed.set("speed", "2"); } }
                 }
+                if Ed.lay-sound && abs(Ed.sel-speed - 1) > 0.01: SwitchRow { text: Tr.t("Pitch follows the speed"); on: Ed.sel-pitch; toggled => { Ed.set("pitch", Ed.sel-pitch ? "0" : "1"); } }
                 AlignRow { }
                 Label { text: Tr.t(Ed.sel-info); wrap: word-wrap; }
                 Label { text: Tr.t("Drag it on the video to move it, scroll on it to resize. Drag its block down onto the main track to put it back."); wrap: word-wrap; color: T.dim; }
@@ -1988,7 +1992,7 @@ export component EditorView inherits Rectangle {
 
     // ---------- export menu ----------
     // any press outside closes it and goes on to what's under it (Echo) - the inspector, tools,
-    // Undo, 9:16 too; on the Export button it only closes (the button toggles)
+    // Undo, Crop too; on the Export button it only closes (the button toggles)
     if Ed.export-menu: TouchArea {
         pointer-event(e) => {
             if (e.kind == PointerEventKind.down) {
@@ -2002,11 +2006,12 @@ export component EditorView inherits Rectangle {
             }
         }
     }
-    Closing { open: Ed.export-menu || Ed.sticker-menu || Ed.menu-open; }
+    Closing { open: Ed.export-menu || Ed.sticker-menu || Ed.menu-open || EdShape.open; }
+    if EdShape.open: ShapeMenu { width: 100%; height: 100%; bx: shbtn.absolute-position.x; by: shbtn.absolute-position.y; bw: shbtn.width; bh: shbtn.height; edge: root.width - 12px - root.win-pad; pick(s) => { fs.focus(); Ed.act("shape:" + s); } }
     if Ed.export-menu: MenuIn {
         x: root.width - 12px - root.win-pad - self.width;
         y: 54px + self.dy;
-        width: 350px; // room for "Vertical 1080×1920 (centre crop - use 9:16 to place it)"
+        width: 350px; // room for the lines under the names
         height: em.preferred-height;
         background: T.panel;
         border-radius: T.r-l;
@@ -2022,9 +2027,9 @@ export component EditorView inherits Rectangle {
             spacing: 2px;
             for p in [
                 // 16 Dec 2026: through Tr.t (the menu was English in every language)
-                { k: "", n: Tr.t("Export"), d: Tr.t("Same size as the clip") },
+                { k: "", n: Tr.t("Export"), d: Ed.vertical ? Tr.t("Only what's inside the frame") : Tr.t("Same size as the clip") },
                 { k: "yt", n: "YouTube", d: Tr.t("1080p, up to 60 FPS") },
-                { k: "tt", n: "TikTok / Shorts / Reels", d: Ed.vertical ? Tr.t("Vertical 1080×1920") : Tr.t("Vertical 1080×1920 (centre crop - use 9:16 to place it)") },
+                { k: "tt", n: "TikTok / Shorts / Reels", d: EdShape.tiktok ? Tr.t("Vertical 1080×1920") : Tr.t("Vertical 1080×1920, cut from the middle") },
                 { k: "dc", n: "Discord", d: Ed.dc-text },
                 { k: "mp3", n: Tr.t("Sound only - MP3"), d: Tr.t("Just the audio, into the Audio folder") },
                 { k: "wav", n: Tr.t("Sound only - WAV"), d: Tr.t("16-bit 48 kHz, for sound effects") },

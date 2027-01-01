@@ -2595,6 +2595,7 @@
   "This clip is only in the cloud - download it first": "Clip này chỉ có trên cloud - hãy tải xuống trước",
   "This clip is only in the cloud - download it to this PC first": "Clip này chỉ có trên cloud - hãy tải xuống PC này trước",
   "This clip isn't in the cloud yet - upload it first": "Clip này chưa có trên đám mây - tải lên trước",
+  "This clip is no longer on the Community page": "Clip này không còn trên trang Cộng đồng",
   "This clip isn't on the Community page any more": "Clip này không còn trên trang Cộng đồng",
   "This clip isn't public": "Clip này không công khai",
   "This cloud didn't return a link": "Cloud này không trả về liên kết",
@@ -4797,7 +4798,18 @@
   "The drive you picked for it isn't there.": "Không thấy ổ đĩa bạn đã chọn.",
   "The replay buffer can't go there. Pick a folder on a drive in this PC.": "Bộ đệm phát lại không thể nằm ở đó. Chọn một thư mục trên ổ đĩa của máy này.",
   "The replay buffer is in its usual folder": "Bộ đệm phát lại nằm ở thư mục thường dùng",
-  "Drive for the replay buffer": "Ổ đĩa chứa bộ đệm phát lại"
+  "Drive for the replay buffer": "Ổ đĩa chứa bộ đệm phát lại",
+  "A shape can be from 1:5 to 5:1": "Tỉ lệ có thể từ 1:5 đến 5:1",
+  "Centre the frame": "Căn giữa khung",
+  "Crop": "Cắt khung",
+  "Cut the video to another shape": "Cắt video theo tỉ lệ khác",
+  "Drag the frame to choose what stays in view": "Kéo khung để chọn phần nào được giữ lại",
+  "Own place for the frame": "Vị trí riêng cho khung",
+  "Pitch follows the speed": "Cao độ thay đổi theo tốc độ",
+  "Square": "Vuông",
+  "The clip has this shape already": "Clip đã có tỉ lệ này rồi",
+  "Vertical 1080×1920, cut from the middle": "Dọc 1080×1920, cắt từ giữa",
+  "Only what's inside the frame": "Chỉ phần trong khung"
  },
- "version": 89
+ "version": 91
 }

@@ -1,5 +1,5 @@
 {
- "version": 45,
+ "version": 47,
  "texts": {
   "not enough space on the clips drive": "nu este destul spațiu pe unitatea cu clipuri",
   "Favourites from Medal weren't marked, because Echo uploads your favourites by itself.": "Favoritele din Medal nu au fost marcate, pentru că Echo îți încarcă singur favoritele.",
@@ -2609,6 +2609,7 @@
   "This clip is only in the cloud - download it first": "Acest clip e doar în cloud - descarcă-l întâi",
   "This clip is only in the cloud - download it to this PC first": "Acest clip e doar în cloud - descarcă-l întâi pe acest PC",
   "This clip isn't in the cloud yet - upload it first": "Acest clip nu e încă în cloud - încarcă-l întâi",
+  "This clip is no longer on the Community page": "Acest clip nu mai e pe pagina Comunitate",
   "This clip isn't on the Community page any more": "Acest clip nu mai e pe pagina Comunitate",
   "This clip isn't public": "Acest clip nu e public",
   "This cloud didn't return a link": "Acest cloud nu a trimis niciun link",
@@ -4366,6 +4367,17 @@
   "The drive you picked for it isn't there.": "Discul ales pentru el nu e acolo.",
   "The replay buffer can't go there. Pick a folder on a drive in this PC.": "Bufferul de reluare nu poate sta acolo. Alege un dosar pe un disc din acest PC.",
   "The replay buffer is in its usual folder": "Bufferul de reluare e în dosarul lui obișnuit",
-  "Drive for the replay buffer": "Discul bufferului de reluare"
+  "Drive for the replay buffer": "Discul bufferului de reluare",
+  "A shape can be from 1:5 to 5:1": "Un format poate fi de la 1:5 la 5:1",
+  "Centre the frame": "Centrează cadrul",
+  "Crop": "Decupează",
+  "Cut the video to another shape": "Decupează videoul în alt format",
+  "Drag the frame to choose what stays in view": "Trage cadrul ca să alegi ce rămâne în imagine",
+  "Own place for the frame": "Loc propriu pentru cadru",
+  "Pitch follows the speed": "Înălțimea sunetului urmează viteza",
+  "Square": "Pătrat",
+  "The clip has this shape already": "Clipul are deja acest format",
+  "Vertical 1080×1920, cut from the middle": "Vertical 1080×1920, decupat din centru",
+  "Only what's inside the frame": "Doar ce e în cadru"
  }
 }

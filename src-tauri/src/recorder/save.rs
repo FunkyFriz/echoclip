@@ -167,16 +167,33 @@ pub(super) fn pieces_for(ends: &[f64], seconds: u32) -> (usize, f64) {
 /// read once from "ffmpeg -version". Git builds ("N-112345-g…") count as new; unreadable = 0 (old, safe path).
 /// Until 23 Dec 2026 an ffmpeg that couldn't be started was kept as 0 as well: one question asked too early, and every save took the
 /// slow way until Echo was closed. Now it's asked again the next time. A list asks once, not for each of its pieces.
-pub fn ffmpeg_major() -> u32 {
-    static KEPT: Mutex<Option<u32>> = Mutex::new(None);
-    major_of(&mut KEPT.lock().unwrap_or_else(|e| e.into_inner()), || {
+pub fn ffmpeg_major() -> u32 { ffmpeg_version().0 }
+
+/// the same with the number after it: 8.0 and 8.1 aren't alike (`wall_clock_audio_ok`)
+pub(super) fn ffmpeg_version() -> (u32, u32) {
+    static KEPT: Mutex<Option<(u32, u32)>> = Mutex::new(None);
+    version_of(&mut KEPT.lock().unwrap_or_else(|e| e.into_inner()), || {
         ffmpeg().arg("-version").stdout(Stdio::piped()).stderr(Stdio::null()).output()
             .map(|o| String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("").to_string())
     })
 }
 
+/// "ffmpeg version 8.0.1-3ubuntu2 ..." -> (8, 0); "n7.1" -> (7, 1); a git build ("N-112345-g...") counts as new;
+/// unreadable = (0, 0)
+pub fn version_in(said: &str) -> (u32, u32) {
+    let v = said.lines().next().unwrap_or("").split_whitespace().nth(2).unwrap_or("");
+    if v.starts_with("N-") {
+        return (99, 0);
+    }
+    let mut n = v.trim_start_matches('n').split(|c: char| !c.is_ascii_digit()).map(|d| d.parse::<u32>().ok());
+    match n.next().flatten() {
+        Some(major) => (major, n.next().flatten().unwrap_or(0)),
+        None => (0, 0),
+    }
+}
+
 /// the kept answer, else `ask`s for ffmpeg's first line. Kept as soon as ffmpeg ran, whatever it said
-fn major_of(kept: &mut Option<u32>, ask: impl FnOnce() -> std::io::Result<String>) -> u32 {
+fn version_of(kept: &mut Option<(u32, u32)>, ask: impl FnOnce() -> std::io::Result<String>) -> (u32, u32) {
     if let Some(v) = *kept {
         return v;
     }
@@ -187,16 +204,13 @@ fn major_of(kept: &mut Option<u32>, ask: impl FnOnce() -> std::io::Result<String
             if !SAID.swap(true, Ordering::Relaxed) {
                 log_line(&format!("ffmpeg: couldn't be asked for its version ({e}) - asked again the next time"));
             }
-            return 0;
+            return (0, 0);
         }
     };
-    let v = out.split_whitespace().nth(2).unwrap_or("");
-    let major = if v.starts_with("N-") { 99 } else {
-        v.trim_start_matches('n').split(|c: char| !c.is_ascii_digit()).next().and_then(|d| d.parse().ok()).unwrap_or(0)
-    };
-    log_line(&format!("ffmpeg: '{}' -> version {major}{}", out.trim(), if major >= 5 { " (fast saves)" } else { " (saves read every segment fully)" }));
-    *kept = Some(major);
-    major
+    let v = version_in(&out);
+    log_line(&format!("ffmpeg: '{}' -> version {}.{}{}", out.trim(), v.0, v.1, if v.0 >= 5 { " (fast saves)" } else { " (saves read every segment fully)" }));
+    *kept = Some(v);
+    v
 }
 
 #[cfg(test)]
@@ -204,14 +218,13 @@ fn major_of(kept: &mut Option<u32>, ask: impl FnOnce() -> std::io::Result<String
 fn a_version_is_kept_once_ffmpeg_ran() {
     let mut kept = None;
     let gone = || Err(std::io::Error::from(std::io::ErrorKind::NotFound));
-    assert_eq!((major_of(&mut kept, gone), kept), (0, None), "it never ran: no answer to keep");
-    assert_eq!(major_of(&mut kept, || Ok("ffmpeg version 9.0.2-essentials_build-www.gyan.dev Copyright".into())), 9);
-    assert_eq!(major_of(&mut kept, || panic!("asked twice")), 9);
+    assert_eq!((version_of(&mut kept, gone), kept), ((0, 0), None), "it never ran: no answer to keep");
+    assert_eq!(version_of(&mut kept, || Ok("ffmpeg version 9.0.2-essentials_build-www.gyan.dev Copyright".into())), (9, 0));
+    assert_eq!(version_of(&mut kept, || panic!("asked twice")), (9, 0));
     // it ran and said nothing I can read: the safe way, asked once
     let mut kept = None;
-    assert_eq!((major_of(&mut kept, || Ok(String::new())), kept), (0, Some(0)));
-    assert_eq!(major_of(&mut kept, || panic!("asked twice")), 0);
-    assert_eq!(major_of(&mut None, || Ok("ffmpeg version N-120000-g1234567".into())), 99);
+    assert_eq!((version_of(&mut kept, || Ok(String::new())), kept), ((0, 0), Some((0, 0))));
+    assert_eq!(version_of(&mut kept, || panic!("asked twice")), (0, 0));
 }
 
 /// The concat list for a clip's segments, and each piece's video (frames, seconds) when every one was read from its

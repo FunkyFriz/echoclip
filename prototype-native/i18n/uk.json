@@ -2595,6 +2595,7 @@
   "This clip is only in the cloud - download it first": "Цей кліп є лише в хмарі - спершу завантаж його",
   "This clip is only in the cloud - download it to this PC first": "Цей кліп є лише в хмарі - спершу завантаж його на цей ПК",
   "This clip isn't in the cloud yet - upload it first": "Цього кліпу ще немає в хмарі - спершу завантаж його",
+  "This clip is no longer on the Community page": "Цього кліпу більше немає на сторінці спільноти",
   "This clip isn't on the Community page any more": "Цього кліпу більше немає на сторінці спільноти",
   "This clip isn't public": "Цей кліп не публічний",
   "This cloud didn't return a link": "Ця хмара не повернула посилання",
@@ -4797,7 +4798,18 @@
   "The drive you picked for it isn't there.": "Вибраного для нього диска немає.",
   "The replay buffer can't go there. Pick a folder on a drive in this PC.": "Буфер повтору не може бути там. Вибери папку на диску цього комп'ютера.",
   "The replay buffer is in its usual folder": "Буфер повтору у звичайній папці",
-  "Drive for the replay buffer": "Диск із буфером повтору"
+  "Drive for the replay buffer": "Диск із буфером повтору",
+  "A shape can be from 1:5 to 5:1": "Співвідношення може бути від 1:5 до 5:1",
+  "Centre the frame": "Центрувати кадр",
+  "Crop": "Обрізка",
+  "Cut the video to another shape": "Обрізати відео під інше співвідношення сторін",
+  "Drag the frame to choose what stays in view": "Перетягуй рамку, щоб обрати, що лишається в кадрі",
+  "Own place for the frame": "Своє місце для кадру",
+  "Pitch follows the speed": "Висота звуку змінюється зі швидкістю",
+  "Square": "Квадрат",
+  "The clip has this shape already": "Кліп уже має таке співвідношення",
+  "Vertical 1080×1920, cut from the middle": "Вертикально 1080×1920, вирізано з центру",
+  "Only what's inside the frame": "Лише те, що в рамці"
  },
- "version": 93
+ "version": 95
 }

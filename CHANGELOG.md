@@ -3,6 +3,19 @@
 Everything that changed in Echo, newest first. Each section is one published version (or a group of small
 internal builds). Release builds since the open-source switch come from this repository's GitHub Actions.
 
+## 2.0.72 - 1 Jan 2027
+### New
+- Editor: crop a video to any shape. The 9:16 button is called Crop now and has 9:16, 4:5, 1:1, 4:3, 16:9, 21:9 and your own, then you drag the frame to where you want it
+- Editor: "Pitch follows the speed" on a piece or layer that plays faster or slower, so the sound goes higher or deeper with it (off by default)
+- Profile pages: boxes can stand above your featured clip
+### Changed
+- Custom theme: your own highlight colour is used for everything you pick, like ticks, selected clips, filters and the open page in the sidebar
+### Fixed
+- Echo Profile > On your page: Remove works again
+- A pinned clip that only has a link plays from your profile, it said it wasn't on the Community page
+- Blurry text in the quality presets, in the Copy and Share menus and in the message with the loading bar at a screen scale of 115 or 125 %
+- Linux AppImage on Ubuntu 26.04 and others with ffmpeg 8.0: a clip's sound could be missing because it began hours after the picture
+
 ## 2.0.71 - 31 Dec 2026
 ### New
 - Clips by voice (Settings > Hotkeys > Voice, off by default): your own phrases, each with its own clip length and switch, for example "Echo clip it" for 30 seconds and "Echo save the round" for 5 minutes. The test shows how loud your mic is and which phrase Echo heard

@@ -457,7 +457,7 @@ component SField inherits Rectangle {
     border-color: ti.has-focus ? T.accent : T.line;
     background: T.bg;
     ti := TextInput {
-        selection-background-color: T.accent.with-alpha(0.45);
+        selection-background-color: T.pick.with-alpha(0.45);
         selection-foreground-color: T.text;
         x: 10px;
         width: parent.width - 20px;
@@ -929,7 +929,7 @@ export component RowView inherits TouchArea {
                         overflow: elide;
                     }
                     ti := TextInput {
-                        selection-background-color: T.accent.with-alpha(0.45);
+                        selection-background-color: T.pick.with-alpha(0.45);
                         selection-foreground-color: T.text;
                         x: 10px;
                         width: parent.width - 20px;
@@ -1112,7 +1112,7 @@ export component RowView inherits TouchArea {
             if root.r.value == "": SegPart {
                 horizontal-stretch: 1;
                 on: true;
-                picked: T.accent.with-alpha(0.12);
+                picked: T.pick.with-alpha(0.12);
                 Text {
                     text: Tr.t("Custom");
                     font-size: T.fs-s;
@@ -1378,13 +1378,13 @@ component SNavBtn inherits Rectangle {
     height: 32px;
     border-top-right-radius: T.r-m;
     border-bottom-right-radius: T.r-m;
-    background: on ? @linear-gradient(90deg, T.accent.with-alpha(0.25) 0%, T.accent.with-alpha(0.03) 100%) : transparent;
+    background: on ? @linear-gradient(90deg, T.pick.with-alpha(0.25) 0%, T.pick.with-alpha(0.03) 100%) : transparent;
     opacity: faded ? 0.45 : 1;
     // 30 Nov 2026: the mouse-over glow comes in fast and fades out slowly, so moving up and down the list leaves a
     // soft trail behind the mouse
     property <bool> glow: !root.on && ta.has-hover;
     // the icon and the word fade back the same way
-    property <color> ink: root.on ? T.accent-text : root.glow ? T.text : T.dim;
+    property <color> ink: root.on ? (T.pick == T.accent ? T.accent-text : T.hi-text) : root.glow ? T.text : T.dim;
     animate ink { duration: root.glow || root.on ? 70ms : 520ms; easing: ease-out; enabled: T.motion; }
     property <color> word: root.on || root.glow ? T.text : T.muted;
     animate word { duration: root.glow || root.on ? 70ms : 520ms; easing: ease-out; enabled: T.motion; }
@@ -1398,7 +1398,7 @@ component SNavBtn inherits Rectangle {
     if root.on: Rectangle {
         x: 0;
         width: 2px;
-        background: T.accent;
+        background: T.pick;
     }
     // the mouse-over line is a faint copy of the open one (same place and height), so a click only makes it brighter;
     // a short gray line that faded out while the violet one appeared looked odd
@@ -1570,7 +1570,7 @@ component ColorPop inherits Rectangle {
             border-width: 1phx;
             border-color: #ffffff40;
             ti := TextInput {
-                selection-background-color: T.accent.with-alpha(0.45);
+                selection-background-color: T.pick.with-alpha(0.45);
                 selection-foreground-color: T.text;
                 x: 4px;
                 width: parent.width - 8px;
@@ -1741,7 +1741,7 @@ export component SettingsNav inherits Rectangle {
                     }
                     FindKeys { x: parent.width - self.width - 7px; width: self.preferred-width; on: sq.text == "" && !sq.has-focus; }
                     sq := TextInput {
-                        selection-background-color: T.accent.with-alpha(0.45);
+                        selection-background-color: T.pick.with-alpha(0.45);
                         selection-foreground-color: T.text;
                         x: 33px;
                         width: parent.width - 44px;

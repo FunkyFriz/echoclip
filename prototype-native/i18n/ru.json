@@ -2595,6 +2595,7 @@
   "This clip is only in the cloud - download it first": "Этот клип есть только в облаке - сначала скачайте его",
   "This clip is only in the cloud - download it to this PC first": "Этот клип есть только в облаке - сначала скачайте его на этот ПК",
   "This clip isn't in the cloud yet - upload it first": "Этого клипа ещё нет в облаке - сначала загрузите его",
+  "This clip is no longer on the Community page": "Этого клипа больше нет на странице сообщества",
   "This clip isn't on the Community page any more": "Этого клипа больше нет на странице сообщества",
   "This clip isn't public": "Этот клип не публичный",
   "This cloud didn't return a link": "Это облако не вернуло ссылку",
@@ -4797,7 +4798,18 @@
   "The drive you picked for it isn't there.": "Выбранный для него диск не найден.",
   "The replay buffer can't go there. Pick a folder on a drive in this PC.": "Буфер повтора не может быть там. Выберите папку на диске этого компьютера.",
   "The replay buffer is in its usual folder": "Буфер повтора в обычной папке",
-  "Drive for the replay buffer": "Диск с буфером повтора"
+  "Drive for the replay buffer": "Диск с буфером повтора",
+  "A shape can be from 1:5 to 5:1": "Соотношение может быть от 1:5 до 5:1",
+  "Centre the frame": "Центрировать кадр",
+  "Crop": "Обрезка",
+  "Cut the video to another shape": "Обрезать видео под другое соотношение сторон",
+  "Drag the frame to choose what stays in view": "Перетащите рамку, чтобы выбрать, что останется в кадре",
+  "Own place for the frame": "Своё место для кадра",
+  "Pitch follows the speed": "Высота звука меняется со скоростью",
+  "Square": "Квадрат",
+  "The clip has this shape already": "У клипа уже такое соотношение",
+  "Vertical 1080×1920, cut from the middle": "Вертикально 1080×1920, вырезано из центра",
+  "Only what's inside the frame": "Только то, что в рамке"
  },
- "version": 95
+ "version": 97
 }

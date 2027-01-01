@@ -2595,6 +2595,7 @@
   "This clip is only in the cloud - download it first": "Šis klipas yra tik debesyje - pirmiausia atsisiųsk",
   "This clip is only in the cloud - download it to this PC first": "Šis klipas yra tik debesyje - pirmiausia atsisiųsk į šį kompiuterį",
   "This clip isn't in the cloud yet - upload it first": "Šio klipo dar nėra debesyje - pirma jį įkelk",
+  "This clip is no longer on the Community page": "Šio klipo Bendruomenės puslapyje nebėra",
   "This clip isn't on the Community page any more": "Šio klipo Bendruomenės puslapyje nebėra",
   "This clip isn't public": "Šis klipas nėra viešas",
   "This cloud didn't return a link": "Šis debesis negrąžino nuorodos",
@@ -4797,7 +4798,18 @@
   "The drive you picked for it isn't there.": "Tavo pasirinkto disko nėra.",
   "The replay buffer can't go there. Pick a folder on a drive in this PC.": "Pakartojimo buferis ten būti negali. Pasirink aplanką šio kompiuterio diske.",
   "The replay buffer is in its usual folder": "Pakartojimo buferis yra įprastame aplanke",
-  "Drive for the replay buffer": "Pakartojimo buferio diskas"
+  "Drive for the replay buffer": "Pakartojimo buferio diskas",
+  "A shape can be from 1:5 to 5:1": "Formatas gali būti nuo 1:5 iki 5:1",
+  "Centre the frame": "Centruoti kadrą",
+  "Crop": "Apkirpti",
+  "Cut the video to another shape": "Apkirpti vaizdo įrašą kitu formatu",
+  "Drag the frame to choose what stays in view": "Tempk rėmelį, kad pasirinktum, kas lieka matoma",
+  "Own place for the frame": "Atskira vieta kadrui",
+  "Pitch follows the speed": "Garso aukštis keičiasi su greičiu",
+  "Square": "Kvadratas",
+  "The clip has this shape already": "Klipas jau yra šio formato",
+  "Vertical 1080×1920, cut from the middle": "Vertikaliai 1080×1920, iškirpta iš vidurio",
+  "Only what's inside the frame": "Tik tai, kas rėmelyje"
  },
- "version": 95
+ "version": 97
 }

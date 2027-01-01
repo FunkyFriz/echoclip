@@ -2595,6 +2595,7 @@
   "This clip is only in the cloud - download it first": "Este clip solo está en la nube: descárgalo primero",
   "This clip is only in the cloud - download it to this PC first": "Este clip solo está en la nube: descárgalo a esta PC primero",
   "This clip isn't in the cloud yet - upload it first": "Este clip aún no está en la nube - súbelo primero",
+  "This clip is no longer on the Community page": "Este clip ya no está en la página de la comunidad",
   "This clip isn't on the Community page any more": "Este clip ya no está en la página de la comunidad",
   "This clip isn't public": "Este clip no es público",
   "This cloud didn't return a link": "Esta nube no devolvió un enlace",
@@ -4797,7 +4798,18 @@
   "The drive you picked for it isn't there.": "La unidad que elegiste para él no está.",
   "The replay buffer can't go there. Pick a folder on a drive in this PC.": "El búfer de repetición no puede ir ahí. Elige una carpeta en una unidad de este PC.",
   "The replay buffer is in its usual folder": "El búfer de repetición está en su carpeta habitual",
-  "Drive for the replay buffer": "La unidad del búfer de repetición"
+  "Drive for the replay buffer": "La unidad del búfer de repetición",
+  "A shape can be from 1:5 to 5:1": "El formato puede ir de 1:5 a 5:1",
+  "Centre the frame": "Centrar el encuadre",
+  "Crop": "Recortar",
+  "Cut the video to another shape": "Recortar el vídeo a otro formato",
+  "Drag the frame to choose what stays in view": "Arrastra el marco para elegir qué queda a la vista",
+  "Own place for the frame": "Lugar propio para el encuadre",
+  "Pitch follows the speed": "El tono sigue a la velocidad",
+  "Square": "Cuadrado",
+  "The clip has this shape already": "El clip ya tiene este formato",
+  "Vertical 1080×1920, cut from the middle": "Vertical 1080×1920, recortado del centro",
+  "Only what's inside the frame": "Solo lo que queda dentro del marco"
  },
- "version": 95
+ "version": 97
 }

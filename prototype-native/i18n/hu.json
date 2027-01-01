@@ -2885,6 +2885,7 @@
   "This clip is only in the cloud - download it first": "Ez a klip csak a felhőben van - előbb töltsd le",
   "This clip is only in the cloud - download it to this PC first": "Ez a klip csak a felhőben van - előbb töltsd le erre a PC-re",
   "This clip isn't in the cloud yet - upload it first": "Ez a klip még nincs a felhőben - előbb töltsd fel",
+  "This clip is no longer on the Community page": "Ez a klip már nincs a Közösség oldalon",
   "This clip isn't on the Community page any more": "Ez a klip már nincs a Közösség oldalon",
   "This clip isn't public": "Ez a klip nem nyilvános",
   "This cloud didn't return a link": "Ez a felhő nem adott vissza linket",
@@ -4757,7 +4758,18 @@
   "The drive you picked for it isn't there.": "A kiválasztott meghajtó nincs ott.",
   "The replay buffer can't go there. Pick a folder on a drive in this PC.": "A visszajátszási puffer nem lehet ott. Válassz mappát ennek a gépnek egyik meghajtóján.",
   "The replay buffer is in its usual folder": "A visszajátszási puffer a szokásos mappájában van",
-  "Drive for the replay buffer": "A visszajátszási puffer meghajtója"
+  "Drive for the replay buffer": "A visszajátszási puffer meghajtója",
+  "A shape can be from 1:5 to 5:1": "Az arány 1:5 és 5:1 között lehet",
+  "Centre the frame": "A keret középre",
+  "Crop": "Vágás",
+  "Cut the video to another shape": "A videó vágása más képarányra",
+  "Drag the frame to choose what stays in view": "Húzd a keretet, hogy kiválaszd, mi maradjon a képben",
+  "Own place for the frame": "Saját hely a keretnek",
+  "Pitch follows the speed": "A hangmagasság követi a sebességet",
+  "Square": "Négyzet",
+  "The clip has this shape already": "A klip már ilyen képarányú",
+  "Vertical 1080×1920, cut from the middle": "Álló 1080×1920, középről vágva",
+  "Only what's inside the frame": "Csak ami a kereten belül van"
  },
- "version": 76
+ "version": 78
 }

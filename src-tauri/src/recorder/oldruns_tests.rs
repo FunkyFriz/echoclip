@@ -63,7 +63,7 @@ fn record(dir: &Path, k: &Kind, secs: u32) -> bool {
     let a = format!("aevalsrc='0.8*sin(2*PI*1000*t)*{on}':s=48000:c=stereo:d={secs}");
     let mut c = Command::new("ffmpeg");
     c.args(["-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", &v, "-f", "lavfi", "-i", &a, "-map", "0:v", "-map", "1:a", "-map", "1:a", "-map", "1:a"]);
-    c.args(["-c:v", k.codec, "-g", "120", "-pix_fmt", "yuv420p", "-preset", if av1 { "12" } else { "ultrafast" }]);
+    c.args(["-c:v", k.codec, "-g", "120", "-pix_fmt", "yuv420p", "-preset", if av1 { "10" } else { "ultrafast" }]);
     if av1 { c.args(["-svtav1-params", "lp=2"]); }
     if !av1 {
         c.args(["-bf", "0", "-keyint_min", "120", "-sc_threshold", "0"]);

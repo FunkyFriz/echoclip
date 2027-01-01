@@ -461,11 +461,12 @@ fn gpu_input(_: usize, _: &Arc<AtomicBool>, _: &Arc<AtomicBool>, _: &Settings, _
     None
 }
 
-/// Can this ffmpeg take the sound on the time-of-day clock (-itsoffset)? Only 8+: it starts the encoded sound at 0
+/// Can this ffmpeg take the sound on the time-of-day clock (-itsoffset)? Only 8.1+: it starts the encoded sound at 0
 /// again, next to the video. ffmpeg 7 and older (Ubuntu 24.04 = 6.1, the AppImage uses the system's) keep the sound
 /// ~1.8 billion seconds after the video, so the muxer waits for ever: no sound in any piece, ffmpeg stops reading the
 /// sound after a few seconds and every save failed with "Cannot determine format of input stream 0:1" (6 Dec 2026,
-/// reproduced with 7.1). Without the offset both start at 0 - what 8+ ends up writing anyway.
+/// reproduced with 7.1). 8.0 (Ubuntu 26.04) keeps it too: a clip's sound lay hours after its picture (1 Jan 2027).
+/// Without the offset both start at 0 - what 8.1+ ends up writing anyway.
 /// The sound rate Echo records at: the speakers' rate, at most 48 kHz (logged when it's lowered)
 pub(super) fn audio_rate(device: u32) -> u32 {
     if device > 48000 {
@@ -474,8 +475,8 @@ pub(super) fn audio_rate(device: u32) -> u32 {
     device.clamp(8000, 48000)
 }
 
-pub(super) fn wall_clock_audio_ok(ffmpeg_major: u32) -> bool {
-    ffmpeg_major >= 8
+pub(super) fn wall_clock_audio_ok(ffmpeg: (u32, u32)) -> bool {
+    ffmpeg >= (8, 1)
 }
 
 impl Recorder {
@@ -894,7 +895,7 @@ impl Recorder {
             "-thread_queue_size".into(), "8192".into(),
             "-f".into(), "s16le".into(), "-ar".into(), rate.to_string(), "-ac".into(), (ch as usize * tracks).to_string(),
         ];
-        if let Some(t0) = audio_offset.filter(|_| wall_clock_audio_ok(super::save::ffmpeg_major())) {
+        if let Some(t0) = audio_offset.filter(|_| wall_clock_audio_ok(super::save::ffmpeg_version())) {
             // gpu mode: video carries wall-clock timestamps; put audio on the same clock.
             args.extend(["-itsoffset".into(), format!("{t0:.6}")]);
         }
@@ -1316,11 +1317,12 @@ pub(crate) fn gsr_size_limit(h: u32) -> String {
 
 #[cfg(test)]
 mod ts_tests {
-    /// Ubuntu 24.04's ffmpeg 6.1 (and 7.x) got no sound into the buffer with the time-of-day offset
+    /// Ubuntu 24.04's ffmpeg 6.1 (and 7.x, and 26.04's 8.0.1) got no sound into the buffer with the time-of-day offset
     #[test]
     fn old_ffmpeg_gets_the_sound_without_the_time_of_day_offset() {
-        assert!(!super::wall_clock_audio_ok(6) && !super::wall_clock_audio_ok(7) && !super::wall_clock_audio_ok(0));
-        assert!(super::wall_clock_audio_ok(8) && super::wall_clock_audio_ok(9) && super::wall_clock_audio_ok(99));
+        let ok = |s: &str| super::wall_clock_audio_ok(crate::recorder::save::version_in(&format!("ffmpeg version {s} Copyright")));
+        assert!(!["6.1.1-3ubuntu5", "n7.1", "8.0.1-3ubuntu2", "8.0", "what"].into_iter().any(ok));
+        assert!(["8.1.3", "9.0.2-essentials_build-www.gyan.dev", "N-112345-gabc"].into_iter().all(ok));
     }
 
     /// ffmpeg takes the rule, and a steady 60 fps stream comes out with every step exactly one frame
@@ -1462,7 +1464,7 @@ mod buffer_tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let es = dir.join("frames.ivf");
-        if !ok(ff().args(["-f", "lavfi", "-i", "testsrc2=s=320x240:r=60:d=6", "-c:v", "libsvtav1", "-preset", "12", "-svtav1-params", "lp=2",
+        if !ok(ff().args(["-f", "lavfi", "-i", "testsrc2=s=320x240:r=60:d=6", "-c:v", "libsvtav1", "-preset", "10", "-svtav1-params", "lp=2",
             "-g", "120", "-f", "ivf"]).arg(&es)) {
             eprintln!("this ffmpeg can't encode AV1 - skipped");
             let _ = std::fs::remove_dir_all(&dir);
@@ -1500,7 +1502,7 @@ mod buffer_tests {
         let made = Command::new(&ff)
             .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=144:d=6",
                 "-f", "lavfi", "-i", "sine=r=48000:d=6", "-map", "0:v", "-map", "1:a", "-map", "1:a",
-                "-c:v", "libsvtav1", "-preset", "12", "-svtav1-params", "lp=2", "-g", "288", "-c:a", acodec, "-strict", "-2", "-ac", "2",
+                "-c:v", "libsvtav1", "-preset", "10", "-svtav1-params", "lp=2", "-g", "288", "-c:a", acodec, "-strict", "-2", "-ac", "2",
                 "-f", "segment", "-segment_time", "2", "-reset_timestamps", "1", "-segment_format", container,
                 "-segment_list_type", "csv", "-segment_list"])
             .arg(dir.join(super::super::save::PIECE_LIST)).arg(dir.join("seg_%04d.ts")).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());

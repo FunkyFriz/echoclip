@@ -2595,6 +2595,7 @@
   "This clip is only in the cloud - download it first": "Dette klippet finnes bare i skyen - last det ned først",
   "This clip is only in the cloud - download it to this PC first": "Dette klippet finnes bare i skyen - last det ned til denne PC-en først",
   "This clip isn't in the cloud yet - upload it first": "Klippet er ikke i skyen ennå - last det opp først",
+  "This clip is no longer on the Community page": "Dette klippet er ikke på Fellesskapssiden lenger",
   "This clip isn't on the Community page any more": "Dette klippet er ikke på Fellesskapssiden lenger",
   "This clip isn't public": "Dette klippet er ikke offentlig",
   "This cloud didn't return a link": "Denne skyen ga ikke tilbake en lenke",
@@ -4797,7 +4798,18 @@
   "The drive you picked for it isn't there.": "Disken du valgte til den er ikke der.",
   "The replay buffer can't go there. Pick a folder on a drive in this PC.": "Replay-bufferen kan ikke ligge der. Velg en mappe på en disk i denne PC-en.",
   "The replay buffer is in its usual folder": "Replay-bufferen er i den vanlige mappen",
-  "Drive for the replay buffer": "Disken med replay-bufferen"
+  "Drive for the replay buffer": "Disken med replay-bufferen",
+  "A shape can be from 1:5 to 5:1": "En form kan være fra 1:5 til 5:1",
+  "Centre the frame": "Sentrer bildet",
+  "Crop": "Beskjær",
+  "Cut the video to another shape": "Beskjær videoen til en annen form",
+  "Drag the frame to choose what stays in view": "Dra rammen for å velge hva som blir i bildet",
+  "Own place for the frame": "Egen plass til bildet",
+  "Pitch follows the speed": "Tonehøyden følger hastigheten",
+  "Square": "Kvadrat",
+  "The clip has this shape already": "Klippet har allerede denne formen",
+  "Vertical 1080×1920, cut from the middle": "Stående 1080×1920, beskåret i midten",
+  "Only what's inside the frame": "Bare det som er innenfor rammen"
  },
- "version": 94
+ "version": 96
 }
