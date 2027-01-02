@@ -259,18 +259,31 @@ pub fn head_seeker(p: Rc<RefCell<crate::Player>>) -> DragSeek {
     })
 }
 
+/// true = this move event should scrub mpv via the paced DragSeek rather than a blocking seek
+pub fn is_scrub_drag(drag: &Option<crate::editor::Drag>, kind: &str) -> bool {
+    kind == "move" && matches!(
+        drag,
+        Some(
+            crate::editor::Drag::Head
+            | crate::editor::Drag::Piece { mode: 'l' | 'r', .. }
+            | crate::editor::Drag::Layer { mode: 'l' | 'r', .. }
+        )
+    )
+}
+
 /// After a timeline mouse event (`sk` = it wants a seek). true = the play head is being dragged: only the clock has to
-/// be updated on screen. Otherwise the normal seek runs (exact, also on letting go of the play head).
+/// be updated on screen. Otherwise the normal seek runs (exact, also on letting go of the play head or a trim handle).
 pub fn head_moved(ds: &DragSeek, p: &Rc<RefCell<crate::Player>>, e: &mut crate::editor::Editor, kind: &str, sk: bool) -> bool {
     let head = matches!(e.drag, Some(crate::editor::Drag::Head)) && kind == "move";
+    let scrub = is_scrub_drag(&e.drag, kind);
     if sk {
-        match if head { e.head_drag_src() } else { None } {
+        match if scrub { e.head_drag_src() } else { None } {
             Some(src) => ds.drag(src),
             None => {
                 ds.end();
                 if let Some(m) = p.borrow().mpv.as_ref() {
                     m.seek_cancelled();
-                    e.seek_out(m, !head);
+                    e.seek_out(m, !scrub);
                 }
             }
         }
@@ -401,5 +414,37 @@ mod tests {
         e.t = 99.0;
         assert_eq!(e.head_drag_src(), None);
         assert_eq!(e.t, 22.0);
+    }
+
+    #[test]
+    fn trimming_a_piece_scrubs_the_preview_to_the_trimmed_edge() {
+        use crate::editor::{Editor, LP};
+        let mut e = Editor::new("/x/clip.mp4".into(), "clip".into(), 20.0, 1920, 1080);
+        let y = e.layout().video_y + 32.0;
+        // grab the left trim handle at 0:00 and drag right by 4 s
+        let lx = LP + 2.0;
+        assert_eq!(e.tl_mouse("down", lx, y), (true, false));
+        let (ui, sk) = e.tl_mouse("move", lx + 4.0 * e.pps, y);
+        assert_eq!((ui, sk), (true, true), "left trim requests a preview seek");
+        assert!(is_scrub_drag(&e.drag, "move"));
+        assert!((e.t - 4.0).abs() < 0.05 && (e.head_drag_src().unwrap() - 4.0).abs() < 0.05);
+        assert_eq!(e.tl_mouse("up", lx + 4.0 * e.pps, y), (true, true));
+        // grab the right trim handle at 20 s and drag left by 3 s -> 17 s
+        let rx = LP + 20.0 * e.pps - 2.0;
+        assert_eq!(e.tl_mouse("down", rx, y), (true, false));
+        let (ui, sk) = e.tl_mouse("move", rx - 3.0 * e.pps, y);
+        assert_eq!((ui, sk), (true, true), "right trim requests a preview seek");
+        assert!(is_scrub_drag(&e.drag, "move"));
+        // 5 ms inside the right edge so locate() stays inside the piece and head_drag_src() shows its last frame
+        assert!((e.t - 16.995).abs() < 0.05);
+        assert!((e.head_drag_src().unwrap() - 16.99).abs() < 0.05);
+        assert_eq!(e.tl_mouse("up", rx - 3.0 * e.pps, y), (true, true));
+        // moving the middle of the piece does not scrub
+        let mx = LP + 10.0 * e.pps;
+        assert_eq!(e.tl_mouse("down", mx, y), (true, false));
+        let (ui, sk) = e.tl_mouse("move", mx + 2.0 * e.pps, y);
+        assert_eq!((ui, sk), (true, false));
+        assert!(!is_scrub_drag(&e.drag, "move"));
+        e.tl_mouse("up", mx + 2.0 * e.pps, y);
     }
 }

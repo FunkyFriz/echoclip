@@ -2272,19 +2272,28 @@ impl Editor {
                         // at most one new row above the highest other layer (or into an empty lane)
                         let top = (self.p.over.iter().enumerate().filter(|(k, _)| *k != i).map(|(_, o)| o.row).max().unwrap_or(0) + 1).max(self.lanes_min);
                         let Some(o) = self.p.over.get_mut(i) else { return (false, false) };
+                        let mut seek = false;
                         match mode {
                             'l' => {
                                 o.start = crate::edmath::safe_clamp(orig.start + dt * orig.speed, (orig.start - orig.at * orig.speed).max(0.0), o.end - 0.2);
                                 o.at = (orig.at + (o.start - orig.start) / orig.speed).max(0.0);
+                                let t = o.at;
+                                self.t = t;
+                                seek = true;
                             }
-                            'r' => o.end = (orig.end + dt * orig.speed).min(src_len).max(o.start + 0.2),
+                            'r' => {
+                                o.end = (orig.end + dt * orig.speed).min(src_len).max(o.start + 0.2);
+                                let t = (o.at + o.len() - 0.005).max(o.at);
+                                self.t = t;
+                                seek = true;
+                            }
                             _ => {
                                 o.at = (orig.at + dt).max(0.0);
                                 // up = a row higher; below row 1 = drops back onto the main track on release (shown as row 1)
                                 o.row = (orig.row as f64 - ((ay - y0) / OV_H).round()).clamp(1.0, top as f64) as u32;
                             }
                         }
-                        (true, false)
+                        (true, seek)
                     }
                     Drag::Piece { i, mode, orig, x0, y0, pushed, follow, fa } => {
                         let dx = (x - x0) / self.pps;
@@ -2299,6 +2308,7 @@ impl Editor {
                             return (false, false);
                         }
                         let min_len = 0.1;
+                        let mut seek = false;
                         match mode {
                             'l' => {
                                 let mut start = crate::edmath::safe_clamp(orig.start + dx * orig.speed, 0.0, orig.end - min_len * orig.speed);
@@ -2316,6 +2326,9 @@ impl Editor {
                                 let s = &mut self.p.segs[i];
                                 s.start = start;
                                 s.at = at;
+                                // scrub the preview to the trimmed start frame, just like the player's trim handles
+                                self.t = at;
+                                seek = true;
                             }
                             'r' => {
                                 // the piece's own source length (another file's, not the clip's)
@@ -2325,7 +2338,11 @@ impl Editor {
                                     let lim = orig.start + (nx.at - orig.at) * orig.speed;
                                     end = end.min(lim.max(orig.start + min_len * orig.speed));
                                 }
-                                self.p.segs[i].end = end;
+                                let s = &mut self.p.segs[i];
+                                s.end = end;
+                                // stay 5 ms inside the piece so locate() lands on its last frame rather than the next piece or a gap
+                                self.t = (s.at + s.len() - 0.005).max(s.at);
+                                seek = true;
                             }
                             _ => {
                                 let at = self.snap_t((orig.at + dx).max(0.0), orig.len(), Some(i));
@@ -2338,7 +2355,7 @@ impl Editor {
                                 }
                             }
                         }
-                        (true, false)
+                        (true, seek)
                     }
                     Drag::TextTime { i, mode, start0, end0, x0, pushed, bx, y0, lane0 } => {
                         if !pushed && (x - x0).abs() < 3.0 && (ay - y0).abs() < 6.0 {
@@ -2483,6 +2500,9 @@ impl Editor {
                     // a click on a layer block: playhead there (Echo)
                     self.t = ((x - LP) / self.pps).clamp(0.0, self.total());
                     return (true, true);
+                }
+                if let Some(Drag::Layer { pushed: true, .. }) = &d {
+                    return (true, true); // finish trim scrub with one exact seek
                 }
                 if let Some(Drag::Piece { i, mode: 'm', orig, pushed: true, follow, fa, .. }) = &d {
                     // dropped: overlapping pieces are pushed right - its captions get the same final shift
