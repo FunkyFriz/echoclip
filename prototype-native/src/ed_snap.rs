@@ -159,6 +159,21 @@ impl Editor {
         self.set_place(v + by / all);
     }
 
+    /// while a frame edge is dragged: stick that edge to the picture's lines or another thing on screen, within `lo..=hi`
+    pub fn snap_frame_edge(&mut self, at: f64, lo: f64, hi: f64, down: bool) -> Option<f64> {
+        if self.snap_free || self.geo.cw <= 0.0 || self.geo.ch <= 0.0 {
+            return None;
+        }
+        let tol = TOL_PX * self.geo.sf.max(1.0);
+        let (xs, ys) = self.snap_targets(None, false);
+        let targets = if down { &ys } else { &xs };
+        let best = targets.iter().copied()
+            .filter(|t| t.is_finite() && *t >= lo && *t <= hi && (t - at).abs() <= tol)
+            .min_by(|a, b| (a - at).abs().total_cmp(&(b - at).abs()))?;
+        self.guides.push((!down, best));
+        Some(best)
+    }
+
     /// "align:<both|across|updown>" from the Centre buttons: Some(message) when there's nothing to centre
     pub fn align_cmd(&mut self, cmd: &str) -> Option<&'static str> {
         let how = Align::parse(cmd.strip_prefix("align:")?)?;
@@ -237,6 +252,23 @@ impl Editor {
                 o.y = mid_y;
             }
             return true;
+        }
+        if let Some(mut c) = self.crop_box() {
+            let mut moved = false;
+            if how.x() && c.w < 1.0 - 1e-4 {
+                c.x = (1.0 - c.w) / 2.0;
+                moved = true;
+            }
+            if how.y() && c.h < 1.0 - 1e-4 {
+                c.y = (1.0 - c.h) / 2.0;
+                moved = true;
+            }
+            if moved {
+                self.push_hist();
+                self.apply_crop_box(c);
+                return true;
+            }
+            return false;
         }
         if self.p.vertical.is_some() && if self.down() { how.y() } else { how.x() } {
             self.push_hist();

@@ -297,6 +297,30 @@ impl Editor {
         if let Some(c) = cam { dark = dark.into_iter().flat_map(|d| without(d, c)).collect(); }
         let mut ev: Vec<String> = dark.into_iter().filter(|d| d.2 > 0.5 && d.3 > 0.5).map(|d| crate::edrender::rect(d.0, d.1, d.2, d.3, "&H000000&", 0x60)).collect();
         ev.push(crate::edrender::outline(f.0, f.1, f.2, f.3, accent, 2.0 * g.sf));
+        if cam.is_none() {
+            // grab bars on all four edges + subtle corner squares so any edge or corner can be dragged freely
+            let thick = 5.0 * g.sf;
+            let hh = (48.0 * g.sf).min(f.3 * 0.45);
+            let hw = (48.0 * g.sf).min(f.2 * 0.45);
+            let hy = f.1 + (f.3 - hh) / 2.0;
+            let hx = f.0 + (f.2 - hw) / 2.0;
+            let left = (f.0 - thick / 2.0).clamp(g.cx, (g.cx + g.cw - thick).max(g.cx));
+            let right = (f.0 + f.2 - thick / 2.0).clamp(g.cx, (g.cx + g.cw - thick).max(g.cx));
+            let top = (f.1 - thick / 2.0).clamp(g.cy, (g.cy + g.ch - thick).max(g.cy));
+            let bot = (f.1 + f.3 - thick / 2.0).clamp(g.cy, (g.cy + g.ch - thick).max(g.cy));
+            ev.push(crate::edrender::rect(left, hy, thick, hh, accent, 0));
+            ev.push(crate::edrender::rect(right, hy, thick, hh, accent, 0));
+            ev.push(crate::edrender::rect(hx, top, hw, thick, accent, 0));
+            ev.push(crate::edrender::rect(hx, bot, hw, thick, accent, 0));
+            let cs = 7.0 * g.sf;
+            let cl = (f.0 - cs / 2.0).clamp(g.cx, (g.cx + g.cw - cs).max(g.cx));
+            let cr = (f.0 + f.2 - cs / 2.0).clamp(g.cx, (g.cx + g.cw - cs).max(g.cx));
+            let ct = (f.1 - cs / 2.0).clamp(g.cy, (g.cy + g.ch - cs).max(g.cy));
+            let cb = (f.1 + f.3 - cs / 2.0).clamp(g.cy, (g.cy + g.ch - cs).max(g.cy));
+            for (cx, cy) in [(cl, ct), (cr, ct), (cl, cb), (cr, cb)] {
+                ev.push(crate::edrender::rect(cx, cy, cs, cs, accent, 0));
+            }
+        }
         if let Some((x, y, w, h)) = cam {
             ev.push(crate::edrender::outline(x, y, w, h, "&HFFFFFF&", 1.5 * g.sf));
             let hs = 8.0 * g.sf;

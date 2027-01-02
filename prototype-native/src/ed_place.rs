@@ -93,7 +93,7 @@ impl Editor {
 
     /// the selected piece: Some(it has its own place) when that can be chosen (a frame, more than one piece)
     pub fn own_choice(&self) -> Option<bool> {
-        self.sel_seg().filter(|_| self.p.vertical.is_some() && self.p.segs.len() > 1).map(|i| own(&self.p.segs[i], self.down()).is_some())
+        self.sel_seg().filter(|_| self.p.vertical.is_some() && self.crop_box().is_none() && self.p.segs.len() > 1).map(|i| own(&self.p.segs[i], self.down()).is_some())
     }
 
     /// the switch in the piece's panel: its own place, starting where the frame is, or the edit's again. The play head goes

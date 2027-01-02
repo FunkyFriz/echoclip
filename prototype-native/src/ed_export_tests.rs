@@ -413,6 +413,17 @@ fn every_shape_comes_out_with_the_right_part() {
         let want = 30.0 + x * 100.0 + y * 100.0;
         assert!((got - want).abs() < 3.0, "{shape} at {place} {preset}: {got}, want {want}");
     }
+    // free 2D crop box in the bottom-right quarter: exports exact dimensions and coordinates
+    e.choose_shape("free");
+    e.apply_crop_box(crate::ed_shape::CropBox { x: 0.625, y: 0.75, w: 0.25, h: 0.25 });
+    let mut plan = e.export_plan(&ff(), "").expect("plan");
+    plan.out = dir.join("out2d.mp4");
+    let out = crate::edrender::run_export(&plan, &|_| {}, &|l| eprintln!("{l}")).expect("export");
+    let p = crate::edrender::probe(&ff(), &out);
+    assert_eq!((p.0, p.1), (160, 90), "2D free crop exact size");
+    let got = colour(&out, 1.0, (p.0 / 2 - 10, p.1 / 2 - 10, 20, 20))[0];
+    let want = 30.0 + 0.75 * 100.0 + 0.875 * 100.0;
+    assert!((got - want).abs() < 3.0, "2D free crop position: {got}, want {want}");
     // the same clip standing up: 16:9 out of it is as big for YouTube as any other 16:9
     let up = dir.join("up.mp4");
     assert!(Command::new(ff()).args(["-v", "error", "-y", "-i"]).arg(dir.join("clip.mp4")).args(["-vf", "transpose=1", "-c:v", "libx264", "-qp", "8"]).arg(&up).status().is_ok_and(|s| s.success()));

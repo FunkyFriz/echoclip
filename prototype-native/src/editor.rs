@@ -290,8 +290,8 @@ pub enum Drag {
     TextSize { i: usize, cx: f64, cy: f64, d0: f64, s0: f64, pushed: bool },
     /// the caption box: "" = move all captions, l/r = width, t/b = lines, corners = text size
     CapBox { edge: String, x0: f64, y0: f64, starts: Vec<(usize, f64, f64)>, s0: f64, w0: f64, cx: f64, cy: f64, pushed: bool },
-    /// the frame the video is cut to (ed_shape.rs): `x0` = where along its way the mouse was
-    Frame { v0: f64, x0: f64, pushed: bool },
+    /// the frame the video is cut to (ed_shape.rs): `edge` (0, 0) = move, else (-1/0/1, -1/0/1) for left/right and top/bottom
+    Frame { v0: f64, x0: f64, y0: f64, pushed: bool, edge: (i8, i8), orig: crate::ed_shape::CropBox, free_box: bool },
     /// the webcam's box (ed_cam.rs): (0, 0) = moved, else the edges that follow the mouse
     Cam { edge: (i8, i8), orig: crate::ed_cam::Cam, x0: f64, y0: f64, pushed: bool },
     /// a box on the video: moved by the drag distance

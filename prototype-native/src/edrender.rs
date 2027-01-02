@@ -610,9 +610,22 @@ impl Editor {
                 if self.cam_press(x, y) {
                     return true;
                 }
-                if let (Some(v), Some(f)) = (self.place(), self.crop_px()) {
-                    if x >= f.0 && x <= f.0 + f.2 && y >= f.1 && y <= f.1 + f.3 {
-                        self.drag = Some(Drag::Frame { v0: self.within(v), x0: self.along(x, y).0, pushed: false });
+                if let (Some(v), Some(f), Some(orig)) = (self.place(), self.crop_px(), self.crop_norm()) {
+                    let edge_tol = 12.0 * g.sf.max(1.0);
+                    let tx = edge_tol.min(f.2 * 0.3);
+                    let ty = edge_tol.min(f.3 * 0.3);
+                    let side = |a: f64, lo: f64, len: f64, t: f64| {
+                        let (dl, dh) = ((a - lo).abs(), (a - lo - len).abs());
+                        if dl <= t && dl <= dh { -1 } else if dh <= t { 1 } else { 0 }
+                    };
+                    let near_box = x >= f.0 - tx && x <= f.0 + f.2 + tx && y >= f.1 - ty && y <= f.1 + f.3 + ty;
+                    let edge = if self.cam().is_none() && near_box {
+                        (side(x, f.0, f.2, tx), side(y, f.1, f.3, ty))
+                    } else {
+                        (0, 0)
+                    };
+                    if edge != (0, 0) || (x >= f.0 && x <= f.0 + f.2 && y >= f.1 && y <= f.1 + f.3) {
+                        self.drag = Some(Drag::Frame { v0: self.within(v), x0: x, y0: y, pushed: false, edge, orig, free_box: self.crop_box().is_some() });
                         return true;
                     }
                 }
@@ -749,17 +762,26 @@ impl Editor {
                         self.drag = Some(Drag::LayerMove { i, x0, y0, ox, oy, pushed: true });
                         true
                     }
-                    Drag::Frame { v0, x0, pushed } => {
+                    Drag::Frame { v0, x0, y0, pushed, edge, orig, free_box } => {
                         // a still click (a pixel or two of shake) is no move: no undo step, Redo kept, no snap (bug
                         // hunt 2 E9) - as the text / box / layer moves already do
-                        let (at, all) = self.along(x, y);
-                        if !pushed && (at - x0).abs() < 3.0 {
+                        if !pushed && (x - x0).abs() + (y - y0).abs() < 3.0 {
                             return false;
                         }
                         first(self, pushed);
-                        self.set_place(v0 + (at - x0) / all);
-                        self.snap_frame();
-                        self.drag = Some(Drag::Frame { v0, x0, pushed: true });
+                        if edge == (0, 0) {
+                            if free_box {
+                                self.move_crop_box(orig, x - x0, y - y0);
+                            } else {
+                                let (at, all) = self.along(x, y);
+                                let at0 = self.along(x0, y0).0;
+                                self.set_place(v0 + (at - at0) / all);
+                                self.snap_frame();
+                            }
+                        } else {
+                            self.resize_frame(orig, edge, x - x0, y - y0);
+                        }
+                        self.drag = Some(Drag::Frame { v0, x0, y0, pushed: true, edge, orig, free_box });
                         true
                     }
                     Drag::Cam { edge, orig, x0, y0, pushed } => {
